@@ -1,0 +1,73 @@
+import waveformRaw from 'framework7-icons/svg/waveform.svg?raw';
+import airplaneRaw from 'framework7-icons/svg/airplane.svg?raw';
+import tray2Raw from 'framework7-icons/svg/tray_2.svg?raw';
+import gearRaw from 'framework7-icons/svg/gear.svg?raw';
+import gaugeRaw from 'framework7-icons/svg/gauge.svg?raw';
+import docPlaintextRaw from 'framework7-icons/svg/doc_plaintext.svg?raw';
+import ellipsisCircleRaw from 'framework7-icons/svg/ellipsis_circle.svg?raw';
+import plusRaw from 'framework7-icons/svg/plus.svg?raw';
+import arrowUpRaw from 'framework7-icons/svg/arrow_up.svg?raw';
+import arrowDownRaw from 'framework7-icons/svg/arrow_down.svg?raw';
+import globeRaw from 'framework7-icons/svg/globe.svg?raw';
+import docTextRaw from 'framework7-icons/svg/doc_text.svg?raw';
+import dotRadiowavesRaw from 'framework7-icons/svg/dot_radiowaves_left_right.svg?raw';
+import pencilRaw from 'framework7-icons/svg/pencil.svg?raw';
+import arrowUpArrowDownRaw from 'framework7-icons/svg/arrow_up_arrow_down.svg?raw';
+import lockOpenRaw from 'framework7-icons/svg/lock_open.svg?raw';
+import scopeRaw from 'framework7-icons/svg/scope.svg?raw';
+import chevronRightRaw from 'framework7-icons/svg/chevron_right.svg?raw';
+import chevronLeftRaw from 'framework7-icons/svg/chevron_left.svg?raw';
+import checkmarkRaw from 'framework7-icons/svg/checkmark.svg?raw';
+import chevronUpChevronDownRaw from 'framework7-icons/svg/chevron_up_chevron_down.svg?raw';
+
+const ICONS = {
+  waveform: waveformRaw,
+  airplane: airplaneRaw,
+  tray_2: tray2Raw,
+  gear: gearRaw,
+  gauge: gaugeRaw,
+  doc_plaintext: docPlaintextRaw,
+  ellipsis_circle: ellipsisCircleRaw,
+  plus: plusRaw,
+  arrow_up: arrowUpRaw,
+  arrow_down: arrowDownRaw,
+  globe: globeRaw,
+  doc_text: docTextRaw,
+  dot_radiowaves_left_right: dotRadiowavesRaw,
+  pencil: pencilRaw,
+  arrow_up_arrow_down: arrowUpArrowDownRaw,
+  lock_open: lockOpenRaw,
+  scope: scopeRaw,
+  chevron_right: chevronRightRaw,
+  chevron_left: chevronLeftRaw,
+  checkmark: checkmarkRaw,
+  chevron_up_chevron_down: chevronUpChevronDownRaw,
+} as const;
+
+export type IosIconName = keyof typeof ICONS;
+
+interface IosIconProps {
+  name: IosIconName;
+  size?: number;
+  className?: string;
+}
+
+/**
+ * framework7-icons 的 SVG 均只含无 fill 的 path（viewBox 56×56）。
+ * 通过 ?raw 内联后显式补上 fill="currentColor"，由父级决定 tint。
+ */
+export function IosIcon({ name, size = 20, className }: IosIconProps) {
+  const svg = ICONS[name].replace(
+    '<svg ',
+    '<svg fill="currentColor" focusable="false" aria-hidden="true" ',
+  );
+  return (
+    <span
+      className={`f7-icon${className ? ` ${className}` : ''}`}
+      style={{ width: size, height: size }}
+      data-f7-icon={name}
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+}

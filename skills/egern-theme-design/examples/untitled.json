@@ -1,0 +1,20 @@
+{
+  "name": "Untitled",
+  "colors": {
+    "groupedBackground": { "light": "#F2F2F7", "dark": "#000000" },
+    "background": { "light": "#FFFFFF", "dark": "#000000" },
+    "secondaryGroupedBackground": { "light": "#FFFFFF", "dark": "#1C1C1E" },
+    "tertiaryGroupedBackground": { "light": "#F2F2F7", "dark": "#2C2C2E" },
+    "tabBarBackground": { "light": null, "dark": null },
+    "accent": { "light": "#5956EB", "dark": "#7279F5" },
+    "blue": { "light": "#3073F1", "dark": "#4D94F8" },
+    "green": { "light": "#0BA875", "dark": "#22C68D" },
+    "orange": { "light": "#F26611", "dark": "#FA8329" },
+    "purple": { "light": "#844BF2", "dark": "#9974F8" },
+    "red": { "light": "#EB2E53", "dark": "#F85872" },
+    "cyan": { "light": "#07A4C3", "dark": "#14C5E1" },
+    "indigo": { "light": "#5956EB", "dark": "#7279F5" },
+    "teal": { "light": "#11A697", "dark": "#21C6B3" },
+    "yellow": { "light": "#E78B09", "dark": "#F8AE18" }
+  }
+}

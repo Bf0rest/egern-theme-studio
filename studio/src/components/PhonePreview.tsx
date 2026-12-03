@@ -1,0 +1,391 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
+import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
+import { Minus, Plus } from 'lucide-react';
+import type { IosIconName } from './IosIcon';
+import { IosIcon } from './IosIcon';
+import type { Mode, ThemeState, TokenKey } from '../theme/model';
+import { buildPhoneStyle } from '../theme/phone';
+import { AnalyticsPage } from './phone/AnalyticsPage';
+import { PoliciesPage } from './phone/PoliciesPage';
+import { ToolsPage } from './phone/ToolsPage';
+import { SettingsPage } from './phone/SettingsPage';
+
+export type InteractiveTabId = 'analytics' | 'policies' | 'tools' | 'settings';
+
+export interface ScrollRequest {
+  section: 'top' | 'hostname';
+  nonce: number;
+}
+
+export interface PhonePreviewProps {
+  theme: ThemeState;
+  mode: Mode;
+  hoverToken: TokenKey | null;
+  activeTab: InteractiveTabId;
+  onTabChange: (tab: InteractiveTabId) => void;
+  scrollRequest?: ScrollRequest | null;
+  zoomBarRaised?: boolean;
+  onToggleMode?: () => void;
+}
+
+interface InteractiveTabItem {
+  id: InteractiveTabId;
+  label: string;
+  icon: IosIconName;
+}
+
+const INTERACTIVE_TABS: readonly InteractiveTabItem[] = [
+  { id: 'analytics', label: 'Analytics', icon: 'waveform' },
+  { id: 'policies', label: 'Policies', icon: 'airplane' },
+  { id: 'tools', label: 'Tools', icon: 'tray_2' },
+  { id: 'settings', label: 'Settings', icon: 'gear' },
+];
+
+const PAGE_TITLE: Record<InteractiveTabId, string> = {
+  analytics: 'Analytics',
+  policies: 'Policies',
+  tools: 'Tools',
+  settings: 'Appearance',
+};
+
+const LOGICAL_WIDTH = 402;
+const LOGICAL_HEIGHT = 874;
+
+function computeFitScale(availWidth: number, availHeight: number): number {
+  const compact = availWidth < 600;
+  const usableW = Math.max(180, availWidth - (compact ? 20 : 44));
+  const usableH = Math.max(300, availHeight - (compact ? 24 : 64));
+  const raw = Math.min(1, usableW / LOGICAL_WIDTH, usableH / LOGICAL_HEIGHT);
+  return Math.max(0.32, Number(raw.toFixed(3)));
+}
+
+export function PhonePreview({
+  theme,
+  mode,
+  hoverToken,
+  activeTab,
+  onTabChange,
+  scrollRequest,
+  zoomBarRaised = false,
+  onToggleMode,
+}: PhonePreviewProps) {
+  const [stopped, setStopped] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [fitScale, setFitScale] = useState(0.76);
+  const [currentScale, setCurrentScale] = useState(0.76);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<ReactZoomPanPinchRef | null>(null);
+  const fitScaleRef = useRef(0.76);
+  const scaleRef = useRef(0.76);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrolledRef = useRef(false);
+  const scrollPositions = useRef<Record<InteractiveTabId, number>>({
+    analytics: 0,
+    policies: 0,
+    tools: 0,
+    settings: 0,
+  });
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nextFit = computeFitScale(rect.width, rect.height);
+      fitScaleRef.current = nextFit;
+      setFitScale((prev) => (prev === nextFit ? prev : nextFit));
+      if (zoomRef.current) {
+        zoomRef.current.centerView(nextFit, 0);
+        scaleRef.current = nextFit;
+        setCurrentScale(nextFit);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const preventPageGesture = (event: Event) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    const handleMultiTouchMove = (event: TouchEvent) => {
+      if (event.touches.length > 1 && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    const handleStageWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      if (event.cancelable) event.preventDefault();
+      const target = event.target;
+      if (target instanceof Element && target.closest('.phone-scroll')) {
+        const nextScale = Math.min(
+          2.2,
+          Math.max(0.3, scaleRef.current * Math.exp(-event.deltaY * 0.01)),
+        );
+        zoomRef.current?.zoomToPoint(nextScale, event.clientX, event.clientY, 0);
+      }
+    };
+
+    document.addEventListener('gesturestart', preventPageGesture, { passive: false });
+    document.addEventListener('gesturechange', preventPageGesture, { passive: false });
+    document.addEventListener('gestureend', preventPageGesture, { passive: false });
+    document.addEventListener('touchmove', handleMultiTouchMove, { passive: false });
+    stage?.addEventListener('wheel', handleStageWheel, { passive: false });
+
+    return () => {
+      document.removeEventListener('gesturestart', preventPageGesture);
+      document.removeEventListener('gesturechange', preventPageGesture);
+      document.removeEventListener('gestureend', preventPageGesture);
+      document.removeEventListener('touchmove', handleMultiTouchMove);
+      stage?.removeEventListener('wheel', handleStageWheel);
+    };
+  }, []);
+
+  const phoneStyle = useMemo(() => buildPhoneStyle(theme, mode), [theme, mode]);
+
+  const applyScrollState = (scrollTop: number) => {
+    const screen = screenRef.current;
+    if (screen) {
+      const collapse = Math.min(1, Math.max(0, scrollTop / 36));
+      screen.style.setProperty('--collapse', collapse.toFixed(3));
+    }
+    const nextScrolled = scrollTop > 3;
+    if (nextScrolled !== scrolledRef.current) {
+      scrolledRef.current = nextScrolled;
+      setScrolled(nextScrolled);
+    }
+  };
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const saved = scrollPositions.current[activeTab];
+    scroll.scrollTop = saved;
+    applyScrollState(saved);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!scrollRequest) return;
+    const id = window.requestAnimationFrame(() => {
+      const scroll = scrollRef.current;
+      if (!scroll) return;
+      if (scrollRequest.section === 'top') {
+        scroll.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const target = scroll.querySelector<HTMLElement>(
+        `[data-section="${scrollRequest.section}"]`,
+      );
+      if (!target) return;
+      scroll.scrollTo({
+        top: Math.max(0, target.offsetTop - 114),
+        behavior: 'smooth',
+      });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [scrollRequest, activeTab]);
+
+  const handleScroll = () => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    scrollPositions.current[activeTab] = scroll.scrollTop;
+    applyScrollState(scroll.scrollTop);
+  };
+
+  const selectTab = (tab: InteractiveTabId) => {
+    if (tab === activeTab) return;
+    const scroll = scrollRef.current;
+    if (scroll) scrollPositions.current[activeTab] = scroll.scrollTop;
+    onTabChange(tab);
+  };
+
+  const page =
+    activeTab === 'analytics' ? (
+      <AnalyticsPage />
+    ) : activeTab === 'policies' ? (
+      <PoliciesPage />
+    ) : activeTab === 'tools' ? (
+      <ToolsPage />
+    ) : (
+      <SettingsPage mode={mode} onToggleMode={onToggleMode} />
+    );
+
+  const isAtFit = currentScale <= fitScale + 0.04;
+  const panningExcluded = isAtFit
+    ? ['phone-scroll', 'phone-tabbar', 'phone-fab', 'stop-pill', 'settings-row']
+    : ['phone-tabbar', 'phone-fab', 'stop-pill', 'settings-row'];
+
+  return (
+    <div className={`phone-canvas-stage${isAtFit ? '' : ' is-zoomed'}`} ref={stageRef}>
+      <TransformWrapper
+        ref={zoomRef}
+        initialScale={fitScale}
+        minScale={0.3}
+        maxScale={2.2}
+        limitToBounds={false}
+        centerOnInit
+        doubleClick={{ disabled: true }}
+        pinch={{ allowPanning: true }}
+        wheel={{ step: 0.08, excluded: ['phone-scroll'] }}
+        panning={{ excluded: panningExcluded }}
+        onInit={(ctx) => {
+          ctx.centerView(fitScaleRef.current, 0);
+          scaleRef.current = fitScaleRef.current;
+          setCurrentScale(fitScaleRef.current);
+        }}
+        onTransform={(_ctx, state) => {
+          scaleRef.current = state.scale;
+          setCurrentScale(state.scale);
+        }}
+      >
+        <TransformComponent>
+          <div className="phone-shell-frame">
+            <div
+              className="phone-viewport"
+              style={phoneStyle}
+              role="region"
+              aria-label="Egern iPhone 实机预览"
+            >
+              <div
+                className={`phone-screen${scrolled ? ' is-scrolled' : ''}`}
+                ref={screenRef}
+                data-hover-token={hoverToken ?? undefined}
+              >
+                <div className="phone-top-scrim" aria-hidden="true" />
+
+                <div className="phone-navbar">
+                  <div className="nav-side nav-side-left">
+                    {activeTab === 'analytics' ? (
+                      <span className="nav-circle-btn" aria-hidden="true">
+                        <IosIcon name="doc_plaintext" size={20} />
+                      </span>
+                    ) : null}
+                    {activeTab === 'settings' ? (
+                      <span className="nav-circle-btn" aria-hidden="true">
+                        <IosIcon name="chevron_left" size={20} />
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <span
+                    className={`nav-center-title${activeTab === 'tools' ? ' is-always-visible' : ''}`}
+                    aria-hidden={!scrolled && activeTab !== 'tools'}
+                  >
+                    {PAGE_TITLE[activeTab]}
+                  </span>
+
+                  <div className="nav-side nav-side-right">
+                    {activeTab === 'analytics' ? (
+                      <button
+                        type="button"
+                        className="stop-pill"
+                        data-token="accent"
+                        aria-pressed={stopped}
+                        onClick={() => setStopped((previous) => !previous)}
+                      >
+                        <span>{stopped ? 'Start' : 'Stop'}</span>
+                      </button>
+                    ) : null}
+                    {activeTab === 'policies' ? (
+                      <span className="nav-circle-btn" role="img" aria-label="更多选项">
+                        <IosIcon name="ellipsis_circle" size={21} />
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div
+                  className="phone-scroll"
+                  ref={scrollRef}
+                  onScroll={handleScroll}
+                  data-token="groupedBackground"
+                >
+                  {page}
+                </div>
+
+                {activeTab === 'analytics' ? (
+                  <button
+                    type="button"
+                    className="phone-fab"
+                    data-token="accent"
+                    aria-label="添加"
+                  >
+                    <IosIcon name="plus" size={25} />
+                  </button>
+                ) : null}
+
+                <nav
+                  className="phone-tabbar"
+                  data-token="tabBarBackground"
+                  aria-label="主导航"
+                >
+                  {INTERACTIVE_TABS.map((tab) => {
+                    const active = tab.id === activeTab;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`tab-item${active ? ' is-active' : ''}`}
+                        data-token={active ? 'accent' : undefined}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => selectTab(tab.id)}
+                      >
+                        <IosIcon name={tab.icon} size={25} />
+                        <span className="tab-label">{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            </div>
+          </div>
+        </TransformComponent>
+      </TransformWrapper>
+
+      <div
+        className={`grid-action-bar canvas-zoom-bar${zoomBarRaised ? ' is-raised' : ''}`}
+        role="group"
+        aria-label="画布缩放控制"
+      >
+        <button
+          type="button"
+          className="grid-bar-btn"
+          aria-label="缩小画布"
+          title="缩小画布"
+          onClick={() => zoomRef.current?.zoomOut(0.15, 160)}
+        >
+          <Minus size={13} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="grid-bar-btn tabular"
+          aria-label="重置画布居中与缩放"
+          title="点击复位居中适配"
+          onClick={() => {
+            zoomRef.current?.centerView(fitScaleRef.current, 180);
+            scaleRef.current = fitScaleRef.current;
+            setCurrentScale(fitScaleRef.current);
+          }}
+        >
+          {Math.round(currentScale * 100)}%
+        </button>
+        <button
+          type="button"
+          className="grid-bar-btn"
+          aria-label="放大画布"
+          title="放大画布"
+          onClick={() => zoomRef.current?.zoomIn(0.15, 160)}
+        >
+          <Plus size={13} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}

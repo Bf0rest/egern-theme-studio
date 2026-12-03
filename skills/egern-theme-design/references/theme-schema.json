@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Bf0rest/egern-theme-studio/skills/egern-theme-design/references/theme-schema.json",
+  "title": "Egern 15-Key Theme",
+  "description": "A complete Egern custom theme with exactly 15 color tokens and both light/dark modes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "colors"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Non-empty theme name."
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groupedBackground",
+        "background",
+        "secondaryGroupedBackground",
+        "tertiaryGroupedBackground",
+        "tabBarBackground",
+        "accent",
+        "blue",
+        "green",
+        "orange",
+        "purple",
+        "red",
+        "cyan",
+        "indigo",
+        "teal",
+        "yellow"
+      ],
+      "properties": {
+        "groupedBackground": { "$ref": "#/$defs/modePair" },
+        "background": { "$ref": "#/$defs/modePair" },
+        "secondaryGroupedBackground": { "$ref": "#/$defs/modePair" },
+        "tertiaryGroupedBackground": { "$ref": "#/$defs/modePair" },
+        "tabBarBackground": { "$ref": "#/$defs/nullableModePair" },
+        "accent": { "$ref": "#/$defs/modePair" },
+        "blue": { "$ref": "#/$defs/modePair" },
+        "green": { "$ref": "#/$defs/modePair" },
+        "orange": { "$ref": "#/$defs/modePair" },
+        "purple": { "$ref": "#/$defs/modePair" },
+        "red": { "$ref": "#/$defs/modePair" },
+        "cyan": { "$ref": "#/$defs/modePair" },
+        "indigo": { "$ref": "#/$defs/modePair" },
+        "teal": { "$ref": "#/$defs/modePair" },
+        "yellow": { "$ref": "#/$defs/modePair" }
+      }
+    }
+  },
+  "$defs": {
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+      "description": "3- or 6-digit hexadecimal color, e.g. #FFF or #FFFFFF."
+    },
+    "modePair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["light", "dark"],
+      "properties": {
+        "light": { "$ref": "#/$defs/hexColor" },
+        "dark": { "$ref": "#/$defs/hexColor" }
+      }
+    },
+    "nullableModePair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["light", "dark"],
+      "properties": {
+        "light": {
+          "anyOf": [
+            { "$ref": "#/$defs/hexColor" },
+            { "type": "null" }
+          ]
+        },
+        "dark": {
+          "anyOf": [
+            { "$ref": "#/$defs/hexColor" },
+            { "type": "null" }
+          ]
+        }
+      }
+    }
+  }
+}

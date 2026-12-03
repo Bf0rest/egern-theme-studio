@@ -1,0 +1,36 @@
+{
+  "name": "egern-theme-studio",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Offline-first Egern 15-key theme studio with light/dark editing, iPhone preview and OKLCH palette generation.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@radix-ui/themes": "^3.2.1",
+    "culori": "^4.0.2",
+    "framework7-icons": "^5.0.5",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-colorful": "^5.6.1",
+    "react-dom": "^19.1.0",
+    "react-zoom-pan-pinch": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/culori": "^4.0.1",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.2.0"
+  }
+}

@@ -1,0 +1,15 @@
+node_modules/
+**/node_modules/
+.vite/
+*.log
+*.local
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.tsbuildinfo
+coverage/
+.pnpm-store/

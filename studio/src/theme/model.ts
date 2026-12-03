@@ -1,0 +1,299 @@
+export const STRUCTURE_KEYS = [
+  'groupedBackground',
+  'background',
+  'secondaryGroupedBackground',
+  'tertiaryGroupedBackground',
+  'tabBarBackground',
+] as const;
+
+export const CONTROL_KEYS = ['accent'] as const;
+
+export const CATEGORY_KEYS = [
+  'blue',
+  'green',
+  'orange',
+  'purple',
+  'red',
+  'cyan',
+  'indigo',
+  'teal',
+  'yellow',
+] as const;
+
+export const NON_STRUCTURE_KEYS = [
+  ...CONTROL_KEYS,
+  ...CATEGORY_KEYS,
+] as const;
+
+export const ALL_KEYS = [
+  ...STRUCTURE_KEYS,
+  ...CONTROL_KEYS,
+  ...CATEGORY_KEYS,
+] as const;
+
+export type StructureKey = (typeof STRUCTURE_KEYS)[number];
+export type ControlKey = (typeof CONTROL_KEYS)[number];
+export type CategoryKey = (typeof CATEGORY_KEYS)[number];
+export type NonStructureKey = (typeof NON_STRUCTURE_KEYS)[number];
+export type TokenKey = (typeof ALL_KEYS)[number];
+export type Mode = 'light' | 'dark';
+
+export type ColorValue = string | null;
+
+export interface ModeColor {
+  light: ColorValue;
+  dark: ColorValue;
+}
+
+export type ThemeColors = Record<TokenKey, ModeColor>;
+
+export interface ThemeState {
+  name: string;
+  colors: ThemeColors;
+}
+
+export type ThemeLocks = Record<CategoryKey, boolean>;
+export type ThemeSyncs = Record<TokenKey, boolean>;
+
+type PresetTable = Readonly<
+  Record<TokenKey, readonly [ColorValue, ColorValue]>
+>;
+
+const UNTITLED_TABLE: PresetTable = {
+  accent: ['#5956EB', '#7279F5'],
+  background: ['#FFFFFF', '#000000'],
+  blue: ['#3073F1', '#4D94F8'],
+  cyan: ['#07A4C3', '#14C5E1'],
+  green: ['#0BA875', '#22C68D'],
+  groupedBackground: ['#F2F2F7', '#000000'],
+  indigo: ['#5956EB', '#7279F5'],
+  orange: ['#F26611', '#FA8329'],
+  purple: ['#844BF2', '#9974F8'],
+  red: ['#EB2E53', '#F85872'],
+  secondaryGroupedBackground: ['#FFFFFF', '#1C1C1E'],
+  tabBarBackground: [null, null],
+  teal: ['#11A697', '#21C6B3'],
+  tertiaryGroupedBackground: ['#F2F2F7', '#2C2C2E'],
+  yellow: ['#E78B09', '#F8AE18'],
+};
+
+const HEX_RE = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+export function normalizeHex(raw: string): string | null {
+  const match = HEX_RE.exec(raw.trim());
+  if (!match) return null;
+  let body = match[1].toUpperCase();
+  if (body.length === 3) {
+    body = body
+      .split('')
+      .map((part) => `${part}${part}`)
+      .join('');
+  }
+  return `#${body}`;
+}
+
+export function createPresetTheme(): ThemeState {
+  const colors = {} as ThemeColors;
+  for (const key of ALL_KEYS) {
+    const pair = UNTITLED_TABLE[key];
+    colors[key] = { light: pair[0], dark: pair[1] };
+  }
+  return {
+    name: 'Untitled',
+    colors,
+  };
+}
+
+export function createPresetLocks(value = false): ThemeLocks {
+  const locks = {} as ThemeLocks;
+  for (const key of CATEGORY_KEYS) locks[key] = value;
+  return locks;
+}
+
+export function createPresetSyncs(value = false): ThemeSyncs {
+  const syncs = {} as ThemeSyncs;
+  for (const key of ALL_KEYS) syncs[key] = value;
+  return syncs;
+}
+
+export function themeEquals(a: ThemeState, b: ThemeState): boolean {
+  if (a.name !== b.name) return false;
+  return ALL_KEYS.every(
+    (key) =>
+      a.colors[key].light === b.colors[key].light &&
+      a.colors[key].dark === b.colors[key].dark,
+  );
+}
+
+export function withModeColor(
+  theme: ThemeState,
+  key: TokenKey,
+  mode: Mode,
+  value: ColorValue,
+): ThemeState {
+  return {
+    ...theme,
+    colors: {
+      ...theme.colors,
+      [key]: {
+        ...theme.colors[key],
+        [mode]: value,
+      },
+    },
+  };
+}
+
+export function withSyncedColor(
+  theme: ThemeState,
+  key: TokenKey,
+  value: ColorValue,
+): ThemeState {
+  return {
+    ...theme,
+    colors: {
+      ...theme.colors,
+      [key]: {
+        light: value,
+        dark: value,
+      },
+    },
+  };
+}
+
+export function withAllSyncedToMode(theme: ThemeState, mode: Mode): ThemeState {
+  let colors = theme.colors;
+  let changed = false;
+  for (const key of ALL_KEYS) {
+    const value = colors[key][mode];
+    if (colors[key].light === value && colors[key].dark === value) continue;
+    colors = {
+      ...colors,
+      [key]: {
+        light: value,
+        dark: value,
+      },
+    };
+    changed = true;
+  }
+  return changed ? { ...theme, colors } : theme;
+}
+
+export function withThemeName(theme: ThemeState, name: string): ThemeState {
+  return { ...theme, name };
+}
+
+export function applyCategoryUpdates(
+  theme: ThemeState,
+  updates: Partial<Record<CategoryKey, Partial<ModeColor>>>,
+  options?: { syncs?: ThemeSyncs; mode?: Mode },
+): ThemeState {
+  let colors = theme.colors;
+  let changed = false;
+  for (const key of CATEGORY_KEYS) {
+    const update = updates[key];
+    if (!update) continue;
+    const previous = colors[key];
+    let next: ModeColor;
+    if (options?.syncs?.[key]) {
+      const synced =
+        (options.mode ? update[options.mode] : undefined) ??
+        update.light ??
+        update.dark;
+      if (synced === undefined) continue;
+      next = {
+        light: synced,
+        dark: synced,
+      };
+    } else {
+      next = {
+        light: update.light ?? previous.light,
+        dark: update.dark ?? previous.dark,
+      };
+    }
+    if (next.light === previous.light && next.dark === previous.dark) continue;
+    colors = { ...colors, [key]: next };
+    changed = true;
+  }
+  return changed ? { ...theme, colors } : theme;
+}
+
+export function serializeTheme(theme: ThemeState): string {
+  const colors: Record<string, ModeColor> = {};
+  for (const key of ALL_KEYS) {
+    colors[key] = {
+      light: theme.colors[key].light,
+      dark: theme.colors[key].dark,
+    };
+  }
+  return JSON.stringify({ name: theme.name, colors }, null, 2);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readColor(
+  value: unknown,
+  key: TokenKey,
+  mode: Mode,
+): ColorValue {
+  if (value === null) {
+    if (key === 'tabBarBackground') return null;
+    throw new Error(`${key}.${mode} 不允许为 null`);
+  }
+  if (typeof value !== 'string') {
+    throw new Error(`${key}.${mode} 必须是 HEX 字符串`);
+  }
+  const normalized = normalizeHex(value);
+  if (!normalized) {
+    throw new Error(`${key}.${mode} 不是有效的 3/6 位 HEX`);
+  }
+  return normalized;
+}
+
+export function parseImportedTheme(input: string): ThemeState {
+  let parsed: unknown = undefined;
+  try {
+    parsed = JSON.parse(input) as unknown;
+  } catch {
+    throw new Error('JSON 解析失败，请检查粘贴内容是否完整');
+  }
+  if (!isRecord(parsed)) {
+    throw new Error('顶层必须是一个 JSON 对象');
+  }
+  const colorsInput = parsed.colors;
+  if (!isRecord(colorsInput)) {
+    throw new Error('缺少 colors 对象');
+  }
+
+  const colors = {} as ThemeColors;
+  for (const key of ALL_KEYS) {
+    const entry = colorsInput[key];
+    if (!isRecord(entry)) {
+      throw new Error(`缺少 colors.${key}`);
+    }
+    colors[key] = {
+      light: readColor(entry.light, key, 'light'),
+      dark: readColor(entry.dark, key, 'dark'),
+    };
+  }
+
+  const name =
+    typeof parsed.name === 'string' && parsed.name.trim().length > 0
+      ? parsed.name.trim()
+      : 'Imported';
+
+  return { name, colors };
+}
+
+export const THEME_STORAGE_KEY = 'egern-theme-studio:v2';
+
+export function loadStoredTheme(): ThemeState {
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (!raw) return createPresetTheme();
+    return parseImportedTheme(raw);
+  } catch {
+    return createPresetTheme();
+  }
+}
