@@ -62,9 +62,45 @@ blue, green, orange, purple, red, cyan, indigo, teal, yellow
 | 控件层（1） | `accent` | 按钮与导航栏图标（主按钮、浮动 `+`、底栏选中、测速图标、开关与设置页选中态） |
 | 分类层（9） | `blue` `green` `orange` `purple` `red` `cyan` `indigo` `teal` `yellow` | 图表顺位循环 + 工具图标固定映射 |
 
-`background` 的实测归属：Connections/连接页背景；入口为 All / Active / Rule 卡片，以及大饼/饼图分割线颜色。配色建议首选与卡片底色同步，次选与页面底色同步，或保留默认黑/白。
+`background` 的实测归属：Connections/连接页背景（入口为 All / Active / Rule 卡片）以及 DNS 饼图扇区分隔线颜色。
 
-推荐设计顺序：先结构层 → 再 `accent` 与 `indigo`（拉开色相/明度）→ 最后补齐其余分类色。
+## UI 层级与固定文字落点
+
+配置文件仅控制以下 15 个实色键（透明度与玻璃材质由系统接管）。层级树中标出了**固定系统文字（浅 `#000` / 深 `#FFF` + 灰阶次字）**与**固定纯白前景（`#FFF`）**的落点，用来保证每一层的可读性：
+
+```text
+TabBar [tabBarBackground（默认 null）]
+  └─ 选中态图标与文字 [accent]（未选中为系统固定文字）
+
+4 个主 Tab 页底 [groupedBackground] ◀── 落固定文字：大标题、分组小标题、Uptime
+├── Analytics
+│   ├── 悬浮控件: Stop/Start 胶囊、右下角 + [accent] ◀── 落固定 #FFF 前景
+│   ├── All / Active 统计卡 [secondaryGroupedBackground] ◀── 落固定文字 ──▶ Connections 二级页 [background] ◀── 落固定文字
+│   ├── Network 卡片 [secondaryGroupedBackground] ◀── 落固定文字
+│   │   └─ 上传 [green] / 下载 [blue]（圆标内落固定 #FFF 箭头）
+│   ├── Policy 卡片 [secondaryGroupedBackground] ◀── 落固定文字（总量、图例）
+│   │   └─ 堆叠条与图例圆点 [9 分类色顺位]
+│   ├── Rule 卡片条 [secondaryGroupedBackground] ◀── 落固定文字（命中数、规则名）──▶ Connections [background]
+│   │   └─ 规则圆环（进度弧与底轨） [indigo]
+│   ├── Hostname 卡片 [secondaryGroupedBackground] ◀── 落固定文字（域名、流量）
+│   │   └─ 进度条底轨 [tertiaryGroupedBackground] ← 填充条 [9 分类色顺位]
+│   └── DNS 卡片 [secondaryGroupedBackground] ◀── 落固定文字（图例）
+│       └─ 饼图 [9 分类色顺位]（扇区分隔线 [background]）
+├── Policies
+│   └── 策略组卡片 [secondaryGroupedBackground] ◀── 落固定文字（组名、当前节点）
+│       ├── 测速图标 [accent]
+│       └── 节点网格（并列相邻）:
+│           ├── 选中节点 [indigo] ◀── 落固定文字（节点名、模式）
+│           └── 未选中节点 [tertiaryGroupedBackground] ◀── 落固定文字（节点名、模式）
+├── Tools
+│   └── 8 张功能行卡片 [secondaryGroupedBackground] ◀── 落固定文字（工具名）
+│       └─ 左侧图标底色 [blue → teal 1:1 固定] ◀── 落固定 #FFF 图标
+└── Settings → Appearance
+    └── 分组列表卡片 [secondaryGroupedBackground] ◀── 落固定文字 + 固定系统分割线
+        └─ 选中对勾 ✓、Add Custom Theme 文字 [accent]
+```
+
+默认结构阶梯参考（见 `examples/untitled.json`）：浅色下 `groupedBackground` 与 `tertiaryGroupedBackground` 可同色（靠中间 `secondaryGroupedBackground` 隔开）；深色下三者逐级提亮（页底 < 卡片 < 内层）。
 
 ## 固定映射
 
@@ -108,36 +144,14 @@ blue, green, orange, purple, red, cyan, indigo, teal, yellow
 - 分组小标题 / 次要值：系统 `secondaryLabel` 半透明叠加（浅色约 60% `rgb(60,60,67)`，深色约 60% `rgb(235,235,245)`）。
 - 分组列表分割线：浅色约 `#E7E7E8`，深色约 `#38383A`；Egern 15 键无 `separator` 键，不可单独改色。
 
-结构层必须遵守可读明度窗：
+结构层可读性约束（色相与饱和度可按主题风格自由发挥，但须守住明度对比）：
 
-- 浅色结构层：高明度、极低饱和度，保证纯黑主字可读。
-- 深色结构层：低明度、极低饱和度，保证纯白主字可读。
-- 卡片底色不要贴近分割线亮度，否则原生列表分割线会隐形。
-- 禁止因为命名为 `background` / `surface` 就填入高饱和彩色。
-
-## 透明度系数速查
-
-| 渲染层 | 不透明度 / 效果 |
-|---|---|
-| 实色层（工具图标、上传/下载圆标、测速图标） | 100% |
-| 图表柔化层（Policy/Hostname/DNS/Rule 弧） | 约 90%–92% 叠卡片底 |
-| 选中填充层（Policies 选中药丸，`indigo`） | 深约 35% / 浅约 25%–27% 叠卡片底 |
-| 轨道底色层（Rule 圆环底轨，`indigo`） | 深约 20% / 浅约 12%–15% 叠卡片底 |
-| 面积渐变层（Network 曲线下填充） | 描边实色 + 向下透明 |
-| iOS 27 Liquid Glass（`Stop` 胶囊、悬浮底栏） | 材质折射 + 轻微明度偏移 |
-
-预览或压测低对比主题时，必须把上述混合层计算在内，不要只用原始 HEX 判断可见性。
-
-## 生成 / 审查工作流
-
-1. **确定基调**：选取一个主色作为 `accent` 种子，明确浅/深双模目标。
-2. **先做结构层**：从白/浅灰与黑/深灰出发，保持低饱和；验证黑/白文字对比度。
-3. **定 `accent` 与 `indigo`**：二者拉开色相或明度，避免按钮、底栏选中、规则环撞色。
-4. **补齐 9 个分类色**：彼此可区分、饱和度克制；`indigo` 保持固定位语义。
-5. **检查固定映射**：Tools 8 图标、Network 上传/下载、图表循环顺序。
-6. **应用透明度系数**：对叠加层做可见性预判。
-7. **输出 JSON**：严格 15 键，保留 `light` / `dark`，`tabBarBackground` 可为 `null`。
-8. **运行校验**：结构与对比度全部通过后再交付。
+- 浅色结构层：保持足够高的明度，保证纯黑主字与次级灰字清晰可读。
+- 深色结构层：保持足够低的明度，保证纯白主字与次级灰字清晰可读。
+- 卡片底色不要贴近系统分割线亮度，否则原生列表分割线会隐形。
+- 9 个分类色（图表、规则环、选中节点、工具图标）直接叠在 `secondaryGroupedBackground`（以及 Hostname 底轨 `tertiaryGroupedBackground`）上，须与二者拉开明度/色相区分，避免撞色隐形。
+- 分类层键名（`blue`、`green` 等）仅代表固定槽位，不强制与字面色相一致，可按主题风格自由配色（只需留意 Network 固定使用 `green`/`blue`、Policies 选中节点与 Rule 环固定使用 `indigo`）。
+- 系统对图表、选中药丸与底轨的固定渲染透明度细节见 [references/color-logic.md](references/color-logic.md)（配置文件无透明度键，无需手动模拟）。
 
 ## 校验命令
 
@@ -170,12 +184,10 @@ node skills/egern-theme-design/scripts/validate-theme.mjs \
 - [ ] 仅 `tabBarBackground` 使用 `null`。
 - [ ] 浅色结构层对纯黑主字清晰可读。
 - [ ] 深色结构层对纯白主字清晰可读。
-- [ ] `accent` 对白色前景可读（按钮/底栏）。
-- [ ] `accent` 与 `indigo` 可区分。
-  - 说明：`examples/untitled.json` 为 Egern 原生默认模板，允许 `accent == indigo`；新建主题仍建议区分。
-- [ ] 卡片底未贴近系统分割线亮度。
-- [ ] 9 个分类色彼此可区分且不过度饱和。
-- [ ] 固定映射（Tools / Network / 循环顺序）未被破坏。
+- [ ] `accent` 对白色前景（按钮）及卡片底（设置页文字）均清晰可读。
+- [ ] 卡片底与页底、卡片底与系统分割线之间有清晰层次。
+- [ ] 9 个分类色均与卡片底（`secondaryGroupedBackground`）及底轨（`tertiaryGroupedBackground`）明显区分、不撞色。
+- [ ] 同屏相邻的分类色可区分（如 Network 的 `green`/`blue`、图表前几位），且 Tools 8 色上白色图标清晰可读。
 - [ ] 已运行 `validate-theme.mjs` 且无 FAIL。
 
 ## 已知未确认项
