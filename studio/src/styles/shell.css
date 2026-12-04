@@ -53,9 +53,14 @@ select {
   -moz-osx-font-smoothing: auto;
 }
 
+:root {
+  --topbar-height: 54px;
+}
+
 .studio-shell {
   height: 100vh;
   height: 100dvh;
+  padding-top: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -74,8 +79,11 @@ select {
 /* ------------------------------- Top bar ------------------------------- */
 
 .topbar {
-  flex: 0 0 auto;
-  min-height: calc(54px + env(safe-area-inset-top, 0px));
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -84,8 +92,8 @@ select {
   padding-right: max(14px, env(safe-area-inset-right, 0px));
   padding-left: max(14px, env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--gray-a4);
+  background-color: #111111;
   background: var(--gray-1);
-  position: relative;
   z-index: 20;
 }
 
@@ -1330,10 +1338,11 @@ select {
 }
 
 @media (max-width: 899.98px) {
+  :root {
+    --topbar-height: 48px;
+  }
+
   .topbar {
-    flex: 0 0 auto;
-    min-height: calc(48px + env(safe-area-inset-top, 0px));
-    padding-top: env(safe-area-inset-top, 0px);
     padding-right: max(10px, env(safe-area-inset-right, 0px));
     padding-left: max(10px, env(safe-area-inset-left, 0px));
     gap: 8px;
@@ -1351,16 +1360,5 @@ select {
   .topbar-action-bar {
     width: 100%;
     max-width: 420px;
-  }
-}
-
-/* iOS 26 standalone Web App: reserve the Liquid Glass blur band below safe-area-top. */
-@media (display-mode: standalone) {
-  .topbar {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
-    padding-bottom: 8px;
-    min-height: calc(
-      48px + env(safe-area-inset-top, 0px) + 20px
-    );
   }
 }
