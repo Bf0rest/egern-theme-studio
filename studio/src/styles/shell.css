@@ -14,6 +14,8 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  /* Matches the Studio's dark Radix --gray-1; avoids white safe-area edges. */
+  background: #111111;
 }
 
 html,
@@ -72,13 +74,15 @@ select {
 /* ------------------------------- Top bar ------------------------------- */
 
 .topbar {
-  flex: 0 0 54px;
-  height: 54px;
+  flex: 0 0 auto;
+  min-height: calc(54px + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 0 14px;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--gray-a4);
   background: var(--gray-1);
   position: relative;
@@ -227,7 +231,7 @@ select {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 0 12px;
+  padding: 10px 0 calc(12px + env(safe-area-inset-bottom, 0px));
   background: var(--gray-2);
   position: relative;
 }
@@ -337,6 +341,7 @@ select {
   position: absolute;
   inset: 0;
   width: 100%;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   z-index: 40;
   overflow: hidden;
   background: var(--gray-1);
@@ -1221,7 +1226,7 @@ select {
 .studio-toast {
   position: fixed;
   left: 50%;
-  bottom: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   z-index: 1000;
   transform: translateX(-50%);
   padding: 9px 14px;
@@ -1273,10 +1278,14 @@ select {
   overflow: hidden;
 }
 
+.mobile-preview-stage .canvas-zoom-bar:not(.is-raised) {
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
 .mobile-palette-fab {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 30;
   width: 52px;
   height: 52px;
@@ -1307,6 +1316,7 @@ select {
   bottom: 0;
   z-index: 45;
   height: 58%;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--gray-a5);
@@ -1363,9 +1373,11 @@ select {
 
 @media (max-width: 899.98px) {
   .topbar {
-    flex: 0 0 48px;
-    height: 48px;
-    padding: 0 10px;
+    flex: 0 0 auto;
+    min-height: calc(48px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
     gap: 8px;
   }
 
@@ -1381,5 +1393,16 @@ select {
   .topbar-action-bar {
     width: 100%;
     max-width: 420px;
+  }
+}
+
+/* iOS 26 standalone Web App: reserve the Liquid Glass blur band below safe-area-top. */
+@media (display-mode: standalone) {
+  .topbar {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
+    padding-bottom: 8px;
+    min-height: calc(
+      48px + env(safe-area-inset-top, 0px) + 20px
+    );
   }
 }
