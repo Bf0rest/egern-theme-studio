@@ -3,13 +3,14 @@ import airplaneRaw from 'framework7-icons/svg/airplane.svg?raw';
 import tray2Raw from 'framework7-icons/svg/tray_2.svg?raw';
 import gearRaw from 'framework7-icons/svg/gear.svg?raw';
 import gaugeRaw from 'framework7-icons/svg/gauge.svg?raw';
-import docPlaintextRaw from 'framework7-icons/svg/doc_plaintext.svg?raw';
+
 import ellipsisCircleRaw from 'framework7-icons/svg/ellipsis_circle.svg?raw';
 import plusRaw from 'framework7-icons/svg/plus.svg?raw';
 import arrowUpRaw from 'framework7-icons/svg/arrow_up.svg?raw';
 import arrowDownRaw from 'framework7-icons/svg/arrow_down.svg?raw';
 import globeRaw from 'framework7-icons/svg/globe.svg?raw';
 import docTextRaw from 'framework7-icons/svg/doc_text.svg?raw';
+import squareFavoritesAltRaw from 'framework7-icons/svg/square_favorites_alt.svg?raw';
 import dotRadiowavesRaw from 'framework7-icons/svg/dot_radiowaves_left_right.svg?raw';
 import pencilRaw from 'framework7-icons/svg/pencil.svg?raw';
 import arrowUpArrowDownRaw from 'framework7-icons/svg/arrow_up_arrow_down.svg?raw';
@@ -26,7 +27,7 @@ const ICONS = {
   tray_2: tray2Raw,
   gear: gearRaw,
   gauge: gaugeRaw,
-  doc_plaintext: docPlaintextRaw,
+  square_favorites_alt: squareFavoritesAltRaw,
   ellipsis_circle: ellipsisCircleRaw,
   plus: plusRaw,
   arrow_up: arrowUpRaw,

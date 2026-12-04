@@ -9,6 +9,9 @@ import { TopBar } from './components/TopBar';
 import type {
   CategoryKey,
   Mode,
+  NonStructureKey,
+  StructurePairOption,
+  StructurePairs,
   ThemeLocks,
   ThemeState,
   ThemeSyncs,
@@ -17,13 +20,16 @@ import type {
 import {
   CATEGORY_KEYS,
   createPresetLocks,
+  createPresetStructurePairs,
   createPresetSyncs,
   createPresetTheme,
+  isNonStructureKey,
   loadStoredTheme,
   serializeTheme,
   THEME_STORAGE_KEY,
   themeEquals,
-  withAllSyncedToMode,
+  withBackgroundFollow,
+  withKeysSyncedToMode,
   withModeColor,
   withSyncedColor,
   applyCategoryUpdates,
@@ -136,6 +142,9 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('dark');
   const [locks, setLocks] = useState<ThemeLocks>(() => createPresetLocks(false));
   const [syncs, setSyncs] = useState<ThemeSyncs>(() => createPresetSyncs(false));
+  const [structurePairs, setStructurePairs] = useState<StructurePairs>(() =>
+    createPresetStructurePairs(),
+  );
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
   const [editingToken, setEditingToken] = useState<TokenKey | null>(null);
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
@@ -239,13 +248,28 @@ export default function App() {
   const handleUpdateColor = useCallback(
     (key: TokenKey, value: string | null) => {
       setPreviewOverride(null);
-      commit(
-        syncs[key]
-          ? withSyncedColor(theme, key, value)
-          : withModeColor(theme, key, mode, value),
-      );
+      const pairTarget = structurePairs[mode];
+      if (
+        pairTarget !== 'none' &&
+        (key === 'background' || key === pairTarget)
+      ) {
+        commit(
+          withModeColor(
+            withModeColor(theme, 'background', mode, value),
+            pairTarget,
+            mode,
+            value,
+          ),
+        );
+        return;
+      }
+      if (isNonStructureKey(key) && syncs[key]) {
+        commit(withSyncedColor(theme, key, value));
+        return;
+      }
+      commit(withModeColor(theme, key, mode, value));
     },
-    [commit, mode, syncs, theme],
+    [commit, mode, structurePairs, syncs, theme],
   );
 
   const handleModeChange = useCallback((nextMode: Mode) => {
@@ -288,7 +312,7 @@ export default function App() {
   }, []);
 
   const handleToggleSync = useCallback(
-    (key: TokenKey) => {
+    (key: NonStructureKey) => {
       const nextSynced = !syncs[key];
       setSyncs((previous) => ({ ...previous, [key]: nextSynced }));
       if (nextSynced) {
@@ -305,34 +329,71 @@ export default function App() {
     [commit, mode, showToast, syncs, theme],
   );
 
-  const handleSetAllSyncs = useCallback(
-    (synced: boolean) => {
-      setSyncs(createPresetSyncs(synced));
-      if (synced) {
-        commit(withAllSyncedToMode(theme, mode));
-        showToast(
-          mode === 'dark'
-            ? '已全同步：浅色 15 项已同步为当前深色'
-            : '已全同步：深色 15 项已同步为当前浅色',
-        );
-      } else {
-        showToast('已取消全部深浅同步');
+  const handleToggleStructurePair = useCallback(
+    (target: StructurePairOption) => {
+      const next = structurePairs[mode] === target ? 'none' : target;
+      setStructurePairs((previous) => ({ ...previous, [mode]: next }));
+      if (next === 'none') {
+        showToast('已关闭结构层配对同步');
+        return;
       }
+      commit(
+        withModeColor(theme, 'background', mode, theme.colors[target][mode]),
+      );
+      showToast(
+        target === 'groupedBackground'
+          ? '已开启配对同步：页面底色 ↔ 连接页底色'
+          : '已开启配对同步：连接页底色 ↔ 卡片底色',
+      );
     },
-    [commit, mode, showToast, theme],
+    [commit, mode, showToast, structurePairs, theme],
   );
+
+  const handleToggleAllCategorySync = useCallback(() => {
+    const next = !CATEGORY_KEYS.every((key) => syncs[key]);
+    setSyncs((previous) => {
+      const updated = { ...previous };
+      for (const key of CATEGORY_KEYS) updated[key] = next;
+      return updated;
+    });
+    if (next) {
+      commit(withKeysSyncedToMode(theme, CATEGORY_KEYS, mode));
+      showToast(
+        mode === 'dark'
+          ? '已全同步：9 个分类色的浅色已同步为当前深色'
+          : '已全同步：9 个分类色的深色已同步为当前浅色',
+      );
+    } else {
+      showToast('已取消 9 个分类色的深浅同步');
+    }
+  }, [commit, mode, showToast, syncs, theme]);
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
-      commit(applyCategoryUpdates(theme, updates, { syncs, mode }));
+      const modes = new Set<Mode>();
+      for (const update of Object.values(updates)) {
+        if (!update) continue;
+        if (update.light !== undefined) modes.add('light');
+        if (update.dark !== undefined) modes.add('dark');
+      }
+      const syncedUpdate = CATEGORY_KEYS.some(
+        (key) => syncs[key] && updates[key] !== undefined,
+      );
+      if (syncedUpdate) {
+        modes.add('light');
+        modes.add('dark');
+      }
+      const next = applyCategoryUpdates(theme, updates, { syncs, mode });
+      commit(withBackgroundFollow(next, structurePairs, [...modes]));
     },
-    [commit, mode, syncs, theme],
+    [commit, mode, structurePairs, syncs, theme],
   );
 
   const handleRestoreDefaults = useCallback(() => {
     const defaults = createPresetTheme();
     let colors = theme.colors;
     for (const key of CATEGORY_KEYS) {
+      if (locks[key]) continue;
       if (syncs[key]) {
         const synced = defaults.colors[key][mode];
         colors = { ...colors, [key]: { light: synced, dark: synced } };
@@ -341,10 +402,11 @@ export default function App() {
       }
     }
     commit({ ...theme, colors });
-  }, [commit, mode, syncs, theme]);
+  }, [commit, locks, mode, syncs, theme]);
 
   const handleReset = useCallback(() => {
     setSyncs(createPresetSyncs(false));
+    setStructurePairs(createPresetStructurePairs());
     commit(createPresetTheme());
     showToast('已还原默认主题');
   }, [commit, showToast]);
@@ -352,6 +414,7 @@ export default function App() {
   const handleImport = useCallback(
     (imported: ThemeState) => {
       setSyncs(createPresetSyncs(false));
+      setStructurePairs(createPresetStructurePairs());
       commit(imported);
       showToast(`已导入「${imported.name}」`);
     },
@@ -406,13 +469,15 @@ export default function App() {
 
   const displayTheme = useMemo(() => {
     if (!previewOverride) return theme;
-    return withModeColor(
-      theme,
-      previewOverride.key,
-      previewOverride.mode,
-      previewOverride.value,
-    );
-  }, [previewOverride, theme]);
+    const { key, mode: previewMode, value } = previewOverride;
+    let next = withModeColor(theme, key, previewMode, value);
+    const target = structurePairs[previewMode];
+    if (target !== 'none' && (key === 'background' || key === target)) {
+      next = withModeColor(next, target, previewMode, value);
+      next = withModeColor(next, 'background', previewMode, value);
+    }
+    return next;
+  }, [previewOverride, structurePairs, theme]);
 
   const effectiveHoverToken = editingToken ?? hoverToken;
 
@@ -421,6 +486,7 @@ export default function App() {
       colors={theme.colors}
       mode={mode}
       syncs={syncs}
+      structurePair={structurePairs[mode]}
       compact={compact}
       onHoverToken={setHoverToken}
       onFocusToken={handleFocusToken}
@@ -428,7 +494,8 @@ export default function App() {
       onPreviewColor={handlePreviewColor}
       onUpdateColor={handleUpdateColor}
       onToggleSync={handleToggleSync}
-      onSetAllSyncs={handleSetAllSyncs}
+      onToggleStructurePair={handleToggleStructurePair}
+      onToggleAllCategorySync={handleToggleAllCategorySync}
       onClose={asDrawer ? () => setLeftOpen(false) : undefined}
     />
   );

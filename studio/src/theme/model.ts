@@ -53,7 +53,16 @@ export interface ThemeState {
 }
 
 export type ThemeLocks = Record<CategoryKey, boolean>;
-export type ThemeSyncs = Record<TokenKey, boolean>;
+export type ThemeSyncs = Record<NonStructureKey, boolean>;
+export type StructurePairOption =
+  | 'groupedBackground'
+  | 'secondaryGroupedBackground';
+export type StructurePairTarget = 'none' | StructurePairOption;
+export type StructurePairs = Record<Mode, StructurePairTarget>;
+
+export function isNonStructureKey(key: TokenKey): key is NonStructureKey {
+  return (NON_STRUCTURE_KEYS as readonly string[]).includes(key);
+}
 
 type PresetTable = Readonly<
   Record<TokenKey, readonly [ColorValue, ColorValue]>
@@ -78,6 +87,7 @@ const UNTITLED_TABLE: PresetTable = {
 };
 
 const HEX_RE = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const IMPORT_HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 export function normalizeHex(raw: string): string | null {
   const match = HEX_RE.exec(raw.trim());
@@ -112,8 +122,12 @@ export function createPresetLocks(value = false): ThemeLocks {
 
 export function createPresetSyncs(value = false): ThemeSyncs {
   const syncs = {} as ThemeSyncs;
-  for (const key of ALL_KEYS) syncs[key] = value;
+  for (const key of NON_STRUCTURE_KEYS) syncs[key] = value;
   return syncs;
+}
+
+export function createPresetStructurePairs(): StructurePairs {
+  return { light: 'none', dark: 'none' };
 }
 
 export function themeEquals(a: ThemeState, b: ThemeState): boolean {
@@ -160,10 +174,14 @@ export function withSyncedColor(
   };
 }
 
-export function withAllSyncedToMode(theme: ThemeState, mode: Mode): ThemeState {
+export function withKeysSyncedToMode(
+  theme: ThemeState,
+  keys: readonly TokenKey[],
+  mode: Mode,
+): ThemeState {
   let colors = theme.colors;
   let changed = false;
-  for (const key of ALL_KEYS) {
+  for (const key of keys) {
     const value = colors[key][mode];
     if (colors[key].light === value && colors[key].dark === value) continue;
     colors = {
@@ -171,6 +189,30 @@ export function withAllSyncedToMode(theme: ThemeState, mode: Mode): ThemeState {
       [key]: {
         light: value,
         dark: value,
+      },
+    };
+    changed = true;
+  }
+  return changed ? { ...theme, colors } : theme;
+}
+
+export function withBackgroundFollow(
+  theme: ThemeState,
+  pairs: StructurePairs,
+  modes: readonly Mode[],
+): ThemeState {
+  let colors = theme.colors;
+  let changed = false;
+  for (const mode of modes) {
+    const target =
+      pairs[mode] === 'none' ? 'secondaryGroupedBackground' : pairs[mode];
+    const value = colors[target][mode];
+    if (colors.background[mode] === value) continue;
+    colors = {
+      ...colors,
+      background: {
+        ...colors.background,
+        [mode]: value,
       },
     };
     changed = true;
@@ -244,6 +286,9 @@ function readColor(
   if (typeof value !== 'string') {
     throw new Error(`${key}.${mode} 必须是 HEX 字符串`);
   }
+  if (!IMPORT_HEX_RE.test(value)) {
+    throw new Error(`${key}.${mode} 必须是带 # 的 3/6 位 HEX`);
+  }
   const normalized = normalizeHex(value);
   if (!normalized) {
     throw new Error(`${key}.${mode} 不是有效的 3/6 位 HEX`);
@@ -261,9 +306,29 @@ export function parseImportedTheme(input: string): ThemeState {
   if (!isRecord(parsed)) {
     throw new Error('顶层必须是一个 JSON 对象');
   }
+
+  const extraRootKeys = Object.keys(parsed).filter(
+    (key) => key !== 'name' && key !== 'colors',
+  );
+  if (extraRootKeys.length > 0) {
+    throw new Error(`包含多余顶层字段：${extraRootKeys.join(', ')}`);
+  }
+
+  const rawName = parsed.name;
+  if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+    throw new Error('name 必须是非空字符串');
+  }
+
   const colorsInput = parsed.colors;
   if (!isRecord(colorsInput)) {
     throw new Error('缺少 colors 对象');
+  }
+
+  const extraColorKeys = Object.keys(colorsInput).filter(
+    (key) => !(ALL_KEYS as readonly string[]).includes(key),
+  );
+  if (extraColorKeys.length > 0) {
+    throw new Error(`colors 包含多余键：${extraColorKeys.join(', ')}`);
   }
 
   const colors = {} as ThemeColors;
@@ -272,18 +337,19 @@ export function parseImportedTheme(input: string): ThemeState {
     if (!isRecord(entry)) {
       throw new Error(`缺少 colors.${key}`);
     }
+    const extraModes = Object.keys(entry).filter(
+      (mode) => mode !== 'light' && mode !== 'dark',
+    );
+    if (extraModes.length > 0) {
+      throw new Error(`colors.${key} 包含多余字段：${extraModes.join(', ')}`);
+    }
     colors[key] = {
       light: readColor(entry.light, key, 'light'),
       dark: readColor(entry.dark, key, 'dark'),
     };
   }
 
-  const name =
-    typeof parsed.name === 'string' && parsed.name.trim().length > 0
-      ? parsed.name.trim()
-      : 'Imported';
-
-  return { name, colors };
+  return { name: rawName.trim(), colors };
 }
 
 export const THEME_STORAGE_KEY = 'egern-theme-studio:v2';

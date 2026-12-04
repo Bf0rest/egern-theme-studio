@@ -39,7 +39,7 @@ license: MIT
 1. `name` 为非空字符串。
 2. `colors` 恰好包含 15 个键，不得多也不得少。
 3. 每个键同时包含 `light` 与 `dark` 两个模式。
-4. 色值为 3 位或 6 位 HEX（`#FFF` / `#FFFFFF`），可带 `#`。
+4. 色值为 3 位或 6 位 HEX（`#FFF` / `#FFFFFF`），必须带 `#`。
 5. 只有 `tabBarBackground` 允许 `null`；其余 14 键不可为 `null`。
 6. 15 个键固定为：
 
@@ -58,9 +58,11 @@ blue, green, orange, purple, red, cyan, indigo, teal, yellow
 
 | 层 | 键 | 职责 |
 |---|---|---|
-| 结构层（5） | `groupedBackground` `background` `secondaryGroupedBackground` `tertiaryGroupedBackground` `tabBarBackground` | 页面底、根底、卡片、内层/轨道、底栏 |
-| 控件层（1） | `accent` | 主按钮、浮动 `+`、底栏选中、测速图标、开关与设置页选中态 |
+| 结构层（5） | `groupedBackground` `background` `secondaryGroupedBackground` `tertiaryGroupedBackground` `tabBarBackground` | 页面底、连接页底、卡片、内层/轨道、底栏 |
+| 控件层（1） | `accent` | 按钮与导航栏图标（主按钮、浮动 `+`、底栏选中、测速图标、开关与设置页选中态） |
 | 分类层（9） | `blue` `green` `orange` `purple` `red` `cyan` `indigo` `teal` `yellow` | 图表顺位循环 + 工具图标固定映射 |
+
+`background` 的实测归属：Connections/连接页背景；入口为 All / Active / Rule 卡片，以及大饼/饼图分割线颜色。配色建议首选与卡片底色同步，次选与页面底色同步，或保留默认黑/白。
 
 推荐设计顺序：先结构层 → 再 `accent` 与 `indigo`（拉开色相/明度）→ 最后补齐其余分类色。
 
@@ -170,6 +172,7 @@ node skills/egern-theme-design/scripts/validate-theme.mjs \
 - [ ] 深色结构层对纯白主字清晰可读。
 - [ ] `accent` 对白色前景可读（按钮/底栏）。
 - [ ] `accent` 与 `indigo` 可区分。
+  - 说明：`examples/untitled.json` 为 Egern 原生默认模板，允许 `accent == indigo`；新建主题仍建议区分。
 - [ ] 卡片底未贴近系统分割线亮度。
 - [ ] 9 个分类色彼此可区分且不过度饱和。
 - [ ] 固定映射（Tools / Network / 循环顺序）未被破坏。
@@ -178,7 +181,7 @@ node skills/egern-theme-design/scripts/validate-theme.mjs \
 ## 已知未确认项
 
 - `yellow` 是否为分类循环第 9 位：逻辑推断，尚缺 ≥9 个分类同屏的实机证据。
-- `background` 在非分组独立页 / 模态弹窗中的实际呈现。
+- `background` 在 Connections/连接页之外的其它非分组页或弹窗中是否复用，仍待补证。
 - `tabBarBackground` 填入实色后在 iOS 27 Liquid Glass 底栏上的叠加表现。
 - 自定义彩色 `secondaryGroupedBackground` 下分割线是半透明混合还是不透明实色。
 - 拆分 `accent` 与 `indigo` 后，设置页选中对勾与 `Add Custom Theme` 是否严格跟随 `accent`。

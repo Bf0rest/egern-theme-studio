@@ -118,7 +118,7 @@ function main() {
 
   let parsed;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
   } catch (error) {
     console.error(`\nFAIL  Invalid JSON: ${error.message}`);
     process.exit(1);

@@ -264,7 +264,7 @@ export function PhonePreview({
                   <div className="nav-side nav-side-left">
                     {activeTab === 'analytics' ? (
                       <span className="nav-circle-btn" aria-hidden="true">
-                        <IosIcon name="doc_plaintext" size={20} />
+                        <IosIcon name="square_favorites_alt" size={20} />
                       </span>
                     ) : null}
                     {activeTab === 'settings' ? (
