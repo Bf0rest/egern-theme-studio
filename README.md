@@ -17,12 +17,6 @@ Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工
 
 ## 使用方式
 
-### 方式一：GitHub Pages 在线打开
-
-仓库通过 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) 自动构建并发布到 GitHub Pages。推送 `main` 或在 Actions 中手动触发 `workflow_dispatch` 后，即可直接用浏览器访问部署地址，无需安装任何依赖。
-
-### 方式二：离线单文件
-
 构建产物是单个自包含 HTML 文件：
 
 ```

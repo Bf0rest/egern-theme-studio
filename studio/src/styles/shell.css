@@ -84,9 +84,9 @@ select {
   left: 0;
   right: 0;
   height: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 14px;
   padding-top: env(safe-area-inset-top, 0px);
   padding-right: max(14px, env(safe-area-inset-right, 0px));
@@ -101,7 +101,15 @@ select {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 0 1 auto;
+  justify-self: start;
+  min-width: 0;
+}
+
+.topbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
   min-width: 0;
 }
 
@@ -109,8 +117,37 @@ select {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  justify-self: end;
   gap: 8px;
-  flex: 0 0 auto;
+}
+
+.topbar-repo-link {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--gray-a5);
+  border-radius: 9px;
+  background: var(--gray-2);
+  color: var(--gray-11);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.topbar-repo-link:hover {
+  background: var(--gray-a3);
+  color: var(--gray-12);
+  border-color: var(--gray-a6);
+}
+
+.topbar-repo-link:active {
+  background: var(--gray-a4);
 }
 
 .grid-action-bar {
@@ -1343,6 +1380,8 @@ select {
   }
 
   .topbar {
+    display: flex;
+    justify-content: space-between;
     padding-right: max(10px, env(safe-area-inset-right, 0px));
     padding-left: max(10px, env(safe-area-inset-left, 0px));
     gap: 8px;
@@ -1352,13 +1391,26 @@ select {
     display: none;
   }
 
-  .topbar-right {
+  .topbar-center {
     flex: 1 1 auto;
     justify-content: center;
+  }
+
+  .topbar-right {
+    flex: 0 0 auto;
   }
 
   .topbar-action-bar {
     width: 100%;
     max-width: 420px;
+  }
+
+  .topbar-repo-link {
+    width: 34px;
+    padding: 0;
+  }
+
+  .topbar-repo-label {
+    display: none;
   }
 }
