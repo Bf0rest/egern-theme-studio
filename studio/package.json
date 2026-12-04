@@ -1,7 +1,7 @@
 {
   "name": "egern-theme-studio",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Offline-first Egern 15-key theme studio with light/dark editing, iPhone preview and OKLCH palette generation.",
   "license": "MIT",
   "type": "module",

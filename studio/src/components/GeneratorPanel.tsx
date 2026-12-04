@@ -1,10 +1,6 @@
 import { useState } from 'react';
-import {
-  IconButton,
-  SegmentedControl,
-  Select,
-} from '@radix-ui/themes';
-import { Lock, RotateCcw, Shuffle, X } from 'lucide-react';
+import { SegmentedControl, Select } from '@radix-ui/themes';
+import { Lock, RotateCcw, Shuffle } from 'lucide-react';
 import { contrastInk } from '../lib/color';
 import type { CategoryKey, Mode, ThemeLocks, ThemeState } from '../theme/model';
 import { CATEGORY_KEYS, NON_STRUCTURE_KEYS } from '../theme/model';
@@ -26,7 +22,6 @@ interface GeneratorPanelProps {
   onToggleLock: (key: CategoryKey) => void;
   onRestoreDefaults: () => void;
   onToast: (message: string) => void;
-  onClose?: () => void;
 }
 
 const STYLE_OPTIONS: ReadonlyArray<{
@@ -70,7 +65,6 @@ export function GeneratorPanel({
   onToggleLock,
   onRestoreDefaults,
   onToast,
-  onClose,
 }: GeneratorPanelProps) {
   const [anchor, setAnchor] = useState<GeneratorAnchor>('indigo');
   const [style, setStyle] = useState<GeneratorStyle>('balanced');
@@ -140,20 +134,6 @@ export function GeneratorPanel({
             <h2 className="panel-title">配色生成器</h2>
             <span className="mode-chip">{MODE_TEXT[mode]}</span>
           </div>
-          {onClose ? (
-            <div className="panel-head-right">
-              <IconButton
-                size="1"
-                variant="ghost"
-                color="gray"
-                onClick={onClose}
-                aria-label="关闭生成器面板"
-                title="关闭"
-              >
-                <X size={16} />
-              </IconButton>
-            </div>
-          ) : null}
         </header>
       ) : null}
 

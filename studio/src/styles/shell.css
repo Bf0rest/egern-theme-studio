@@ -188,10 +188,6 @@ select {
   flex: none;
 }
 
-.copy-button {
-  font-variant-numeric: tabular-nums;
-}
-
 /* ------------------------------- Layout -------------------------------- */
 
 .studio-layout {
@@ -658,10 +654,6 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-.token-hex.is-muted {
-  opacity: 0.7;
-}
-
 .token-null-cell {
   flex: none;
   display: flex;
@@ -741,23 +733,6 @@ select {
   gap: 8px;
 }
 
-.lock-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.anchor-display {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 9px;
-  border: 1px solid var(--gray-a4);
-  border-radius: 7px;
-  background: var(--gray-2);
-}
-
 .seed-swatch {
   width: 18px;
   height: 18px;
@@ -771,16 +746,6 @@ select {
   font-family: var(--code-font-family);
   font-size: 13px;
   line-height: 1.2;
-}
-
-.anchor-note {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--gray-11);
-  font-size: clamp(11.5px, 0.82vw, 12.5px);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .seed-block {
@@ -805,13 +770,6 @@ select {
 
 .seed-trigger:hover {
   background: var(--gray-3);
-}
-
-.gen-help {
-  margin: 0;
-  color: var(--gray-11);
-  font-size: clamp(11.5px, 0.82vw, 12.5px);
-  line-height: 1.55;
 }
 
 .anchor-select-trigger {

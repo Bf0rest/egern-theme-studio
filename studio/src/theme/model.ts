@@ -31,8 +31,6 @@ export const ALL_KEYS = [
   ...CATEGORY_KEYS,
 ] as const;
 
-export type StructureKey = (typeof STRUCTURE_KEYS)[number];
-export type ControlKey = (typeof CONTROL_KEYS)[number];
 export type CategoryKey = (typeof CATEGORY_KEYS)[number];
 export type NonStructureKey = (typeof NON_STRUCTURE_KEYS)[number];
 export type TokenKey = (typeof ALL_KEYS)[number];
@@ -218,10 +216,6 @@ export function withBackgroundFollow(
     changed = true;
   }
   return changed ? { ...theme, colors } : theme;
-}
-
-export function withThemeName(theme: ThemeState, name: string): ThemeState {
-  return { ...theme, name };
 }
 
 export function applyCategoryUpdates(
