@@ -4,6 +4,8 @@ Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工
 
 > 本项目是非官方社区工具，与 Egern、Apple Inc. 均无隶属、赞助或背书关系。详见 [免责声明](#免责声明)。
 
+![Egern Theme Studio 界面预览](docs/assets/studio-preview.png)
+
 ## 功能
 
 - **15 键三层编辑**：按结构层（5）、控件层（1）、分类层（9）分组管理全部颜色键，支持逐键编辑、`tabBarBackground` 的 `null` 开关、结构层配对同步与控件/分类深浅同步。
