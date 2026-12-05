@@ -68,12 +68,12 @@ const DNS_DATA: readonly DnsDatum[] = [
 ];
 
 const DOWN_LINE =
-  'M0 78 C3 78 5 72 8 72 C11 72 13 78 18 78 L32 78 C36 78 39 58 43 2 C46 2 48 64 53 68 C57 68 60 22 66 20 C70 20 72 72 75 72 C78 72 80 1 83 1 C86 1 88 76 92 76 C95 76 97 44 100 44 C103 44 106 76 110 76 C113 76 115 30 118 30 C121 30 123 78 128 78 L142 78 C146 78 148 26 151 26 C154 26 156 64 159 64 C162 64 164 49 167 49 C170 49 175 68 179 68 C182 68 184 62 186 62 C188 62 190 73 193 73 C196 73 198 63 200 63 C202 63 204 78 210 78 L224 78 C230 78 235 65 240 65 C246 65 249 42 254 42 C259 42 262 74 266 74 C270 74 273 41 278 41 C283 41 286 71 289 71 C292 71 294 56 297 56 C300 56 303 78 310 78 L320 78';
+  'M0 78 C3 78 5 72 8.5 72 C11.5 72 14 78 19 78 L34 78 C38 78 41 3.5 45 3.5 C48.5 3.5 51 68 56 68 C60 68 64 20 70 20 C74 20 76 72 79 72 C82 72 84.5 2.5 87.5 2.5 C90.5 2.5 93 76 97 76 C100 76 102.5 44 105.5 44 C109 44 112 76 116 76 C119.5 76 121.5 30 124.5 30 C128 30 130 78 135 78 L150 78 C154 78 156.5 26 159.5 26 C162.5 26 165 64 168 64 C171 64 173.5 49 176.5 49 C180 49 185 68 189 68 C192 68 194 62 196.5 62 C198.5 62 201 73 204 73 C207 73 209 63 211 63 C213.5 63 215.5 78 222 78 L236.5 78 C243 78 248 65 253.5 65 C260 65 263 42 268 42 C273.5 42 276.5 74 281 74 C285 74 288.5 41 293.5 41 C299 41 302 71 305 71 C308.5 71 310.5 56 314 56 C317 56 320 78 327.5 78 L338 78';
 const UP_LINE =
-  'M0 79 C3 79 5 75 8 75 C11 75 13 79 18 79 L32 79 C36 79 39 65 43 65 C47 65 50 78 55 78 C60 78 63 72 67 72 C71 72 74 78 80 78 C85 78 90 75 95 75 C100 75 104 79 112 79 L142 79 C146 79 149 69 152 69 C156 69 159 75 162 75 C166 75 169 70 173 70 C177 70 181 78 188 78 L226 79 C234 79 240 74 247 74 C254 74 260 79 270 79 L320 79';
+  'M0 79 C3 79 5 75 8.5 75 C11.5 75 14 79 19 79 L34 79 C38 79 41 65 45.5 65 C49.5 65 53 78 58 78 C63.5 78 66.5 72 71 72 C75 72 78 78 84.5 78 C90 78 95 75 100.5 75 C105.5 75 110 79 118.5 79 L150 79 C154 79 157.5 69 160.5 69 C165 69 168 75 171 75 C175.5 75 178.5 70 183 70 C187 70 191 78 198.5 78 L238.5 79 C247 79 253.5 74 261 74 C268.5 74 274.5 79 285 79 L338 79';
 
-const DOWN_AREA = `${DOWN_LINE} L320 79.5 L0 79.5 Z`;
-const UP_AREA = `${UP_LINE} L320 79.5 L0 79.5 Z`;
+const DOWN_AREA = `${DOWN_LINE} L338 79.5 L0 79.5 Z`;
+const UP_AREA = `${UP_LINE} L338 79.5 L0 79.5 Z`;
 
 function slicePath(startPercent: number, endPercent: number): string {
   const cx = 56;
@@ -150,7 +150,7 @@ export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
           <span className="network-peak tabular">938 KB/s</span>
           <svg
             className="network-chart"
-            viewBox="0 0 320 80"
+            viewBox="0 0 338 80"
             preserveAspectRatio="none"
             role="img"
             aria-label="上传与下载速率曲线"
@@ -165,6 +165,8 @@ export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
                 <stop offset="100%" stopColor="var(--green)" stopOpacity="0.04" />
               </linearGradient>
             </defs>
+            <path d={DOWN_AREA} fill="url(#netDownloadFill)" />
+            <path d={UP_AREA} fill="url(#netUploadFill)" />
             <line
               x1="0.5"
               y1="0.5"
@@ -176,13 +178,11 @@ export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
             <line
               x1="0"
               y1="0.5"
-              x2="320"
+              x2="338"
               y2="0.5"
               className="network-ref-line"
               vectorEffect="non-scaling-stroke"
             />
-            <path d={DOWN_AREA} fill="url(#netDownloadFill)" />
-            <path d={UP_AREA} fill="url(#netUploadFill)" />
             <path
               d={DOWN_LINE}
               fill="none"
