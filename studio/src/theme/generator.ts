@@ -44,6 +44,7 @@ export interface GenerateInput {
   mode: Mode;
   strategy: GeneratorStrategy;
   sourceHex: string;
+  anchorCategory?: CategoryKey | null;
   semanticStyle: SemanticStyle;
   materialVariant: MaterialSchemeVariant;
   contrastLevel: MaterialContrastLevel;
@@ -374,6 +375,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     mode,
     strategy,
     sourceHex,
+    anchorCategory = null,
     semanticStyle,
     materialVariant,
     contrastLevel,
@@ -414,7 +416,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   if (materialVariant === 'monochromatic') {
     for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
       const key = CATEGORY_KEYS[slot];
-      if (locks[key]) continue;
+      if (locks[key] || (anchorCategory && key === anchorCategory)) continue;
 
       output[key] = {
         [mode]: generateMonochromaticColor(
@@ -445,7 +447,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
 
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
-    if (locks[key]) continue;
+    if (locks[key] || (anchorCategory && key === anchorCategory)) continue;
 
     output[key] = {
       [mode]: generateCustomColor(

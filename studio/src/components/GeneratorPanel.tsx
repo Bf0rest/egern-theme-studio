@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Select } from '@radix-ui/themes';
 import { Lock, RotateCcw, Shuffle } from 'lucide-react';
 import { contrastInk } from '../lib/color';
@@ -70,13 +70,6 @@ const CONTRAST_OPTIONS: ReadonlyArray<{
 
 const MODE_TEXT: Record<Mode, string> = { light: '浅色', dark: '深色' };
 
-interface PinnedSource {
-  mode: Mode;
-  anchor: GeneratorAnchor;
-  sourceHex: string;
-  lastAppliedHex: string | null;
-}
-
 export function GeneratorPanel({
   theme,
   mode,
@@ -99,34 +92,13 @@ export function GeneratorPanel({
     theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB',
   );
   const [variation, setVariation] = useState(0);
-  const pinnedSourceRef = useRef<PinnedSource | null>(null);
 
   const lockedCount = CATEGORY_KEYS.filter((key) => locks[key]).length;
   const indigoHex =
     theme.colors.indigo[mode] ?? theme.colors.accent[mode] ?? '#5956EB';
 
-  const resolveSourceHex = (
-    targetAnchor: GeneratorAnchor = anchor,
-    targetSeed: string = seed,
-  ): string => {
-    if (targetAnchor === 'seed') return targetSeed;
-    const liveHex = theme.colors[targetAnchor][mode] ?? indigoHex;
-    if (targetAnchor !== 'accent' && locks[targetAnchor]) {
-      return liveHex;
-    }
-    const pinned = pinnedSourceRef.current;
-    if (
-      pinned &&
-      pinned.mode === mode &&
-      pinned.anchor === targetAnchor &&
-      pinned.lastAppliedHex === liveHex
-    ) {
-      return pinned.sourceHex;
-    }
-    return liveHex;
-  };
-
-  const anchorHex = resolveSourceHex(anchor, seed);
+  const anchorHex =
+    anchor === 'seed' ? seed : theme.colors[anchor][mode] ?? indigoHex;
   const canAutoApply = strategy === 'semantic' || materialVariant !== null;
 
   const applyPalette = (
@@ -150,15 +122,22 @@ export function GeneratorPanel({
     const resolvedAnchor = overrides.anchor ?? anchor;
     const resolvedSeed = overrides.seed ?? seed;
     const sourceHex =
-      resolvedStrategy === 'custom'
-        ? resolveSourceHex(resolvedAnchor, resolvedSeed)
-        : indigoHex;
+      resolvedAnchor === 'seed'
+        ? resolvedSeed
+        : theme.colors[resolvedAnchor][mode] ?? indigoHex;
+    const anchorCategory =
+      resolvedStrategy === 'custom' &&
+      resolvedAnchor !== 'seed' &&
+      resolvedAnchor !== 'accent'
+        ? resolvedAnchor
+        : null;
 
     const updates = generatePalette({
       theme,
       mode,
       strategy: resolvedStrategy,
       sourceHex,
+      anchorCategory,
       semanticStyle: overrides.semanticStyle ?? semanticStyle,
       materialVariant: resolvedVariant ?? 'tonalSpot',
       contrastLevel: overrides.contrastLevel ?? contrastLevel,
@@ -171,22 +150,6 @@ export function GeneratorPanel({
     if (count === 0) {
       onToast('没有可更新的分类色，请先解锁');
       return;
-    }
-
-    if (
-      resolvedStrategy === 'custom' &&
-      resolvedAnchor !== 'seed' &&
-      resolvedAnchor !== 'accent' &&
-      updates[resolvedAnchor]?.[mode]
-    ) {
-      pinnedSourceRef.current = {
-        mode,
-        anchor: resolvedAnchor,
-        sourceHex,
-        lastAppliedHex: updates[resolvedAnchor][mode] ?? null,
-      };
-    } else {
-      pinnedSourceRef.current = null;
     }
 
     onApply(updates);
@@ -278,7 +241,6 @@ export function GeneratorPanel({
                   value={anchor}
                   onValueChange={(value) => {
                     const next = value as GeneratorAnchor;
-                    pinnedSourceRef.current = null;
                     setAnchor(next);
                     if (materialVariant) applyPalette({ anchor: next });
                   }}
@@ -299,10 +261,7 @@ export function GeneratorPanel({
                   </Select.Trigger>
                   <Select.Content position="popper" align="start">
                     {NON_STRUCTURE_KEYS.map((key) => {
-                      const hex =
-                        key === anchor
-                          ? anchorHex
-                          : theme.colors[key][mode] ?? indigoHex;
+                      const hex = theme.colors[key][mode] ?? indigoHex;
                       return (
                         <Select.Item key={key} value={key}>
                           <span className="anchor-option">
@@ -507,10 +466,7 @@ export function GeneratorPanel({
                     title={`${key} ${color}${locked ? ' · 已锁定（点击解锁）' : '（点击锁定）'}`}
                     aria-pressed={locked}
                     aria-label={`${locked ? '解锁' : '锁定'} ${key}`}
-                    onClick={() => {
-                      if (key === anchor) pinnedSourceRef.current = null;
-                      onToggleLock(key);
-                    }}
+                    onClick={() => onToggleLock(key)}
                   >
                     <span className="palette-row-name">{key}</span>
                     {locked ? (
@@ -564,7 +520,6 @@ export function GeneratorPanel({
               className="grid-bar-btn"
               title="将 9 个分类色还原为默认值"
               onClick={() => {
-                pinnedSourceRef.current = null;
                 setMaterialVariant(null);
                 setContrastLevel(0);
                 setLightnessShift(0);
