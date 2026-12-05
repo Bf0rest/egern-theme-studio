@@ -86,7 +86,7 @@ TabBar [tabBarBackground（默认 null）]
 │   │   ├─ Search 搜索框、未选中筛选胶囊 [系统灰填充]
 │   │   ├─ 选中筛选胶囊 [accent] ◀── 落固定 #FFF 前景
 │   │   ├─ 连接行：活跃圆点 [green] / 失败圆点 [red]
-│   │   └─ 协议与方法 Tag：TLS [indigo]、UDP [teal]、TCP/GET [blue]、QUIC [purple]、STUN [green]
+│   │   └─ 协议与方法 Tag：TLS [indigo]、UDP [teal]、TCP/GET [blue]、HEAD [cyan]、QUIC [purple]、STUN [green]
 │   ├── Hostname 卡片 [secondaryGroupedBackground] ◀── 落固定文字（域名、流量）
 │   │   └─ 进度条底轨 [tertiaryGroupedBackground] ← 填充条 [9 分类色顺位]
 │   └── DNS 卡片 [secondaryGroupedBackground] ◀── 落固定文字（图例）

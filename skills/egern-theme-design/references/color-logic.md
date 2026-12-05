@@ -96,6 +96,7 @@ Connections 是 Analytics 的二级页，入口为 All / Active / Rule 卡片，
 | UDP | `teal` |
 | TCP | `blue` |
 | GET | `blue` |
+| HEAD | `cyan` |
 | QUIC | `purple` |
 | STUN | `green` |
 

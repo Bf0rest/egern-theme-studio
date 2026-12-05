@@ -1,5 +1,19 @@
-import { clampChroma, formatHex, oklch, parse } from 'culori';
-import type { Oklch } from 'culori';
+import {
+  argbFromHex,
+  DislikeAnalyzer,
+  Hct,
+  hexFromArgb,
+  SchemeContent,
+  SchemeExpressive,
+  SchemeFidelity,
+  SchemeFruitSalad,
+  SchemeNeutral,
+  SchemeRainbow,
+  SchemeTonalSpot,
+  SchemeVibrant,
+  TemperatureCache,
+} from '@material/material-color-utilities';
+import type { DynamicScheme } from '@material/material-color-utilities';
 import type {
   CategoryKey,
   Mode,
@@ -10,23 +24,29 @@ import type {
 } from './model';
 import { CATEGORY_KEYS, normalizeHex } from './model';
 
-export type GeneratorStyle = 'balanced' | 'soft' | 'vivid' | 'unified';
-export type GeneratorHarmony =
-  | 'full'
-  | 'complementary'
-  | 'split'
-  | 'triadic'
-  | 'analogous'
-  | 'monochrome';
+export type GeneratorStrategy = 'semantic' | 'custom';
+export type SemanticStyle = 'balanced' | 'soft' | 'vivid' | 'unified';
+export type MaterialSchemeVariant =
+  | 'tonalSpot'
+  | 'vibrant'
+  | 'expressive'
+  | 'content'
+  | 'fidelity'
+  | 'fruitSalad'
+  | 'rainbow'
+  | 'neutral'
+  | 'monochromatic';
+export type MaterialContrastLevel = 0 | 0.5 | 1;
 export type GeneratorAnchor = 'seed' | NonStructureKey;
 
 export interface GenerateInput {
   theme: ThemeState;
   mode: Mode;
-  anchor: GeneratorAnchor;
-  seed: string;
-  style: GeneratorStyle;
-  harmony: GeneratorHarmony;
+  strategy: GeneratorStrategy;
+  sourceHex: string;
+  semanticStyle: SemanticStyle;
+  materialVariant: MaterialSchemeVariant;
+  contrastLevel: MaterialContrastLevel;
   lightnessShift: number;
   chromaShift: number;
   locks: ThemeLocks;
@@ -37,88 +57,81 @@ export type GeneratedPalette = Partial<
   Record<CategoryKey, Partial<ModeColor>>
 >;
 
-interface StyleConfig {
+interface SemanticStyleConfig {
   chroma: number;
-  lightL: number;
-  darkL: number;
-  hueSpread: number;
-  jitterL: number;
-  jitterC: number;
+  lightTone: number;
+  darkTone: number;
+  jitterTone: number;
+  jitterChroma: number;
+  hueJitterFactor: number;
 }
 
-const STYLE_CONFIG: Record<GeneratorStyle, StyleConfig> = {
+const SEMANTIC_STYLE_CONFIG: Record<SemanticStyle, SemanticStyleConfig> = {
   balanced: {
-    chroma: 0.165,
-    lightL: 0.585,
-    darkL: 0.735,
-    hueSpread: 1,
-    jitterL: 0.025,
-    jitterC: 0.03,
+    chroma: 56,
+    lightTone: 52,
+    darkTone: 71,
+    jitterTone: 3.5,
+    jitterChroma: 9,
+    hueJitterFactor: 1,
   },
   soft: {
-    chroma: 0.105,
-    lightL: 0.665,
-    darkL: 0.79,
-    hueSpread: 0.94,
-    jitterL: 0.02,
-    jitterC: 0.022,
+    chroma: 34,
+    lightTone: 58,
+    darkTone: 76,
+    jitterTone: 2.5,
+    jitterChroma: 6,
+    hueJitterFactor: 0.85,
   },
   vivid: {
-    chroma: 0.235,
-    lightL: 0.56,
-    darkL: 0.72,
-    hueSpread: 1.05,
-    jitterL: 0.03,
-    jitterC: 0.045,
+    chroma: 78,
+    lightTone: 49,
+    darkTone: 69,
+    jitterTone: 4,
+    jitterChroma: 12,
+    hueJitterFactor: 1.05,
   },
   unified: {
-    chroma: 0.132,
-    lightL: 0.6,
-    darkL: 0.745,
-    hueSpread: 0.58,
-    jitterL: 0.012,
-    jitterC: 0.016,
+    chroma: 44,
+    lightTone: 54,
+    darkTone: 72,
+    jitterTone: 1.5,
+    jitterChroma: 4,
+    hueJitterFactor: 0.45,
   },
 };
 
-const BASE_HUES: Record<CategoryKey, number> = {
-  blue: 264,
-  green: 151,
-  orange: 58,
-  purple: 306,
-  red: 20,
-  cyan: 206,
-  indigo: 272,
-  teal: 178,
-  yellow: 84,
+interface SemanticBand {
+  center: number;
+  min: number;
+  max: number;
+  toneOffset: number;
+  chromaScale: number;
+}
+
+/**
+ * Non-overlapping CAM16 / HCT semantic hue corridors for the 9 Egern category keys.
+ * Each key stays strictly inside its own semantic hue range (e.g. red stays red, green stays green).
+ */
+const SEMANTIC_BANDS: Record<CategoryKey, SemanticBand> = {
+  red: { center: 25, min: 15, max: 35, toneOffset: 0, chromaScale: 1.08 },
+  orange: { center: 55, min: 45, max: 65, toneOffset: 4, chromaScale: 1.05 },
+  yellow: { center: 92, min: 83, max: 101, toneOffset: 9, chromaScale: 1.02 },
+  green: { center: 146, min: 134, max: 158, toneOffset: 3, chromaScale: 0.98 },
+  teal: { center: 183, min: 173, max: 193, toneOffset: 2, chromaScale: 0.92 },
+  cyan: { center: 214, min: 204, max: 224, toneOffset: 4, chromaScale: 0.94 },
+  blue: { center: 254, min: 244, max: 264, toneOffset: 0, chromaScale: 1.04 },
+  indigo: { center: 281, min: 272, max: 290, toneOffset: -2, chromaScale: 1.04 },
+  purple: { center: 314, min: 302, max: 326, toneOffset: 1, chromaScale: 1.0 },
 };
 
-const BASE_L_OFFSETS: Record<CategoryKey, number> = {
-  blue: 0.008,
-  green: 0.026,
-  orange: 0.034,
-  purple: 0.018,
-  red: 0.006,
-  cyan: 0.03,
-  indigo: -0.006,
-  teal: 0.014,
-  yellow: 0.044,
-};
-
-const COMP_RING_HUES = [0, -18, 18, -32, 180, 160, 200, 146, 214] as const;
-const COMP_RING_L = [-0.01, 0.04, -0.04, 0.07, 0.02, -0.03, 0.06, 0.04, -0.05] as const;
-
-const SPLIT_RING_HUES = [0, -14, 14, 136, 150, 164, 196, 210, 224] as const;
-const TRIAD_RING_HUES = [0, -14, 14, 106, 120, 134, 226, 240, 254] as const;
-const TRIAD_RING_L = [0, -0.045, 0.05, -0.04, 0.015, 0.055, -0.04, 0.01, 0.055] as const;
-
-const ANALOGOUS_RING_HUES = [0, -13, 13, -26, 26, -39, 39, -52, 52] as const;
-
-const MONO_RING_HUES = [0, -4, 4, -2, 3, 5, -5, -3, 2] as const;
-const MONO_RING_L = [0, -0.11, 0.1, 0.06, -0.06, 0.14, -0.15, -0.02, 0.16] as const;
-const MONO_RING_C = [1.0, 1.2, 0.85, 0.65, 1.08, 0.58, 1.24, 0.78, 0.92] as const;
-
-const INDIGO_BASE_HUE = 272;
+const SLOT_HUE_SPREADS = [0, -14, 14, 0, -14, 14, 0, -14, 14] as const;
+const SLOT_TONE_OFFSETS = [0, -7, 8, -3, 6, -9, 4, -5, 10] as const;
+const SLOT_CHROMA_SCALES = [1, 0.92, 0.86, 1.04, 0.9, 1.08, 0.96, 0.88, 1.02] as const;
+const MONO_HUE_OFFSETS = [0, -3, 3, -2, 2, -4, 4, -1, 1] as const;
+const MONO_TONE_OFFSETS = [0, -14, 14, -7, 8, -20, 19, -3, 12] as const;
+const MONO_CHROMA_SCALES = [1.0, 0.82, 0.72, 1.1, 0.62, 0.96, 0.52, 0.88, 0.76] as const;
+const NEUTRAL_TONE_OFFSETS = [0, -11, 11, -6, 7, -15, 15, -3, 9] as const;
 
 function pseudoRandom(seed: string, index: number): number {
   let hash = 2166136261;
@@ -130,10 +143,8 @@ function pseudoRandom(seed: string, index: number): number {
   return (hash >>> 0) / 4294967295;
 }
 
-function toOklch(hex: string): Oklch | null {
-  const parsed = parse(hex);
-  if (!parsed) return null;
-  return oklch(parsed);
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function normalizeHue(value: number): number {
@@ -141,171 +152,315 @@ function normalizeHue(value: number): number {
   return next < 0 ? next + 360 : next;
 }
 
-function slotFor(key: CategoryKey, anchorCategory: CategoryKey): number {
-  const anchorIdx = CATEGORY_KEYS.indexOf(anchorCategory);
-  const keyIdx = CATEGORY_KEYS.indexOf(key);
-  return (keyIdx - anchorIdx + CATEGORY_KEYS.length) % CATEGORY_KEYS.length;
-}
-
-function computeHue(
-  key: CategoryKey,
-  slot: number,
-  anchorHue: number,
-  anchorCategory: CategoryKey | null,
-  style: GeneratorStyle,
-  harmony: GeneratorHarmony,
-): number {
-  const spread =
-    style === 'unified' && harmony === 'full' ? STYLE_CONFIG[style].hueSpread : 1;
-  switch (harmony) {
-    case 'complementary':
-      return anchorHue + COMP_RING_HUES[slot];
-    case 'split':
-      return anchorHue + SPLIT_RING_HUES[slot];
-    case 'triadic':
-      return anchorHue + TRIAD_RING_HUES[slot];
-    case 'analogous':
-      return (
-        anchorHue +
-        ANALOGOUS_RING_HUES[slot] * (style === 'unified' ? 0.7 : 1)
-      );
-    case 'monochrome':
-      return anchorHue + MONO_RING_HUES[slot];
-    case 'full':
-    default: {
-      const anchorBaseHue = anchorCategory
-        ? BASE_HUES[anchorCategory]
-        : INDIGO_BASE_HUE;
-      return anchorHue + (BASE_HUES[key] - anchorBaseHue) * spread;
-    }
+function safeArgb(hex: string): number {
+  const normalized = normalizeHex(hex) ?? '#5956EB';
+  try {
+    return argbFromHex(normalized);
+  } catch {
+    return argbFromHex('#5956EB');
   }
 }
 
-function computeHarmonyLOffset(
-  key: CategoryKey,
-  slot: number,
-  harmony: GeneratorHarmony,
-): number {
-  switch (harmony) {
-    case 'complementary':
-      return COMP_RING_L[slot];
-    case 'split':
-    case 'triadic':
-      return TRIAD_RING_L[slot];
-    case 'monochrome':
-      return MONO_RING_L[slot];
-    case 'analogous':
-      return COMP_RING_L[slot] * 0.85;
-    case 'full':
+function buildMaterialScheme(
+  variant: Exclude<MaterialSchemeVariant, 'monochromatic'>,
+  sourceHct: Hct,
+  isDark: boolean,
+  contrastLevel: MaterialContrastLevel,
+): DynamicScheme {
+  switch (variant) {
+    case 'vibrant':
+      return new SchemeVibrant(sourceHct, isDark, contrastLevel);
+    case 'expressive':
+      return new SchemeExpressive(sourceHct, isDark, contrastLevel);
+    case 'content':
+      return new SchemeContent(sourceHct, isDark, contrastLevel);
+    case 'fidelity':
+      return new SchemeFidelity(sourceHct, isDark, contrastLevel);
+    case 'fruitSalad':
+      return new SchemeFruitSalad(sourceHct, isDark, contrastLevel);
+    case 'rainbow':
+      return new SchemeRainbow(sourceHct, isDark, contrastLevel);
+    case 'neutral':
+      return new SchemeNeutral(sourceHct, isDark, contrastLevel);
+    case 'tonalSpot':
     default:
-      return BASE_L_OFFSETS[key];
+      return new SchemeTonalSpot(sourceHct, isDark, contrastLevel);
   }
 }
 
-function colorFor(
+function generateSemanticColor(
   key: CategoryKey,
   mode: Mode,
-  anchorHue: number,
-  anchorCategory: CategoryKey | null,
-  style: GeneratorStyle,
-  harmony: GeneratorHarmony,
+  style: SemanticStyle,
+  familyTilt: number,
   lightnessShift: number,
   chromaShift: number,
   variation: number,
 ): string {
-  const slot = slotFor(key, anchorCategory ?? 'indigo');
-  const config = STYLE_CONFIG[style];
-  const freeHue = computeHue(key, slot, anchorHue, anchorCategory, style, harmony);
-  const noise = pseudoRandom(`${key}:${mode}:${anchorHue}:${harmony}`, variation);
-  const secondNoise = pseudoRandom(`${mode}:${key}:hue:${harmony}`, variation + 19);
-  const jitterSpan =
-    harmony === 'monochrome'
-      ? 2.5
-      : style === 'unified'
-        ? 2
-        : 6;
-  const hue = normalizeHue(freeHue + (secondNoise - 0.5) * jitterSpan);
+  const band = SEMANTIC_BANDS[key];
+  const config = SEMANTIC_STYLE_CONFIG[style];
 
-  const baseL = mode === 'dark' ? config.darkL : config.lightL;
-  const harmonyL = computeHarmonyLOffset(key, slot, harmony);
-  const modeShift = style === 'unified' ? 0 : mode === 'dark' ? 0.01 : -0.005;
-  const lightness = Math.min(
-    0.94,
-    Math.max(
-      0.22,
-      baseL +
-        harmonyL +
-        lightnessShift / 100 +
-        (noise - 0.5) * config.jitterL * 2 +
-        modeShift,
-    ),
+  const hueNoise = pseudoRandom(`sem:h:${key}:${mode}:${style}`, variation) - 0.5;
+  const toneNoise = pseudoRandom(`sem:t:${key}:${mode}:${style}`, variation + 13) - 0.5;
+  const chromaNoise = pseudoRandom(`sem:c:${key}:${mode}:${style}`, variation + 29) - 0.5;
+
+  const halfSpan = (band.max - band.min) * 0.42 * config.hueJitterFactor;
+  const targetHue = clamp(
+    band.center + familyTilt * config.hueJitterFactor + hueNoise * 2 * halfSpan,
+    band.min,
+    band.max,
   );
 
-  const chromaMult =
-    (harmony === 'monochrome' ? MONO_RING_C[slot] : 1) * (1 + chromaShift / 100);
-  const rawChroma =
-    config.chroma * chromaMult +
-    (pseudoRandom(`${key}:${mode}:c:${harmony}`, variation + 7) - 0.5) *
-      config.jitterC *
-      2;
-  const chroma = Math.max(0.015, rawChroma);
+  const baseTone = mode === 'dark' ? config.darkTone : config.lightTone;
+  const targetTone = clamp(
+    baseTone + band.toneOffset + lightnessShift + toneNoise * config.jitterTone * 2,
+    24,
+    92,
+  );
 
-  const candidate: Oklch = {
-    mode: 'oklch',
-    l: lightness,
-    c: chroma,
-    h: hue,
-  };
-  const safe = clampChroma(candidate, 'oklch');
-  return (formatHex(safe) ?? '#808080').toUpperCase();
+  const chromaMult = 1 + chromaShift / 100;
+  const targetChroma = Math.max(
+    6,
+    (config.chroma * band.chromaScale + chromaNoise * config.jitterChroma * 2) *
+      chromaMult,
+  );
+
+  const finalHct = DislikeAnalyzer.fixIfDisliked(
+    Hct.from(targetHue, targetChroma, targetTone),
+  );
+  return hexFromArgb(finalHct.toInt()).toUpperCase();
+}
+
+function generateMonochromaticColor(
+  key: CategoryKey,
+  slot: number,
+  mode: Mode,
+  sourceHct: Hct,
+  contrastLevel: MaterialContrastLevel,
+  lightnessShift: number,
+  chromaShift: number,
+  variation: number,
+): string {
+  const isDark = mode === 'dark';
+  const baseTone = isDark ? 70 + contrastLevel * 5 : 50 - contrastLevel * 5;
+  const toneSpread = 1 + contrastLevel * 0.25;
+  const toneJitter =
+    (pseudoRandom(`mono:t:${key}:${mode}`, variation + 11) - 0.5) * 6;
+  const chromaJitter =
+    (pseudoRandom(`mono:c:${key}:${mode}`, variation + 23) - 0.5) * 8;
+  const hueJitter =
+    (pseudoRandom(`mono:h:${key}:${mode}`, variation + 37) - 0.5) * 4;
+
+  const hue = normalizeHue(sourceHct.hue + MONO_HUE_OFFSETS[slot] + hueJitter);
+  const tone = clamp(
+    baseTone + MONO_TONE_OFFSETS[slot] * toneSpread + lightnessShift + toneJitter,
+    20,
+    92,
+  );
+  const baseChroma = Math.max(sourceHct.chroma * 0.9, 34);
+  const chroma = Math.max(
+    6,
+    (baseChroma * MONO_CHROMA_SCALES[slot] + chromaJitter) * (1 + chromaShift / 100),
+  );
+
+  const finalHct = DislikeAnalyzer.fixIfDisliked(Hct.from(hue, chroma, tone));
+  return hexFromArgb(finalHct.toInt()).toUpperCase();
+}
+
+function generateCustomColor(
+  key: CategoryKey,
+  slot: number,
+  mode: Mode,
+  scheme: DynamicScheme,
+  variant: Exclude<MaterialSchemeVariant, 'monochromatic'>,
+  analogousSet: readonly Hct[],
+  contrastLevel: MaterialContrastLevel,
+  lightnessShift: number,
+  chromaShift: number,
+  variation: number,
+): string {
+  const isDark = mode === 'dark';
+  const baseTone = isDark ? 72 + contrastLevel * 6 : 50 - contrastLevel * 6;
+  const toneJitter =
+    (pseudoRandom(`mat:t:${key}:${mode}:${variant}`, variation + 11) - 0.5) * 6;
+  const chromaJitter =
+    (pseudoRandom(`mat:c:${key}:${mode}:${variant}`, variation + 23) - 0.5) * 8;
+  const hueJitter =
+    (pseudoRandom(`mat:h:${key}:${mode}:${variant}`, variation + 37) - 0.5) * 10;
+  const chromaMult = 1 + chromaShift / 100;
+
+  if (variant === 'neutral') {
+    const palettes = [
+      scheme.primaryPalette,
+      scheme.secondaryPalette,
+      scheme.neutralVariantPalette,
+    ];
+    const palette = palettes[slot % palettes.length];
+    const tone = clamp(
+      baseTone + NEUTRAL_TONE_OFFSETS[slot] + lightnessShift + toneJitter * 0.7,
+      22,
+      92,
+    );
+    const chroma = Math.max(
+      2,
+      (Math.max(palette.chroma, 8) + chromaJitter * 0.4) * chromaMult,
+    );
+    const hct = DislikeAnalyzer.fixIfDisliked(
+      Hct.from(normalizeHue(palette.hue + hueJitter * 0.5), chroma, tone),
+    );
+    return hexFromArgb(hct.toInt()).toUpperCase();
+  }
+
+  if (variant === 'content' || variant === 'fidelity') {
+    const picked = analogousSet[slot % analogousSet.length] ?? scheme.sourceColorHct;
+    const tone = clamp(
+      baseTone + SLOT_TONE_OFFSETS[slot] + lightnessShift + toneJitter,
+      24,
+      92,
+    );
+    const baseChroma = Math.max(
+      variant === 'fidelity'
+        ? scheme.primaryPalette.chroma
+        : scheme.secondaryPalette.chroma * 1.4,
+      picked.chroma * 0.85,
+      28,
+    );
+    const chroma = Math.max(
+      6,
+      (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult,
+    );
+    const hct = DislikeAnalyzer.fixIfDisliked(
+      Hct.from(normalizeHue(picked.hue + hueJitter * 0.6), chroma, tone),
+    );
+    return hexFromArgb(hct.toInt()).toUpperCase();
+  }
+
+  // tonalSpot, vibrant, expressive, fruitSalad, rainbow:
+  // Expand the official scheme's primary / secondary / tertiary TonalPalettes into 9 distinguishable category colors.
+  const palettes = [
+    scheme.primaryPalette,
+    scheme.secondaryPalette,
+    scheme.tertiaryPalette,
+  ];
+  const groupIndex = Math.floor(slot / 3) % palettes.length;
+  const palette = palettes[groupIndex];
+  const spreadScale =
+    variant === 'rainbow' || variant === 'fruitSalad'
+      ? 1.45
+      : variant === 'expressive'
+        ? 1.25
+        : 1;
+
+  const hue = normalizeHue(
+    palette.hue + SLOT_HUE_SPREADS[slot] * spreadScale + hueJitter,
+  );
+  const tone = clamp(
+    baseTone + SLOT_TONE_OFFSETS[slot] + lightnessShift + toneJitter,
+    24,
+    92,
+  );
+  const baseChroma = Math.max(palette.chroma, variant === 'tonalSpot' ? 24 : 36);
+  const chroma = Math.max(
+    6,
+    (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult,
+  );
+
+  const hct = DislikeAnalyzer.fixIfDisliked(Hct.from(hue, chroma, tone));
+  return hexFromArgb(hct.toInt()).toUpperCase();
 }
 
 export function generatePalette(input: GenerateInput): GeneratedPalette {
   const {
-    theme,
     mode,
-    anchor,
-    seed,
-    style,
-    harmony,
+    strategy,
+    sourceHex,
+    semanticStyle,
+    materialVariant,
+    contrastLevel,
     lightnessShift,
     chromaShift,
     locks,
     variation,
   } = input;
 
-  const anchorSource =
-    anchor === 'seed'
-      ? normalizeHex(seed) ??
-        theme.colors.accent[mode] ??
-        theme.colors.indigo[mode] ??
-        '#5956EB'
-      : theme.colors[anchor][mode] ??
-        theme.colors.accent[mode] ??
-        '#5956EB';
-
-  const anchorColor = toOklch(anchorSource);
-  const anchorHue = anchorColor?.h ?? INDIGO_BASE_HUE;
-  const anchorCategory: CategoryKey | null =
-    anchor !== 'seed' && anchor !== 'accent' ? anchor : null;
   const output: GeneratedPalette = {};
 
-  for (const key of CATEGORY_KEYS) {
-    if (locks[key]) continue;
-    if (anchorCategory && key === anchorCategory) continue;
+  if (strategy === 'semantic') {
+    const familyTilt =
+      variation === 0
+        ? 0
+        : (pseudoRandom(`sem:tilt:${mode}:${semanticStyle}`, variation) - 0.5) * 14;
 
-    const generated = colorFor(
-      key,
-      mode,
-      anchorHue,
-      anchorCategory,
-      style,
-      harmony,
-      lightnessShift,
-      chromaShift,
-      variation,
-    );
-    output[key] = mode === 'light' ? { light: generated } : { dark: generated };
+    for (const key of CATEGORY_KEYS) {
+      if (locks[key]) continue;
+
+      output[key] = {
+        [mode]: generateSemanticColor(
+          key,
+          mode,
+          semanticStyle,
+          familyTilt,
+          lightnessShift,
+          chromaShift,
+          variation,
+        ),
+      };
+    }
+    return output;
+  }
+
+  const sourceHct = Hct.fromInt(safeArgb(sourceHex));
+
+  if (materialVariant === 'monochromatic') {
+    for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
+      const key = CATEGORY_KEYS[slot];
+      if (locks[key]) continue;
+
+      output[key] = {
+        [mode]: generateMonochromaticColor(
+          key,
+          slot,
+          mode,
+          sourceHct,
+          contrastLevel,
+          lightnessShift,
+          chromaShift,
+          variation,
+        ),
+      };
+    }
+    return output;
+  }
+
+  const scheme = buildMaterialScheme(
+    materialVariant,
+    sourceHct,
+    mode === 'dark',
+    contrastLevel,
+  );
+  const analogousSet =
+    materialVariant === 'content' || materialVariant === 'fidelity'
+      ? new TemperatureCache(sourceHct).analogous(9, 12)
+      : [];
+
+  for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
+    const key = CATEGORY_KEYS[slot];
+    if (locks[key]) continue;
+
+    output[key] = {
+      [mode]: generateCustomColor(
+        key,
+        slot,
+        mode,
+        scheme,
+        materialVariant,
+        analogousSet,
+        contrastLevel,
+        lightnessShift,
+        chromaShift,
+        variation,
+      ),
+    };
   }
 
   return output;
