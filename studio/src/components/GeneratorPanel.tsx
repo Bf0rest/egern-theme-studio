@@ -7,7 +7,6 @@ import { CATEGORY_KEYS, NON_STRUCTURE_KEYS } from '../theme/model';
 import type {
   GeneratorAnchor,
   GeneratorHarmony,
-  GeneratorScope,
   GeneratorStyle,
 } from '../theme/generator';
 import { generatePalette } from '../theme/generator';
@@ -46,14 +45,6 @@ const HARMONY_OPTIONS: ReadonlyArray<{
   { value: 'monochrome', label: '单色' },
 ];
 
-const SCOPE_OPTIONS: ReadonlyArray<{
-  value: GeneratorScope;
-  label: string;
-}> = [
-  { value: 'both', label: '浅色 + 深色' },
-  { value: 'current', label: '仅当前档' },
-];
-
 const MODE_TEXT: Record<Mode, string> = { light: '浅色', dark: '深色' };
 
 export function GeneratorPanel({
@@ -71,7 +62,6 @@ export function GeneratorPanel({
   const [harmony, setHarmony] = useState<GeneratorHarmony | null>(null);
   const [lightnessShift, setLightnessShift] = useState(0);
   const [chromaShift, setChromaShift] = useState(0);
-  const [scope, setScope] = useState<GeneratorScope>('both');
   const [seed, setSeed] = useState(
     theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB',
   );
@@ -94,7 +84,6 @@ export function GeneratorPanel({
       harmony?: GeneratorHarmony;
       lightnessShift?: number;
       chromaShift?: number;
-      scope?: GeneratorScope;
       variation?: number;
     },
     options?: { toastLabel?: string },
@@ -111,7 +100,6 @@ export function GeneratorPanel({
       harmony: resolvedHarmony,
       lightnessShift: overrides.lightnessShift ?? lightnessShift,
       chromaShift: overrides.chromaShift ?? chromaShift,
-      scope: overrides.scope ?? scope,
       locks,
       variation: overrides.variation ?? variation,
     });
@@ -326,26 +314,6 @@ export function GeneratorPanel({
                 />
               </label>
             </div>
-          </section>
-
-          <section className="gen-section">
-            <span className="gen-label">作用范围</span>
-            <SegmentedControl.Root
-              className="gen-segments"
-              size="2"
-              value={scope}
-              onValueChange={(value) => {
-                const next = value as GeneratorScope;
-                setScope(next);
-                if (harmony) applyPalette({ scope: next });
-              }}
-            >
-              {SCOPE_OPTIONS.map((option) => (
-                <SegmentedControl.Item key={option.value} value={option.value}>
-                  {option.label}
-                </SegmentedControl.Item>
-              ))}
-            </SegmentedControl.Root>
           </section>
 
           <section className="gen-section">

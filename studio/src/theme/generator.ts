@@ -19,7 +19,6 @@ export type GeneratorHarmony =
   | 'analogous'
   | 'monochrome';
 export type GeneratorAnchor = 'seed' | NonStructureKey;
-export type GeneratorScope = 'both' | 'current';
 
 export interface GenerateInput {
   theme: ThemeState;
@@ -30,7 +29,6 @@ export interface GenerateInput {
   harmony: GeneratorHarmony;
   lightnessShift: number;
   chromaShift: number;
-  scope: GeneratorScope;
   locks: ThemeLocks;
   variation: number;
 }
@@ -272,7 +270,6 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     harmony,
     lightnessShift,
     chromaShift,
-    scope,
     locks,
     variation,
   } = input;
@@ -291,34 +288,24 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   const anchorHue = anchorColor?.h ?? INDIGO_BASE_HUE;
   const anchorCategory: CategoryKey | null =
     anchor !== 'seed' && anchor !== 'accent' ? anchor : null;
-  const targetModes: Mode[] =
-    scope === 'both' ? ['light', 'dark'] : [mode];
   const output: GeneratedPalette = {};
 
   for (const key of CATEGORY_KEYS) {
     if (locks[key]) continue;
     if (anchorCategory && key === anchorCategory) continue;
 
-    const entry: Partial<ModeColor> = {};
-    for (const targetMode of targetModes) {
-      const generated = colorFor(
-        key,
-        targetMode,
-        anchorHue,
-        anchorCategory,
-        style,
-        harmony,
-        lightnessShift,
-        chromaShift,
-        variation,
-      );
-      if (targetMode === 'light') {
-        entry.light = generated;
-      } else {
-        entry.dark = generated;
-      }
-    }
-    output[key] = entry;
+    const generated = colorFor(
+      key,
+      mode,
+      anchorHue,
+      anchorCategory,
+      style,
+      harmony,
+      lightnessShift,
+      chromaShift,
+      variation,
+    );
+    output[key] = mode === 'light' ? { light: generated } : { dark: generated };
   }
 
   return output;

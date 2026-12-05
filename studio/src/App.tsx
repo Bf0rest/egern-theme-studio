@@ -370,21 +370,12 @@ export default function App() {
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
-      const modes = new Set<Mode>();
-      for (const update of Object.values(updates)) {
-        if (!update) continue;
-        if (update.light !== undefined) modes.add('light');
-        if (update.dark !== undefined) modes.add('dark');
-      }
       const syncedUpdate = CATEGORY_KEYS.some(
         (key) => syncs[key] && updates[key] !== undefined,
       );
-      if (syncedUpdate) {
-        modes.add('light');
-        modes.add('dark');
-      }
+      const modes: Mode[] = syncedUpdate ? ['light', 'dark'] : [mode];
       const next = applyCategoryUpdates(theme, updates, { syncs, mode });
-      commit(withBackgroundFollow(next, structurePairs, [...modes]));
+      commit(withBackgroundFollow(next, structurePairs, modes));
     },
     [commit, mode, structurePairs, syncs, theme],
   );
@@ -398,7 +389,10 @@ export default function App() {
         const synced = defaults.colors[key][mode];
         colors = { ...colors, [key]: { light: synced, dark: synced } };
       } else {
-        colors = { ...colors, [key]: { ...defaults.colors[key] } };
+        colors = {
+          ...colors,
+          [key]: { ...colors[key], [mode]: defaults.colors[key][mode] },
+        };
       }
     }
     commit({ ...theme, colors });
