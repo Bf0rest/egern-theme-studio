@@ -160,7 +160,8 @@ TabBar [tabBarBackground（默认 null）]
 
 - 一级文本：浅色固定 `#000000`，深色固定 `#FFFFFF`。
 - 分组小标题 / 次要值：系统 `secondaryLabel` 半透明叠加（浅色约 60% `rgb(60,60,67)`，深色约 60% `rgb(235,235,245)`）。
-- 分组列表分割线：浅色约 `#E7E7E8`，深色约 `#38383A`；Egern 15 键无 `separator` 键，不可单独改色。
+- 分组列表分割线：系统半透明 `separator`（浅色约 `rgba(60,60,67,0.12)`，叠 `#FFFFFF` 约 `#E7E7E8`；深色约 `rgba(84,84,88,0.50)`，叠 `#1C1C1D` 约 `#38383A`、叠 `#000000` 约 `#2A2A2B`）；Egern 15 键无 `separator` 键，不可单独改色。
+- `tabBarBackground`：在 iOS 27 液态玻璃悬浮底栏下填入色值无可见变化（该键主要兼容旧版 iOS 底栏，iOS 27 建议保持 `null`）。
 
 结构层可读性约束（色相与饱和度可按主题风格自由发挥，但须守住明度对比）：
 
@@ -212,9 +213,6 @@ node skills/egern-theme-design/scripts/validate-theme.mjs \
 
 - `yellow` 是否为分类循环第 9 位：逻辑推断，尚缺 ≥9 个分类同屏的实机证据。
 - `background` 在 Connections/连接页之外的其它非分组页或弹窗中是否复用，仍待补证。
-- `tabBarBackground` 填入实色后在 iOS 27 Liquid Glass 底栏上的叠加表现。
-- 自定义彩色 `secondaryGroupedBackground` 下分割线是半透明混合还是不透明实色。
-- 拆分 `accent` 与 `indigo` 后，设置页选中对勾与 `Add Custom Theme` 是否严格跟随 `accent`。
 
 ## 知识源
 

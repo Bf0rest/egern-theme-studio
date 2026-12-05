@@ -63,7 +63,7 @@ export function buildPhoneStyle(theme: ThemeState, mode: Mode): PhoneStyle {
     '--indigo-pill': withAlpha(indigo, dark ? 0.35 : 0.26),
     '--indigo-track': withAlpha(indigo, dark ? 0.2 : 0.14),
     '--separator': dark
-      ? 'rgba(235, 235, 245, 0.135)'
+      ? 'rgba(84, 84, 88, 0.50)'
       : 'rgba(60, 60, 67, 0.123)',
     '--on-accent': '#FFFFFF',
   };

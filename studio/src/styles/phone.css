@@ -361,7 +361,7 @@
 
 .network-card {
   height: 150px;
-  padding: 14px 16px 12px;
+  padding: 14px 16px 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -371,7 +371,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .network-stat {
@@ -414,17 +414,17 @@
 
 .network-chart-wrap {
   position: relative;
-  padding-top: 2px;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
 }
 
 .network-peak {
   position: absolute;
-  top: 8px;
-  left: 2px;
+  top: 4px;
+  left: 4px;
   z-index: 2;
   color: var(--card-ink-3);
   font-size: 11px;
@@ -435,15 +435,21 @@
 .network-chart {
   display: block;
   width: 100%;
-  height: 78px;
+  height: 80px;
   overflow: visible;
+}
+
+.network-axis-line {
+  stroke: var(--card-ink-3);
+  stroke-width: 0.7;
+  opacity: 0.35;
 }
 
 .network-ref-line {
   stroke: var(--card-ink-3);
   stroke-width: 0.7;
   stroke-dasharray: 2 2;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 .policy-card-block {

@@ -68,12 +68,12 @@ const DNS_DATA: readonly DnsDatum[] = [
 ];
 
 const DOWN_LINE =
-  'M0 86 L12 85 L22 72 L30 85 L44 85 L52 46 L60 12 L68 58 L76 78 L86 38 L94 26 L102 68 L112 22 L120 48 L128 82 L138 56 L146 66 L154 84 L170 84 L178 44 L186 70 L194 58 L204 72 L212 78 L220 70 L228 82 L248 84 L264 68 L272 52 L280 68 L292 42 L300 66 L310 78 L320 82';
+  'M0 78 C3 78 5 72 8 72 C11 72 13 78 18 78 L32 78 C36 78 39 58 43 2 C46 2 48 64 53 68 C57 68 60 22 66 20 C70 20 72 72 75 72 C78 72 80 1 83 1 C86 1 88 76 92 76 C95 76 97 44 100 44 C103 44 106 76 110 76 C113 76 115 30 118 30 C121 30 123 78 128 78 L142 78 C146 78 148 26 151 26 C154 26 156 64 159 64 C162 64 164 49 167 49 C170 49 175 68 179 68 C182 68 184 62 186 62 C188 62 190 73 193 73 C196 73 198 63 200 63 C202 63 204 78 210 78 L224 78 C230 78 235 65 240 65 C246 65 249 42 254 42 C259 42 262 74 266 74 C270 74 273 41 278 41 C283 41 286 71 289 71 C292 71 294 56 297 56 C300 56 303 78 310 78 L320 78';
 const UP_LINE =
-  'M0 87 L20 86 L46 86 L56 72 L64 84 L84 85 L108 82 L120 85 L178 76 L188 85 L208 83 L222 86 L272 82 L286 85 L320 86';
+  'M0 79 C3 79 5 75 8 75 C11 75 13 79 18 79 L32 79 C36 79 39 65 43 65 C47 65 50 78 55 78 C60 78 63 72 67 72 C71 72 74 78 80 78 C85 78 90 75 95 75 C100 75 104 79 112 79 L142 79 C146 79 149 69 152 69 C156 69 159 75 162 75 C166 75 169 70 173 70 C177 70 181 78 188 78 L226 79 C234 79 240 74 247 74 C254 74 260 79 270 79 L320 79';
 
-const DOWN_AREA = `${DOWN_LINE} L320 92 L0 92 Z`;
-const UP_AREA = `${UP_LINE} L320 92 L0 92 Z`;
+const DOWN_AREA = `${DOWN_LINE} L320 79.5 L0 79.5 Z`;
+const UP_AREA = `${UP_LINE} L320 79.5 L0 79.5 Z`;
 
 function slicePath(startPercent: number, endPercent: number): string {
   const cx = 56;
@@ -150,27 +150,36 @@ export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
           <span className="network-peak tabular">938 KB/s</span>
           <svg
             className="network-chart"
-            viewBox="0 0 320 92"
+            viewBox="0 0 320 80"
             preserveAspectRatio="none"
             role="img"
             aria-label="上传与下载速率曲线"
           >
             <defs>
               <linearGradient id="netDownloadFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--blue)" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="var(--blue)" stopOpacity="0.02" />
+                <stop offset="0%" stopColor="var(--blue)" stopOpacity="0.42" />
+                <stop offset="100%" stopColor="var(--blue)" stopOpacity="0.04" />
               </linearGradient>
               <linearGradient id="netUploadFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--green)" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="var(--green)" stopOpacity="0.02" />
+                <stop offset="0%" stopColor="var(--green)" stopOpacity="0.38" />
+                <stop offset="100%" stopColor="var(--green)" stopOpacity="0.04" />
               </linearGradient>
             </defs>
             <line
+              x1="0.5"
+              y1="0.5"
+              x2="0.5"
+              y2="79.5"
+              className="network-axis-line"
+              vectorEffect="non-scaling-stroke"
+            />
+            <line
               x1="0"
-              y1="6"
+              y1="0.5"
               x2="320"
-              y2="6"
+              y2="0.5"
               className="network-ref-line"
+              vectorEffect="non-scaling-stroke"
             />
             <path d={DOWN_AREA} fill="url(#netDownloadFill)" />
             <path d={UP_AREA} fill="url(#netUploadFill)" />
@@ -178,19 +187,17 @@ export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
               d={DOWN_LINE}
               fill="none"
               stroke="var(--blue)"
-              strokeWidth="1.6"
+              strokeWidth="1"
               strokeLinecap="round"
               strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
             />
             <path
               d={UP_LINE}
               fill="none"
               stroke="var(--green)"
-              strokeWidth="1.6"
+              strokeWidth="1"
               strokeLinecap="round"
               strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
             />
           </svg>
         </div>

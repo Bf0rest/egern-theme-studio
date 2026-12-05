@@ -4,7 +4,7 @@
 对照基准：
 1. Egern 导出模板主题文件（name `"Untitled"`）
 2. Egern 原生系统默认（未启用自定义主题）iOS 27 深/浅双模实机像素取样，截图本地留存不随仓库分发（含 Analytics 右下角固定悬浮 `+` 按钮与 Settings → Appearance 深/浅双模补充核对）
-3. 高对比探针配置实机像素取样（已完成深/浅双模 14/15 键实机实证；仅 `yellow` 第 9 位为逻辑推断）
+3. 高对比探针配置实机核对（已完成 14/15 键实机核对，其中 `tabBarBackground` 已确认在 iOS 27 液态玻璃底栏下无可见变化；仅 `yellow` 第 9 位为逻辑推断）
 
 ## 一、结论先行：三层模型
 
@@ -74,7 +74,7 @@
 | `background` | `#FFFFFF` / `#000000` | **Connections/连接页背景**；入口为 All / Active / Rule 卡片；以及大饼/饼图分割线颜色 | 实测确认连接页；配色建议首选与卡片底色同步，次选与页面底色同步，或保留默认黑/白 |
 | `secondaryGroupedBackground` | `#FFFFFF` / `#1C1C1E` | 所有主卡片 | 深色 `#1C1C1D`/`#1C1C1E`、浅色 `#FFFFFF` 精确命中 |
 | `tertiaryGroupedBackground` | `#F2F2F7` / `#2C2C2E` | 卡片内层、Hostname 进度条底轨、Policies 未选中节点格子 | 深色 `#2C2C2D`/`#2C2C2E`、浅色 `#F2F2F6`（与浅色页底同色，靠白色卡片区分） |
-| `tabBarBackground` | `null` / `null` | 底栏。`null` 时在 iOS 27 呈现为悬浮 Liquid Glass 液态玻璃胶囊，折射下方内容 | 实机双模验证为半透明玻璃态；填入颜色值后会叠加对应实色底调 |
+| `tabBarBackground` | `null` / `null` | 底栏。`null` 时在 iOS 27 呈现为悬浮 Liquid Glass 液态玻璃胶囊，折射下方内容 | 实机双模验证：iOS 27 液态玻璃底栏下填入自定义色值无可见变化（该键主要兼容旧版 iOS 底栏，iOS 27 建议保持 `null`） |
 
 ### 3.1 Connections 二级页（`background`）
 
@@ -110,7 +110,7 @@ Tag 与状态圆点分别按对应分类色渲染，不引入额外主题键；S
 - **分析页操作按钮**：右上角 `Stop/Start` 胶囊按钮与右下角圆形浮动 `+` 按钮（双模实机取样实证：二者均固定悬浮、不随页面滚动，同吃 `accent` 色 + 白色前景）。
 - **底栏选中态**：当前选中 tab 的图标与文字（Settings 页底栏选中图标/文字双模实测 `#707BF7` / `#5F55EC`）。受 Liquid Glass 材质底衬影响，实际呈现会有轻度偏色（深色略提亮、浅色略压深）。
 - **策略页延迟测速图标**：策略组卡片右上角的仪表盘测速图标（100% 实色，无玻璃偏色）。
-- **常规控件与设置页交互选中态**：开关等小面积交互控件的激活状态；设置页（Settings → Appearance 双模实测）当前选中的单选对勾 `✓` 及列表操作文字按钮（如 `Add Custom Theme`）均实测 `#707BF7`（深）/ `#5F55EC`（浅，Display P3），与系统 `accent` 一致（注：原生默认下 `accent` 与 `indigo` 同色，按 SwiftUI List `tint` 语义归入 `accent`）。
+- **常规控件与设置页交互选中态**：开关等小面积交互控件的激活状态；设置页（Settings → Appearance 双模实测）当前选中的单选对勾 `✓` 及列表操作文字按钮（如 `Add Custom Theme`）均已实机确认严格跟随 `accent`。
 
 ### `indigo`（分类层中的固定结构桥接键）
 
@@ -191,7 +191,7 @@ Policy 堆叠条（含图例圆点）、Hostname 进度条、DNS 大饼共用同
 | 分割线实测色值 | `#E7E7E8`（`y=1097..1099`、`1253..1255`） | `#38383A`（`y=1097..1099`、`1253..1255`） | 明显区别于 `tertiaryGroupedBackground`（浅 `#F2F2F6` / 深 `#2C2C2D`） |
 | 分割线厚度 | `3 px`（`1 pt`） | `3 px`（`1 pt`） | 非 hairline，标准 `1 pt` 物理线 |
 | 卡片与分割线几何位置 | 卡片 `x=48..1157`（边距 `16 pt`），单行高 `156 px`（`52 pt`）；分割线 `x=108..1097` | 同左 | 卡片内左右对称各缩进 `60 px`（`20 pt`） |
-| 控制归属 | 系统 `separator`（约 10%–12% 透明叠加特性） | 系统 `separator`（约 12% 透明叠加特性） | Egern 15 键 JSON 无 `separator` 键，不可单独改色 |
+| 控制归属 | 系统半透明 `separator`（约 `rgba(60,60,67,0.12)` 叠加特性） | 系统半透明 `separator`（约 `rgba(84,84,88,0.50)` 叠加特性：叠 `#1C1C1D` 约 `#38383A`，叠 `#000000` 约 `#2A2A2B`，误差 ±1 LSB） | Egern 15 键 JSON 无 `separator` 键，不可单独改色 |
 
 ### 7.3 自定义背景配色红线
 
@@ -221,5 +221,4 @@ Policy 堆叠条（含图例圆点）、Hostname 进度条、DNS 大饼共用同
 ## 九、未确认的点
 
 - `yellow` 是否确实是分类循环第 9 位：逻辑推断，尚未在单张卡片内出现 ≥9 个分类的截图中实证。
-- `background` 在 Connections/连接页之外的其它非分组页或弹窗中是否复用，仍待补证；`tabBarBackground` 填入具体色值后在 iOS 27 Liquid Glass 底栏上的叠加表现，后续若需要可单独探针确认。
-- 自定义彩色 `secondaryGroupedBackground` 下设置页分割线表现为半透明叠加（`rgba` 混合卡片底色）还是不透明实色（固定 `#38383A`/`#E7E7E8`），以及拆分 `accent` 与 `indigo` 探针下设置页选中对勾 `✓` / `Add Custom Theme` 是否严格跟随 `accent`，后续可按需探针补证。
+- `background` 在 Connections/连接页之外的其它非分组页或弹窗中是否复用，仍待补证。
