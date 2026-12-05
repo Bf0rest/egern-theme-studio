@@ -3,6 +3,7 @@ import { SegmentedControl, Theme } from '@radix-ui/themes';
 import { Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
 import { PhonePreview } from './components/PhonePreview';
+import type { ConnectionFilter } from './components/phone/ConnectionsPage';
 import { TokenInspector } from './components/TokenInspector';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { TopBar } from './components/TopBar';
@@ -176,8 +177,22 @@ export default function App() {
   const toastTimer = useRef<number | null>(null);
   const tier = useViewportTier();
   const [activeTab, setActiveTab] = useState<InteractiveTabId>('analytics');
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [connectionsFilter, setConnectionsFilter] =
+    useState<ConnectionFilter | null>(null);
   const [mobileTab, setMobileTab] = useState<'colors' | 'generator'>('colors');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+
+  const handleOpenConnections = useCallback((filter?: ConnectionFilter) => {
+    setActiveTab('analytics');
+    setConnectionsFilter(filter ?? null);
+    setConnectionsOpen(true);
+  }, []);
+
+  const handleCloseConnections = useCallback(() => {
+    setConnectionsOpen(false);
+    setConnectionsFilter(null);
+  }, []);
 
   useEffect(() => {
     setMobileSheetOpen(false);
@@ -301,13 +316,22 @@ export default function App() {
   const handleFocusToken = useCallback(
     (key: TokenKey, highlight = true) => {
       if (highlight) setEditingToken(key);
+      if (key === 'background') {
+        if (activeTab !== 'analytics') setActiveTab('analytics');
+        setConnectionsFilter(null);
+        setConnectionsOpen(true);
+        setScrollRequest({ section: 'top', nonce: Date.now() });
+        return;
+      }
       if (key === 'tertiaryGroupedBackground') {
+        setConnectionsOpen(false);
         if (activeTab === 'policies') return;
         if (activeTab !== 'analytics') setActiveTab('analytics');
         setScrollRequest({ section: 'hostname', nonce: Date.now() });
         return;
       }
       if (key === 'secondaryGroupedBackground') {
+        setConnectionsOpen(false);
         if (activeTab === 'settings') {
           setScrollRequest({ section: 'top', nonce: Date.now() });
           return;
@@ -316,10 +340,20 @@ export default function App() {
         setScrollRequest({ section: 'top', nonce: Date.now() });
         return;
       }
+      if (key === 'groupedBackground') {
+        setConnectionsOpen(false);
+        if (activeTab !== 'analytics') setActiveTab('analytics');
+        setScrollRequest({ section: 'top', nonce: Date.now() });
+        return;
+      }
+      if (connectionsOpen && (key === 'indigo' || key === 'teal' || key === 'blue' || key === 'purple' || key === 'green' || key === 'red')) {
+        return;
+      }
+      setConnectionsOpen(false);
       if (activeTab !== 'analytics') setActiveTab('analytics');
       setScrollRequest({ section: 'top', nonce: Date.now() });
     },
-    [activeTab],
+    [activeTab, connectionsOpen],
   );
 
   const handleBlurToken = useCallback((key: TokenKey) => {
@@ -355,6 +389,9 @@ export default function App() {
 
   const handleChangeBackgroundMode = useCallback(
     (nextMode: BackgroundMode) => {
+      if (activeTab !== 'analytics') setActiveTab('analytics');
+      setConnectionsFilter(null);
+      setConnectionsOpen(true);
       const nextModes: BackgroundModes = {
         ...backgroundModes,
         [mode]: nextMode,
@@ -392,7 +429,7 @@ export default function App() {
       }
       commitSnapshot({ backgroundModes: nextModes });
     },
-    [backgroundModes, commitSnapshot, mode, theme],
+    [activeTab, backgroundModes, commitSnapshot, mode, theme],
   );
 
   const handleToggleAllCategorySync = useCallback(() => {
@@ -581,6 +618,10 @@ export default function App() {
         hoverToken={effectiveHoverToken}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        connectionsOpen={connectionsOpen}
+        connectionsFilter={connectionsFilter}
+        onOpenConnections={handleOpenConnections}
+        onCloseConnections={handleCloseConnections}
         scrollRequest={scrollRequest}
         onToggleMode={handleTogglePreviewMode}
       />
@@ -615,6 +656,10 @@ export default function App() {
                   hoverToken={effectiveHoverToken}
                   activeTab={activeTab}
                   onTabChange={setActiveTab}
+                  connectionsOpen={connectionsOpen}
+                  connectionsFilter={connectionsFilter}
+                  onOpenConnections={handleOpenConnections}
+                  onCloseConnections={handleCloseConnections}
                   scrollRequest={scrollRequest}
                   zoomBarRaised={mobileSheetOpen}
                   mobileDockAction={

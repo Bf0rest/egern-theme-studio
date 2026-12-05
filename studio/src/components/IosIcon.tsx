@@ -20,6 +20,9 @@ import chevronRightRaw from 'framework7-icons/svg/chevron_right.svg?raw';
 import chevronLeftRaw from 'framework7-icons/svg/chevron_left.svg?raw';
 import checkmarkRaw from 'framework7-icons/svg/checkmark.svg?raw';
 import chevronUpChevronDownRaw from 'framework7-icons/svg/chevron_up_chevron_down.svg?raw';
+import searchRaw from 'framework7-icons/svg/search.svg?raw';
+import lockRaw from 'framework7-icons/svg/lock.svg?raw';
+import circleRaw from 'framework7-icons/svg/circle.svg?raw';
 
 const ICONS = {
   waveform: waveformRaw,
@@ -43,6 +46,9 @@ const ICONS = {
   chevron_left: chevronLeftRaw,
   checkmark: checkmarkRaw,
   chevron_up_chevron_down: chevronUpChevronDownRaw,
+  search: searchRaw,
+  lock: lockRaw,
+  circle: circleRaw,
 } as const;
 
 export type IosIconName = keyof typeof ICONS;

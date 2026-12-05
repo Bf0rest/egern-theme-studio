@@ -55,6 +55,10 @@ export function buildPhoneStyle(theme: ThemeState, mode: Mode): PhoneStyle {
       ? 'inset 0 0.75px 0 rgba(255, 255, 255, 0.34), inset 0 -0.5px 0 rgba(255, 255, 255, 0.12), inset 0.5px 0 0 rgba(255, 255, 255, 0.14), inset -0.5px 0 0 rgba(255, 255, 255, 0.14), 0 8px 22px rgba(0, 0, 0, 0.38)'
       : 'inset 0 0.75px 0 rgba(255, 255, 255, 0.92), inset 0 -0.5px 0 rgba(255, 255, 255, 0.65), 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 6px 18px rgba(0, 0, 0, 0.08)',
     '--scrim-bg': withAlpha(page, dark ? 0.78 : 0.84),
+    '--root-scrim-bg': withAlpha(rootBg, dark ? 0.78 : 0.84),
+    '--conn-fill': dark
+      ? 'rgba(120, 120, 128, 0.28)'
+      : 'rgba(118, 118, 128, 0.14)',
     '--indigo-chart': withAlpha(indigo, CHART_ALPHA),
     '--indigo-pill': withAlpha(indigo, dark ? 0.35 : 0.26),
     '--indigo-track': withAlpha(indigo, dark ? 0.2 : 0.14),
@@ -64,10 +68,12 @@ export function buildPhoneStyle(theme: ThemeState, mode: Mode): PhoneStyle {
     '--on-accent': '#FFFFFF',
   };
 
+  const tagAlpha = dark ? 0.2 : 0.12;
   for (const key of CATEGORY_KEYS) {
     const color = solid(colors[key][mode], accent);
     style[`--${key}`] = color;
     style[`--${key}-chart`] = withAlpha(color, CHART_ALPHA);
+    style[`--${key}-tag-bg`] = withAlpha(color, tagAlpha);
   }
 
   return style;

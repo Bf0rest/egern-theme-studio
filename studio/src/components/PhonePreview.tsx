@@ -8,6 +8,8 @@ import { IosIcon } from './IosIcon';
 import type { Mode, ThemeState, TokenKey } from '../theme/model';
 import { buildPhoneStyle } from '../theme/phone';
 import { AnalyticsPage } from './phone/AnalyticsPage';
+import type { ConnectionFilter } from './phone/ConnectionsPage';
+import { ConnectionsPage } from './phone/ConnectionsPage';
 import { PoliciesPage } from './phone/PoliciesPage';
 import { ToolsPage } from './phone/ToolsPage';
 import { SettingsPage } from './phone/SettingsPage';
@@ -25,6 +27,10 @@ export interface PhonePreviewProps {
   hoverToken: TokenKey | null;
   activeTab: InteractiveTabId;
   onTabChange: (tab: InteractiveTabId) => void;
+  connectionsOpen?: boolean;
+  connectionsFilter?: ConnectionFilter | null;
+  onOpenConnections?: (filter?: ConnectionFilter) => void;
+  onCloseConnections?: () => void;
   scrollRequest?: ScrollRequest | null;
   zoomBarRaised?: boolean;
   mobileDockAction?: ReactNode;
@@ -68,6 +74,10 @@ export function PhonePreview({
   hoverToken,
   activeTab,
   onTabChange,
+  connectionsOpen = false,
+  connectionsFilter = null,
+  onOpenConnections,
+  onCloseConnections,
   scrollRequest,
   zoomBarRaised = false,
   mobileDockAction,
@@ -166,13 +176,17 @@ export function PhonePreview({
     }
   };
 
+  const isConnections = activeTab === 'analytics' && connectionsOpen;
+  const scrollKey = isConnections ? 'connections' : activeTab;
+
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
     if (!scroll) return;
-    const saved = scrollPositions.current[activeTab];
+    const saved =
+      scrollKey === 'connections' ? 0 : scrollPositions.current[scrollKey];
     scroll.scrollTop = saved;
     applyScrollState(saved);
-  }, [activeTab]);
+  }, [scrollKey]);
 
   useEffect(() => {
     if (!scrollRequest) return;
@@ -193,25 +207,37 @@ export function PhonePreview({
       });
     });
     return () => window.cancelAnimationFrame(id);
-  }, [scrollRequest, activeTab]);
+  }, [scrollRequest, scrollKey]);
 
   const handleScroll = () => {
     const scroll = scrollRef.current;
     if (!scroll) return;
-    scrollPositions.current[activeTab] = scroll.scrollTop;
+    if (scrollKey !== 'connections') {
+      scrollPositions.current[scrollKey] = scroll.scrollTop;
+    }
     applyScrollState(scroll.scrollTop);
   };
 
   const selectTab = (tab: InteractiveTabId) => {
-    if (tab === activeTab) return;
+    if (tab === activeTab) {
+      if (isConnections) onCloseConnections?.();
+      return;
+    }
     const scroll = scrollRef.current;
-    if (scroll) scrollPositions.current[activeTab] = scroll.scrollTop;
+    if (scroll && scrollKey !== 'connections') {
+      scrollPositions.current[scrollKey] = scroll.scrollTop;
+    }
+    if (isConnections) onCloseConnections?.();
     onTabChange(tab);
   };
 
   const page =
     activeTab === 'analytics' ? (
-      <AnalyticsPage />
+      isConnections ? (
+        <ConnectionsPage initialFilter={connectionsFilter} />
+      ) : (
+        <AnalyticsPage onOpenConnections={onOpenConnections} />
+      )
     ) : activeTab === 'policies' ? (
       <PoliciesPage />
     ) : activeTab === 'tools' ? (
@@ -221,9 +247,19 @@ export function PhonePreview({
     );
 
   const isAtFit = currentScale <= fitScale + 0.04;
+  const interactiveClasses = [
+    'phone-tabbar',
+    'phone-fab',
+    'stop-pill',
+    'nav-circle-btn',
+    'stat-card--interactive',
+    'rule-card--interactive',
+    'conn-filter-chip',
+    'settings-row',
+  ];
   const panningExcluded = isAtFit
-    ? ['phone-scroll', 'phone-tabbar', 'phone-fab', 'stop-pill', 'settings-row']
-    : ['phone-tabbar', 'phone-fab', 'stop-pill', 'settings-row'];
+    ? ['phone-scroll', ...interactiveClasses]
+    : interactiveClasses;
 
   const zoomBar = (
     <div
@@ -297,7 +333,7 @@ export function PhonePreview({
               aria-label="Egern iPhone 实机预览"
             >
               <div
-                className={`phone-screen${scrolled ? ' is-scrolled' : ''}`}
+                className={`phone-screen${scrolled ? ' is-scrolled' : ''}${isConnections ? ' is-root-bg' : ''}`}
                 ref={screenRef}
                 data-hover-token={hoverToken ?? undefined}
               >
@@ -305,12 +341,21 @@ export function PhonePreview({
 
                 <div className="phone-navbar">
                   <div className="nav-side nav-side-left">
-                    {activeTab === 'analytics' ? (
+                    {isConnections ? (
+                      <button
+                        type="button"
+                        className="nav-circle-btn"
+                        aria-label="返回 Analytics"
+                        title="返回 Analytics"
+                        onClick={onCloseConnections}
+                      >
+                        <IosIcon name="chevron_left" size={20} />
+                      </button>
+                    ) : activeTab === 'analytics' ? (
                       <span className="nav-circle-btn" aria-hidden="true">
                         <IosIcon name="square_favorites_alt" size={20} />
                       </span>
-                    ) : null}
-                    {activeTab === 'settings' ? (
+                    ) : activeTab === 'settings' ? (
                       <span className="nav-circle-btn" aria-hidden="true">
                         <IosIcon name="chevron_left" size={20} />
                       </span>
@@ -321,11 +366,15 @@ export function PhonePreview({
                     className={`nav-center-title${activeTab === 'tools' ? ' is-always-visible' : ''}`}
                     aria-hidden={!scrolled && activeTab !== 'tools'}
                   >
-                    {PAGE_TITLE[activeTab]}
+                    {isConnections ? 'Connections' : PAGE_TITLE[activeTab]}
                   </span>
 
                   <div className="nav-side nav-side-right">
-                    {activeTab === 'analytics' ? (
+                    {isConnections ? (
+                      <span className="nav-circle-btn" role="img" aria-label="更多选项">
+                        <IosIcon name="ellipsis_circle" size={21} />
+                      </span>
+                    ) : activeTab === 'analytics' ? (
                       <button
                         type="button"
                         className="stop-pill"
@@ -335,8 +384,7 @@ export function PhonePreview({
                       >
                         <span>{stopped ? 'Start' : 'Stop'}</span>
                       </button>
-                    ) : null}
-                    {activeTab === 'policies' ? (
+                    ) : activeTab === 'policies' ? (
                       <span className="nav-circle-btn" role="img" aria-label="更多选项">
                         <IosIcon name="ellipsis_circle" size={21} />
                       </span>
@@ -345,15 +393,15 @@ export function PhonePreview({
                 </div>
 
                 <div
-                  className="phone-scroll"
+                  className={`phone-scroll${isConnections ? ' phone-scroll--root-bg' : ''}`}
                   ref={scrollRef}
                   onScroll={handleScroll}
-                  data-token="groupedBackground"
+                  data-token={isConnections ? 'background' : 'groupedBackground'}
                 >
                   {page}
                 </div>
 
-                {activeTab === 'analytics' ? (
+                {activeTab === 'analytics' && !isConnections ? (
                   <button
                     type="button"
                     className="phone-fab"

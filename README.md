@@ -1,6 +1,6 @@
 # Egern Theme Studio
 
-Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工作台。它围绕 Egern 自定义主题的 **15 个颜色键**，提供三层编辑、深浅双模同步、iPhone 四页实机预览和 OKLCH 智能配色生成，帮助你在导入 App 之前把主题调准。
+Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工作台。它围绕 Egern 自定义主题的 **15 个颜色键**，提供三层编辑、深浅双模同步、iPhone 多页实机预览（4 个主标签页 + Connections 二级页）和 OKLCH 智能配色生成，帮助你在导入 App 之前把主题调准。
 
 > 本项目是非官方社区工具，与 Egern、Apple Inc. 均无隶属、赞助或背书关系。详见 [免责声明](#免责声明)。
 
@@ -10,7 +10,7 @@ Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工
 
 - **15 键三层编辑**：按结构层（5）、控件层（1）、分类层（9）分组管理全部颜色键，支持逐键编辑、键名悬停提示与深浅同步。
 - **结构跟随与深浅同步**：`background`（连接页底色）按深/浅分别提供「默认 / 同背景 / 同卡片 / 自定义」四态，`tabBarBackground`（底部导航栏）提供「跟随系统 / 自定义」二态；控件层 `accent` 与分类层 9 色支持开关或逐项深浅同步，另一档自动跟随。
-- **像素校准 iPhone 四页预览**：内置 Analytics、Policies、Tools、Settings（含 Settings → Appearance）四页，按 `402 × 874 pt` 逻辑画布等比缩放，支持三栏工作台与移动端单舞台浮层自适应切换。
+- **像素校准 iPhone 多页预览**：内置 Analytics、Policies、Tools、Settings（含 Settings → Appearance）4 个主标签页，以及可从 Analytics 的 All / Active / Rule 卡片进入的 Connections 二级页；调整连接页底色 `background`（切换模式或取色）时也会自动联动打开该页，DNS 饼图扇区分隔线同样跟随 `background`。整体按 `402 × 874 pt` 逻辑画布等比缩放，支持三栏工作台与移动端单舞台浮层自适应切换。
 - **OKLCH 配色生成器**：以 `accent`、任一分类色或自定义种子为基准，提供 4 种风格、6 种配色关系与明度/饱和度微调；3×3 分类色块可逐项锁定，生成与还原默认均严格遵循颜色编辑器的深浅同步状态。
 - **粘贴导入与导出 JSON**：严格校验 15 键结构、HEX 格式与 `null` 规则；一键复制可直接粘贴回 Egern 的主题 JSON。
 - **撤销 / 重做与本地自动保存**：最多 80 步历史，主题自动保存在浏览器 `localStorage`。

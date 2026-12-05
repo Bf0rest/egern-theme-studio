@@ -1,5 +1,10 @@
 import type { CategoryKey } from '../../theme/model';
 import { IosIcon } from '../IosIcon';
+import type { ConnectionFilter } from './ConnectionsPage';
+
+interface AnalyticsPageProps {
+  onOpenConnections?: (filter?: ConnectionFilter) => void;
+}
 
 interface PolicyDatum {
   color: CategoryKey;
@@ -84,20 +89,30 @@ function slicePath(startPercent: number, endPercent: number): string {
   return `M ${cx} ${cy} L ${x0.toFixed(3)} ${y0.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x1.toFixed(3)} ${y1.toFixed(3)} Z`;
 }
 
-export function AnalyticsPage() {
+export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
   return (
     <div className="phone-page analytics-page">
       <h1 className="large-title">Analytics</h1>
 
       <div className="stat-grid">
-        <article className="ios-card stat-card" data-token="secondaryGroupedBackground">
+        <button
+          type="button"
+          className="ios-card stat-card stat-card--interactive"
+          data-token="secondaryGroupedBackground"
+          onClick={() => onOpenConnections?.()}
+        >
           <span className="stat-label">All</span>
           <strong className="stat-value tabular">332</strong>
-        </article>
-        <article className="ios-card stat-card" data-token="secondaryGroupedBackground">
+        </button>
+        <button
+          type="button"
+          className="ios-card stat-card stat-card--interactive"
+          data-token="secondaryGroupedBackground"
+          onClick={() => onOpenConnections?.('Active')}
+        >
           <span className="stat-label">Active</span>
           <strong className="stat-value tabular">32</strong>
-        </article>
+        </button>
       </div>
 
       <h2 className="section-heading">Network</h2>
@@ -214,10 +229,12 @@ export function AnalyticsPage() {
       <h2 className="section-heading">Rule</h2>
       <div className="rule-strip">
         {RULE_DATA.map((rule) => (
-          <article
-            className="ios-card rule-card"
+          <button
+            type="button"
+            className="ios-card rule-card rule-card--interactive"
             key={rule.name}
             data-token="secondaryGroupedBackground"
+            onClick={() => onOpenConnections?.()}
           >
             <div
               className="rule-ring-shell"
@@ -250,7 +267,7 @@ export function AnalyticsPage() {
             </div>
             <span className="rule-name">{rule.name}</span>
             <span className="rule-target">{rule.target}</span>
-          </article>
+          </button>
         ))}
       </div>
 
@@ -295,7 +312,7 @@ export function AnalyticsPage() {
                 key={slice.color}
                 d={slicePath(slice.start, slice.start + slice.value)}
                 fill={`var(--${slice.color}-chart)`}
-                stroke="var(--card-bg)"
+                stroke="var(--root-bg)"
                 strokeWidth="1.4"
                 data-token={slice.color}
               />

@@ -82,6 +82,11 @@ TabBar [tabBarBackground（默认 null）]
 │   │   └─ 堆叠条与图例圆点 [9 分类色顺位]
 │   ├── Rule 卡片条 [secondaryGroupedBackground] ◀── 落固定文字（命中数、规则名）──▶ Connections [background]
 │   │   └─ 规则圆环（进度弧与底轨） [indigo]
+│   ├── Connections 二级页 [background] ◀── 落固定文字 + 固定系统分割线
+│   │   ├─ Search 搜索框、未选中筛选胶囊 [系统灰填充]
+│   │   ├─ 选中筛选胶囊 [accent] ◀── 落固定 #FFF 前景
+│   │   ├─ 连接行：活跃圆点 [green] / 失败圆点 [red]
+│   │   └─ 协议与方法 Tag：TLS [indigo]、UDP [teal]、TCP/GET [blue]、QUIC [purple]、STUN [green]
 │   ├── Hostname 卡片 [secondaryGroupedBackground] ◀── 落固定文字（域名、流量）
 │   │   └─ 进度条底轨 [tertiaryGroupedBackground] ← 填充条 [9 分类色顺位]
 │   └── DNS 卡片 [secondaryGroupedBackground] ◀── 落固定文字（图例）
@@ -127,6 +132,19 @@ TabBar [tabBarBackground（默认 null）]
 
 - 上传折线与圆标：`green`
 - 下载折线与圆标：`blue`
+
+### Connections 协议与方法 Tag
+
+| Tag | 键 |
+|---|---|
+| TLS | `indigo` |
+| UDP | `teal` |
+| TCP | `blue` |
+| GET | `blue` |
+| QUIC | `purple` |
+| STUN | `green` |
+
+活跃状态圆点 `green`，失败状态圆点 `red`；Search 与未选中筛选胶囊为系统灰填充，选中胶囊跟随 `accent`。
 
 ### `indigo` 的特殊结构绑定
 

@@ -1,4 +1,3 @@
-import { Circle } from 'lucide-react';
 import { IosIcon } from '../IosIcon';
 
 interface NodeDatum {
@@ -37,7 +36,7 @@ export function PoliciesPage() {
       <article className="ios-card policy-card" data-token="secondaryGroupedBackground">
         <div className="policy-card-head">
           <span className="neutral-badge" aria-hidden="true">
-            <Circle size={18} strokeWidth={1.8} />
+            <IosIcon name="circle" size={18} />
           </span>
           <div className="policy-card-titles">
             <span className="policy-card-title">Proxy</span>
@@ -75,7 +74,7 @@ export function PoliciesPage() {
             data-token="secondaryGroupedBackground"
           >
             <span className="neutral-badge" aria-hidden="true">
-              <Circle size={17} strokeWidth={1.8} />
+              <IosIcon name="circle" size={17} />
             </span>
             <div className="collapsed-policy-titles">
               <span className="policy-card-title">{policy.name}</span>
