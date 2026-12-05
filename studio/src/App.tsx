@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SegmentedControl, Theme } from '@radix-ui/themes';
-import { ChevronRight, Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
+import { Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
 import { PhonePreview } from './components/PhonePreview';
 import { TokenInspector } from './components/TokenInspector';
@@ -18,14 +18,17 @@ import type {
   TokenKey,
 } from './theme/model';
 import {
+  BACKGROUND_MODES_STORAGE_KEY,
   CATEGORY_KEYS,
   DEFAULT_BACKGROUND,
+  NON_STRUCTURE_KEYS,
   createPresetBackgroundModes,
   createPresetLocks,
   createPresetSyncs,
   createPresetTheme,
   inferBackgroundModes,
   isNonStructureKey,
+  loadStoredBackgroundModes,
   loadStoredTheme,
   serializeTheme,
   THEME_STORAGE_KEY,
@@ -37,25 +40,42 @@ import {
 } from './theme/model';
 import type { GeneratedPalette } from './theme/generator';
 
+interface HistorySnapshot {
+  theme: ThemeState;
+  syncs: ThemeSyncs;
+  backgroundModes: BackgroundModes;
+}
+
 interface HistoryState {
-  present: ThemeState;
-  past: ThemeState[];
-  future: ThemeState[];
+  present: HistorySnapshot;
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
 }
 
 type HistoryAction =
-  | { type: 'commit'; next: ThemeState }
+  | { type: 'commit'; next: HistorySnapshot }
   | { type: 'undo' }
   | { type: 'redo' };
 
 const HISTORY_LIMIT = 80;
+
+function snapshotEquals(a: HistorySnapshot, b: HistorySnapshot): boolean {
+  if (!themeEquals(a.theme, b.theme)) return false;
+  if (
+    a.backgroundModes.light !== b.backgroundModes.light ||
+    a.backgroundModes.dark !== b.backgroundModes.dark
+  ) {
+    return false;
+  }
+  return NON_STRUCTURE_KEYS.every((key) => a.syncs[key] === b.syncs[key]);
+}
 
 function historyReducer(
   state: HistoryState,
   action: HistoryAction,
 ): HistoryState {
   if (action.type === 'commit') {
-    if (themeEquals(state.present, action.next)) return state;
+    if (snapshotEquals(state.present, action.next)) return state;
     return {
       present: action.next,
       past: [...state.past, state.present].slice(-HISTORY_LIMIT),
@@ -81,8 +101,13 @@ function historyReducer(
 }
 
 function createInitialHistory(): HistoryState {
+  const theme = loadStoredTheme();
   return {
-    present: loadStoredTheme(),
+    present: {
+      theme,
+      syncs: createPresetSyncs(false),
+      backgroundModes: loadStoredBackgroundModes(theme),
+    },
     past: [],
     future: [],
   };
@@ -109,26 +134,23 @@ function copyFallback(text: string): boolean {
   return success;
 }
 
-type ViewportTier = 'wide' | 'tablet' | 'mobile';
+type ViewportTier = 'wide' | 'mobile';
+
+const COMPACT_MEDIA = '(max-width: 1023.98px)';
 
 function readViewportTier(): ViewportTier {
-  if (window.matchMedia('(max-width: 899.98px)').matches) return 'mobile';
-  if (window.matchMedia('(max-width: 1179.98px)').matches) return 'tablet';
-  return 'wide';
+  return window.matchMedia(COMPACT_MEDIA).matches ? 'mobile' : 'wide';
 }
 
 function useViewportTier(): ViewportTier {
   const [tier, setTier] = useState<ViewportTier>(readViewportTier);
 
   useEffect(() => {
-    const mobileQuery = window.matchMedia('(max-width: 899.98px)');
-    const tabletQuery = window.matchMedia('(max-width: 1179.98px)');
+    const compactQuery = window.matchMedia(COMPACT_MEDIA);
     const handleChange = () => setTier(readViewportTier());
-    mobileQuery.addEventListener('change', handleChange);
-    tabletQuery.addEventListener('change', handleChange);
+    compactQuery.addEventListener('change', handleChange);
     return () => {
-      mobileQuery.removeEventListener('change', handleChange);
-      tabletQuery.removeEventListener('change', handleChange);
+      compactQuery.removeEventListener('change', handleChange);
     };
   }, []);
 
@@ -142,10 +164,6 @@ export default function App() {
   }, []);
   const [mode, setMode] = useState<Mode>('dark');
   const [locks, setLocks] = useState<ThemeLocks>(() => createPresetLocks(false));
-  const [syncs, setSyncs] = useState<ThemeSyncs>(() => createPresetSyncs(false));
-  const [backgroundModes, setBackgroundModes] = useState<BackgroundModes>(() =>
-    inferBackgroundModes(history.present),
-  );
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
   const [editingToken, setEditingToken] = useState<TokenKey | null>(null);
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
@@ -157,35 +175,16 @@ export default function App() {
   } | null>(null);
   const toastTimer = useRef<number | null>(null);
   const tier = useViewportTier();
-  const [leftOpen, setLeftOpen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<InteractiveTabId>('analytics');
   const [mobileTab, setMobileTab] = useState<'colors' | 'generator'>('colors');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   useEffect(() => {
-    setLeftOpen(false);
     setMobileSheetOpen(false);
     setEditingToken(null);
   }, [tier]);
 
-  const handleToggleLeft = useCallback(() => {
-    setLeftOpen((prev) => !prev);
-  }, []);
-
-  const hasDrawerOpen = tier === 'tablet' && leftOpen;
-
-  useEffect(() => {
-    if (!hasDrawerOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (document.querySelector('[role="dialog"]')) return;
-      setLeftOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hasDrawerOpen]);
-
-  const theme = history.present;
+  const { theme, syncs, backgroundModes } = history.present;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -210,19 +209,37 @@ export default function App() {
     const timer = window.setTimeout(() => {
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, serializeTheme(theme));
+        window.localStorage.setItem(
+          BACKGROUND_MODES_STORAGE_KEY,
+          JSON.stringify(backgroundModes),
+        );
       } catch {
         // 离线单文件在隐私模式下可能禁用 localStorage，预览仍可继续。
       }
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [theme]);
+  }, [backgroundModes, theme]);
+
+  const commitSnapshot = useCallback(
+    (patch: Partial<HistorySnapshot>) => {
+      setPreviewOverride(null);
+      dispatch({
+        type: 'commit',
+        next: {
+          theme: patch.theme ?? theme,
+          syncs: patch.syncs ?? syncs,
+          backgroundModes: patch.backgroundModes ?? backgroundModes,
+        },
+      });
+    },
+    [backgroundModes, dispatch, syncs, theme],
+  );
 
   const commit = useCallback(
     (next: ThemeState) => {
-      setPreviewOverride(null);
-      dispatch({ type: 'commit', next });
+      commitSnapshot({ theme: next });
     },
-    [dispatch],
+    [commitSnapshot],
   );
 
   const handleUndo = useCallback(() => {
@@ -316,71 +333,87 @@ export default function App() {
   const handleToggleSync = useCallback(
     (key: NonStructureKey) => {
       const nextSynced = !syncs[key];
-      setSyncs((previous) => ({ ...previous, [key]: nextSynced }));
+      const nextSyncs: ThemeSyncs = { ...syncs, [key]: nextSynced };
       if (nextSynced) {
         const currentVal = theme.colors[key][mode];
         const hadDiff = theme.colors[key].light !== theme.colors[key].dark;
-        commit(withSyncedColor(theme, key, currentVal));
+        commitSnapshot({
+          theme: withSyncedColor(theme, key, currentVal),
+          syncs: nextSyncs,
+        });
         showToast(
           hadDiff
             ? `${key} 已开启深浅同步（另一档已同步）`
             : `${key} 已开启深浅同步`,
         );
+      } else {
+        commitSnapshot({ syncs: nextSyncs });
       }
     },
-    [commit, mode, showToast, syncs, theme],
+    [commitSnapshot, mode, showToast, syncs, theme],
   );
 
   const handleChangeBackgroundMode = useCallback(
     (nextMode: BackgroundMode) => {
-      setBackgroundModes((previous) => ({ ...previous, [mode]: nextMode }));
+      const nextModes: BackgroundModes = {
+        ...backgroundModes,
+        [mode]: nextMode,
+      };
       if (nextMode === 'default') {
-        commit(withModeColor(theme, 'background', mode, DEFAULT_BACKGROUND[mode]));
+        commitSnapshot({
+          theme: withModeColor(theme, 'background', mode, DEFAULT_BACKGROUND[mode]),
+          backgroundModes: nextModes,
+        });
         return;
       }
       if (nextMode === 'groupedBackground') {
-        commit(
-          withModeColor(
+        commitSnapshot({
+          theme: withModeColor(
             theme,
             'background',
             mode,
             theme.colors.groupedBackground[mode],
           ),
-        );
+          backgroundModes: nextModes,
+        });
         return;
       }
       if (nextMode === 'secondaryGroupedBackground') {
-        commit(
-          withModeColor(
+        commitSnapshot({
+          theme: withModeColor(
             theme,
             'background',
             mode,
             theme.colors.secondaryGroupedBackground[mode],
           ),
-        );
+          backgroundModes: nextModes,
+        });
+        return;
       }
+      commitSnapshot({ backgroundModes: nextModes });
     },
-    [commit, mode, theme],
+    [backgroundModes, commitSnapshot, mode, theme],
   );
 
   const handleToggleAllCategorySync = useCallback(() => {
     const next = !CATEGORY_KEYS.every((key) => syncs[key]);
-    setSyncs((previous) => {
-      const updated = { ...previous };
-      for (const key of CATEGORY_KEYS) updated[key] = next;
-      return updated;
-    });
+    const nextSyncs: ThemeSyncs = { ...syncs };
+    for (const key of CATEGORY_KEYS) nextSyncs[key] = next;
     if (next) {
-      commit(withKeysSyncedToMode(theme, CATEGORY_KEYS, mode));
+      commitSnapshot({
+        theme: withKeysSyncedToMode(theme, CATEGORY_KEYS, mode),
+        syncs: nextSyncs,
+      });
       showToast(
         mode === 'dark'
           ? '已全同步：9 个分类色的浅色已同步为当前深色'
           : '已全同步：9 个分类色的深色已同步为当前浅色',
       );
     } else {
+      commitSnapshot({ syncs: nextSyncs });
       showToast('已取消 9 个分类色的深浅同步');
     }
-  }, [commit, mode, showToast, syncs, theme]);
+  }, [commitSnapshot, mode, showToast, syncs, theme]);
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
@@ -408,20 +441,24 @@ export default function App() {
   }, [commit, locks, mode, syncs, theme]);
 
   const handleReset = useCallback(() => {
-    setSyncs(createPresetSyncs(false));
-    setBackgroundModes(createPresetBackgroundModes());
-    commit(createPresetTheme());
+    commitSnapshot({
+      theme: createPresetTheme(),
+      syncs: createPresetSyncs(false),
+      backgroundModes: createPresetBackgroundModes(),
+    });
     showToast('已还原默认主题');
-  }, [commit, showToast]);
+  }, [commitSnapshot, showToast]);
 
   const handleImport = useCallback(
     (imported: ThemeState) => {
-      setSyncs(createPresetSyncs(false));
-      setBackgroundModes(inferBackgroundModes(imported));
-      commit(imported);
+      commitSnapshot({
+        theme: imported,
+        syncs: createPresetSyncs(false),
+        backgroundModes: inferBackgroundModes(imported),
+      });
       showToast(`已导入「${imported.name}」`);
     },
-    [commit, showToast],
+    [commitSnapshot, showToast],
   );
 
   const handleCopy = useCallback(() => {
@@ -487,7 +524,7 @@ export default function App() {
 
   const effectiveHoverToken = editingToken ?? hoverToken;
 
-  const renderInspector = (asDrawer: boolean, compact = false) => (
+  const renderInspector = (compact = false) => (
     <TokenInspector
       colors={theme.colors}
       mode={mode}
@@ -502,7 +539,6 @@ export default function App() {
       onToggleSync={handleToggleSync}
       onChangeBackgroundMode={handleChangeBackgroundMode}
       onToggleAllCategorySync={handleToggleAllCategorySync}
-      onClose={asDrawer ? () => setLeftOpen(false) : undefined}
     />
   );
 
@@ -581,20 +617,21 @@ export default function App() {
                   onTabChange={setActiveTab}
                   scrollRequest={scrollRequest}
                   zoomBarRaised={mobileSheetOpen}
+                  mobileDockAction={
+                    !mobileSheetOpen ? (
+                      <button
+                        type="button"
+                        className="mobile-palette-fab"
+                        aria-label="打开调色与生成工具"
+                        title="打开调色与生成工具"
+                        onClick={() => setMobileSheetOpen(true)}
+                      >
+                        <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
+                      </button>
+                    ) : null
+                  }
                   onToggleMode={handleTogglePreviewMode}
                 />
-
-                {!mobileSheetOpen ? (
-                  <button
-                    type="button"
-                    className="mobile-palette-fab"
-                    aria-label="打开调色与生成工具"
-                    title="打开调色与生成工具"
-                    onClick={() => setMobileSheetOpen(true)}
-                  >
-                    <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
-                  </button>
-                ) : null}
               </section>
 
               {mobileSheetOpen ? (
@@ -687,7 +724,7 @@ export default function App() {
 
                   <div className="mobile-sheet-body">
                     {mobileTab === 'colors'
-                      ? renderInspector(false, true)
+                      ? renderInspector(true)
                       : renderGenerator(true)}
                   </div>
                 </section>
@@ -695,26 +732,11 @@ export default function App() {
             </div>
           ) : (
             <div className="studio-layout">
-              {tier === 'wide' ? (
-                <aside className="left-panel" aria-label="颜色侧边栏">
-                  {renderInspector(false)}
-                </aside>
-              ) : null}
+              <aside className="left-panel" aria-label="颜色侧边栏">
+                {renderInspector(false)}
+              </aside>
 
               <section className="stage-panel" aria-label="iPhone 预览舞台">
-                {tier !== 'wide' && !leftOpen ? (
-                  <button
-                    type="button"
-                    className="edge-tab edge-tab-left"
-                    onClick={handleToggleLeft}
-                    title="展开颜色栏"
-                    aria-label="展开颜色栏"
-                  >
-                    <ChevronRight size={15} aria-hidden="true" />
-                    <span className="edge-tab-label">颜色</span>
-                  </button>
-                ) : null}
-
                 {stageContent}
 
                 <div className="stage-history-pill" role="group" aria-label="历史操作">
@@ -745,12 +767,6 @@ export default function App() {
               <aside className="right-panel" aria-label="配色生成器栏">
                 {renderGenerator(false)}
               </aside>
-
-              {tier === 'tablet' && leftOpen ? (
-                <aside className="drawer-panel" aria-label="颜色侧边栏">
-                  {renderInspector(true)}
-                </aside>
-              ) : null}
             </div>
           )}
         </main>

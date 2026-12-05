@@ -231,8 +231,7 @@
     inset 0 0.75px 0 rgba(255, 255, 255, 0.42),
     inset 0 -0.5px 0 rgba(255, 255, 255, 0.14),
     inset 0.5px 0 0 rgba(255, 255, 255, 0.16),
-    inset -0.5px 0 0 rgba(255, 255, 255, 0.16),
-    0 4px 14px rgba(0, 0, 0, 0.22);
+    inset -0.5px 0 0 rgba(255, 255, 255, 0.16);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   backdrop-filter: blur(16px) saturate(1.4);
   transition: opacity 0.12s ease;
@@ -1024,8 +1023,19 @@
   transition: bottom 0.16s ease;
 }
 
+.canvas-zoom-bar.is-docked {
+  position: static;
+  left: auto;
+  bottom: auto;
+  height: 36px;
+  box-shadow: none;
+}
+
 .canvas-zoom-bar.is-raised {
+  position: absolute;
+  left: 14px;
   bottom: calc(58% + 10px);
+  z-index: 46;
 }
 
 /* ---------------------- Hover token mapping highlight ------------------ */

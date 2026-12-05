@@ -342,6 +342,21 @@ export function parseImportedTheme(input: string): ThemeState {
 }
 
 export const THEME_STORAGE_KEY = 'egern-theme-studio:v2';
+export const BACKGROUND_MODES_STORAGE_KEY = 'egern-theme-studio:v2:bg-modes';
+
+const VALID_BACKGROUND_MODES: readonly BackgroundMode[] = [
+  'default',
+  'groupedBackground',
+  'secondaryGroupedBackground',
+  'custom',
+];
+
+function isBackgroundMode(value: unknown): value is BackgroundMode {
+  return (
+    typeof value === 'string' &&
+    (VALID_BACKGROUND_MODES as readonly string[]).includes(value)
+  );
+}
 
 export function loadStoredTheme(): ThemeState {
   try {
@@ -350,5 +365,45 @@ export function loadStoredTheme(): ThemeState {
     return parseImportedTheme(raw);
   } catch {
     return createPresetTheme();
+  }
+}
+
+export function loadStoredBackgroundModes(theme: ThemeState): BackgroundModes {
+  const inferred = inferBackgroundModes(theme);
+  try {
+    const raw = window.localStorage.getItem(BACKGROUND_MODES_STORAGE_KEY);
+    if (!raw) return inferred;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return inferred;
+    const resolveMode = (mode: Mode): BackgroundMode => {
+      const stored = parsed[mode];
+      if (!isBackgroundMode(stored)) return inferred[mode];
+      if (
+        stored === 'default' &&
+        theme.colors.background[mode] !== DEFAULT_BACKGROUND[mode]
+      ) {
+        return inferred[mode];
+      }
+      if (
+        stored === 'groupedBackground' &&
+        theme.colors.background[mode] !== theme.colors.groupedBackground[mode]
+      ) {
+        return inferred[mode];
+      }
+      if (
+        stored === 'secondaryGroupedBackground' &&
+        theme.colors.background[mode] !==
+          theme.colors.secondaryGroupedBackground[mode]
+      ) {
+        return inferred[mode];
+      }
+      return stored;
+    };
+    return {
+      light: resolveMode('light'),
+      dark: resolveMode('dark'),
+    };
+  } catch {
+    return inferred;
   }
 }

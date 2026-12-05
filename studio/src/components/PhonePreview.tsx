@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { Minus, Plus } from 'lucide-react';
@@ -26,6 +27,7 @@ export interface PhonePreviewProps {
   onTabChange: (tab: InteractiveTabId) => void;
   scrollRequest?: ScrollRequest | null;
   zoomBarRaised?: boolean;
+  mobileDockAction?: ReactNode;
   onToggleMode?: () => void;
 }
 
@@ -54,10 +56,10 @@ const LOGICAL_HEIGHT = 874;
 
 function computeFitScale(availWidth: number, availHeight: number): number {
   const compact = availWidth < 600;
-  const usableW = Math.max(180, availWidth - (compact ? 20 : 44));
-  const usableH = Math.max(300, availHeight - (compact ? 24 : 64));
+  const usableW = Math.max(120, availWidth - (compact ? 24 : 44));
+  const usableH = Math.max(120, availHeight - (compact ? 24 : 64));
   const raw = Math.min(1, usableW / LOGICAL_WIDTH, usableH / LOGICAL_HEIGHT);
-  return Math.max(0.32, Number(raw.toFixed(3)));
+  return Math.max(0.24, Number(raw.toFixed(3)));
 }
 
 export function PhonePreview({
@@ -68,6 +70,7 @@ export function PhonePreview({
   onTabChange,
   scrollRequest,
   zoomBarRaised = false,
+  mobileDockAction,
   onToggleMode,
 }: PhonePreviewProps) {
   const [stopped, setStopped] = useState(false);
@@ -127,7 +130,7 @@ export function PhonePreview({
       if (target instanceof Element && target.closest('.phone-scroll')) {
         const nextScale = Math.min(
           2.2,
-          Math.max(0.3, scaleRef.current * Math.exp(-event.deltaY * 0.01)),
+          Math.max(0.24, scaleRef.current * Math.exp(-event.deltaY * 0.01)),
         );
         zoomRef.current?.zoomToPoint(nextScale, event.clientX, event.clientY, 0);
       }
@@ -222,12 +225,52 @@ export function PhonePreview({
     ? ['phone-scroll', 'phone-tabbar', 'phone-fab', 'stop-pill', 'settings-row']
     : ['phone-tabbar', 'phone-fab', 'stop-pill', 'settings-row'];
 
-  return (
+  const zoomBar = (
+    <div
+      className={`grid-action-bar canvas-zoom-bar${zoomBarRaised ? ' is-raised' : ''}${mobileDockAction !== undefined && !zoomBarRaised ? ' is-docked' : ''}`}
+      role="group"
+      aria-label="画布缩放控制"
+    >
+      <button
+        type="button"
+        className="grid-bar-btn"
+        aria-label="缩小画布"
+        title="缩小画布"
+        onClick={() => zoomRef.current?.zoomOut(0.15, 160)}
+      >
+        <Minus size={13} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="grid-bar-btn tabular"
+        aria-label="重置画布居中与缩放"
+        title="点击复位居中适配"
+        onClick={() => {
+          zoomRef.current?.centerView(fitScaleRef.current, 180);
+          scaleRef.current = fitScaleRef.current;
+          setCurrentScale(fitScaleRef.current);
+        }}
+      >
+        {Math.round(currentScale * 100)}%
+      </button>
+      <button
+        type="button"
+        className="grid-bar-btn"
+        aria-label="放大画布"
+        title="放大画布"
+        onClick={() => zoomRef.current?.zoomIn(0.15, 160)}
+      >
+        <Plus size={13} aria-hidden="true" />
+      </button>
+    </div>
+  );
+
+  const stageCanvas = (
     <div className={`phone-canvas-stage${isAtFit ? '' : ' is-zoomed'}`} ref={stageRef}>
       <TransformWrapper
         ref={zoomRef}
         initialScale={fitScale}
-        minScale={0.3}
+        minScale={0.24}
         maxScale={2.2}
         limitToBounds={false}
         centerOnInit
@@ -349,42 +392,21 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      <div
-        className={`grid-action-bar canvas-zoom-bar${zoomBarRaised ? ' is-raised' : ''}`}
-        role="group"
-        aria-label="画布缩放控制"
-      >
-        <button
-          type="button"
-          className="grid-bar-btn"
-          aria-label="缩小画布"
-          title="缩小画布"
-          onClick={() => zoomRef.current?.zoomOut(0.15, 160)}
-        >
-          <Minus size={13} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="grid-bar-btn tabular"
-          aria-label="重置画布居中与缩放"
-          title="点击复位居中适配"
-          onClick={() => {
-            zoomRef.current?.centerView(fitScaleRef.current, 180);
-            scaleRef.current = fitScaleRef.current;
-            setCurrentScale(fitScaleRef.current);
-          }}
-        >
-          {Math.round(currentScale * 100)}%
-        </button>
-        <button
-          type="button"
-          className="grid-bar-btn"
-          aria-label="放大画布"
-          title="放大画布"
-          onClick={() => zoomRef.current?.zoomIn(0.15, 160)}
-        >
-          <Plus size={13} aria-hidden="true" />
-        </button>
+      {mobileDockAction === undefined ? zoomBar : null}
+    </div>
+  );
+
+  if (mobileDockAction === undefined) {
+    return stageCanvas;
+  }
+
+  return (
+    <div className="phone-preview-with-dock">
+      {stageCanvas}
+      {zoomBarRaised ? zoomBar : null}
+      <div className="mobile-bottom-dock">
+        {!zoomBarRaised ? zoomBar : <span />}
+        <div className="mobile-dock-action">{mobileDockAction}</div>
       </div>
     </div>
   );

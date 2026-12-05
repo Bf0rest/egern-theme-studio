@@ -1,6 +1,6 @@
 # Egern Theme Studio
 
-Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工作台。它围绕 Egern 自定义主题的 **15 个颜色键**，提供三层编辑、结构配对与深浅双模同步、iPhone 四页实机预览和 OKLCH 智能配色生成，帮助你在导入 App 之前把主题调准。
+Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工作台。它围绕 Egern 自定义主题的 **15 个颜色键**，提供三层编辑、深浅双模同步、iPhone 四页实机预览和 OKLCH 智能配色生成，帮助你在导入 App 之前把主题调准。
 
 > 本项目是非官方社区工具，与 Egern、Apple Inc. 均无隶属、赞助或背书关系。详见 [免责声明](#免责声明)。
 
@@ -8,10 +8,10 @@ Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工
 
 ## 功能
 
-- **15 键三层编辑**：按结构层（5）、控件层（1）、分类层（9）分组管理全部颜色键，支持逐键编辑、`tabBarBackground` 的 `null` 开关、结构层配对同步与控件/分类深浅同步。
-- **结构配对与深浅同步**：结构层以“页面底色 ↔ 连接页底色”“连接页底色 ↔ 卡片底色”两组互斥配对同步当前模式；控件层 `accent` 与分类层 9 色支持逐项或分类一键深浅同步，另一档自动跟随。
-- **像素校准 iPhone 四页预览**：内置 Analytics、Policies、Tools、Settings（含 Settings → Appearance）四页，按 `402 × 874 pt` 逻辑画布等比缩放，直接观察真实配色层级。
-- **OKLCH 配色生成器**：以 `accent`、任一分类色或自定义种子为基准，提供 4 种风格、6 种配色关系与明度/饱和度微调；9 行分类色卡可逐条锁定，换批时保留锁定项；生成新主题时 `background` 按当前模式配对目标跟随，未配对时默认跟随卡片底色。
+- **15 键三层编辑**：按结构层（5）、控件层（1）、分类层（9）分组管理全部颜色键，支持逐键编辑、键名悬停提示与深浅同步。
+- **结构跟随与深浅同步**：`background`（连接页底色）按深/浅分别提供「默认 / 同背景 / 同卡片 / 自定义」四态，`tabBarBackground`（底部导航栏）提供「跟随系统 / 自定义」二态；控件层 `accent` 与分类层 9 色支持开关或逐项深浅同步，另一档自动跟随。
+- **像素校准 iPhone 四页预览**：内置 Analytics、Policies、Tools、Settings（含 Settings → Appearance）四页，按 `402 × 874 pt` 逻辑画布等比缩放，支持三栏工作台与移动端单舞台浮层自适应切换。
+- **OKLCH 配色生成器**：以 `accent`、任一分类色或自定义种子为基准，提供 4 种风格、6 种配色关系与明度/饱和度微调；3×3 分类色块可逐项锁定，生成与还原默认均严格遵循颜色编辑器的深浅同步状态。
 - **粘贴导入与导出 JSON**：严格校验 15 键结构、HEX 格式与 `null` 规则；一键复制可直接粘贴回 Egern 的主题 JSON。
 - **撤销 / 重做与本地自动保存**：最多 80 步历史，主题自动保存在浏览器 `localStorage`。
 
@@ -33,7 +33,7 @@ studio/dist/index.html
 
 仓库附带 [`skills/egern-theme-design`](skills/egern-theme-design/SKILL.md)，把 15 键配色逻辑沉淀为可分发的知识源，适合人或 Agent 在生成 / 审查主题时复用。
 
-- [`SKILL.md`](skills/egern-theme-design/SKILL.md)：适用范围、15 键输出契约、`5 + 1 + 9` 模型、固定映射、iOS 固定文字与分割线红线、透明度系数、工作流与自检清单。
+- [`SKILL.md`](skills/egern-theme-design/SKILL.md)：适用范围、15 键输出契约、`5 + 1 + 9` 模型、UI 层级与固定文字落点、固定映射、iOS 固定文字与分割线红线、校验命令与自检清单。
 - [`references/color-logic.md`](skills/egern-theme-design/references/color-logic.md)：完整配色逻辑与实测数据（唯一知识源）。
 - [`references/theme-schema.json`](skills/egern-theme-design/references/theme-schema.json)：Draft 2020-12 JSON Schema。
 - [`examples/untitled.json`](skills/egern-theme-design/examples/untitled.json)：标准 15 键合法示例。

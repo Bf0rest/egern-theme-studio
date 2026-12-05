@@ -1,5 +1,5 @@
-import { IconButton, Switch } from '@radix-ui/themes';
-import { Link2, X } from 'lucide-react';
+import { Switch } from '@radix-ui/themes';
+import { Link2 } from 'lucide-react';
 import type {
   BackgroundMode,
   Mode,
@@ -30,7 +30,6 @@ interface TokenInspectorProps {
   onToggleSync: (key: NonStructureKey) => void;
   onChangeBackgroundMode: (mode: BackgroundMode) => void;
   onToggleAllCategorySync: () => void;
-  onClose?: () => void;
 }
 
 type GroupId = 'structure' | 'control' | 'category';
@@ -112,7 +111,6 @@ export function TokenInspector({
   onToggleSync,
   onChangeBackgroundMode,
   onToggleAllCategorySync,
-  onClose,
 }: TokenInspectorProps) {
   const accentSynced = syncs.accent;
   const allCategorySynced = CATEGORY_KEYS.every((key) => syncs[key]);
@@ -200,20 +198,6 @@ export function TokenInspector({
         <div className="panel-head-left">
           {!compact ? <h2 className="panel-title">颜色</h2> : null}
           <span className="mode-chip">{MODE_LABEL[mode]}</span>
-        </div>
-        <div className="panel-head-right">
-          {onClose ? (
-            <IconButton
-              size="1"
-              variant="ghost"
-              color="gray"
-              onClick={onClose}
-              aria-label="关闭颜色面板"
-              title="关闭"
-            >
-              <X size={16} />
-            </IconButton>
-          ) : null}
         </div>
       </header>
 
@@ -307,7 +291,6 @@ export function TokenInspector({
                         aria-checked={tabBarIsNull}
                         className={`grid-bar-btn${tabBarIsNull ? ' is-active' : ''}`}
                         onClick={() => {
-                          onFocusToken?.('tabBarBackground', false);
                           if (!tabBarIsNull) {
                             onUpdateColor('tabBarBackground', null);
                           }
@@ -321,7 +304,6 @@ export function TokenInspector({
                         aria-checked={!tabBarIsNull}
                         className={`grid-bar-btn${!tabBarIsNull ? ' is-active' : ''}`}
                         onClick={() => {
-                          onFocusToken?.('tabBarBackground', false);
                           if (tabBarIsNull) {
                             onUpdateColor('tabBarBackground', fallback);
                           }
