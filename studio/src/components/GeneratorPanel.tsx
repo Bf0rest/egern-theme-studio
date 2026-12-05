@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SegmentedControl, Select } from '@radix-ui/themes';
+import { Select } from '@radix-ui/themes';
 import { Lock, RotateCcw, Shuffle } from 'lucide-react';
 import { contrastInk } from '../lib/color';
 import type { CategoryKey, Mode, ThemeLocks, ThemeState } from '../theme/model';
@@ -201,22 +201,30 @@ export function GeneratorPanel({
 
           <section className="gen-section">
             <span className="gen-label">风格</span>
-            <SegmentedControl.Root
-              className="gen-segments"
-              size="2"
-              value={style}
-              onValueChange={(value) => {
-                const next = value as GeneratorStyle;
-                setStyle(next);
-                if (harmony) applyPalette({ style: next });
-              }}
+            <div
+              className="grid-action-bar gen-style-bar"
+              role="radiogroup"
+              aria-label="配色风格"
             >
-              {STYLE_OPTIONS.map((option) => (
-                <SegmentedControl.Item key={option.value} value={option.value}>
-                  {option.label}
-                </SegmentedControl.Item>
-              ))}
-            </SegmentedControl.Root>
+              {STYLE_OPTIONS.map((option) => {
+                const active = style === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`grid-bar-btn${active ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setStyle(option.value);
+                      if (harmony) applyPalette({ style: option.value });
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
           </section>
 
           <section className="gen-section">

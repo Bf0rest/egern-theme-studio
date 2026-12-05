@@ -62,6 +62,7 @@ export function ColorPickerPopover({
         type="button"
         className={`swatch-button is-disabled${value === null ? ' is-null' : ''}`}
         style={value ? { background: value } : undefined}
+        title={`${label}（切换为自定义后可编辑）`}
         aria-label={`${label} 当前不可编辑`}
         disabled
       />

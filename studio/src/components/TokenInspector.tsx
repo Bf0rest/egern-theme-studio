@@ -1,10 +1,9 @@
 import { IconButton, Switch } from '@radix-ui/themes';
 import { Link2, X } from 'lucide-react';
 import type {
+  BackgroundMode,
   Mode,
   NonStructureKey,
-  StructurePairOption,
-  StructurePairTarget,
   ThemeColors,
   ThemeSyncs,
   TokenKey,
@@ -21,7 +20,7 @@ interface TokenInspectorProps {
   colors: ThemeColors;
   mode: Mode;
   syncs: ThemeSyncs;
-  structurePair: StructurePairTarget;
+  backgroundMode: BackgroundMode;
   compact?: boolean;
   onHoverToken: (key: TokenKey | null) => void;
   onFocusToken?: (key: TokenKey, highlight?: boolean) => void;
@@ -29,7 +28,7 @@ interface TokenInspectorProps {
   onPreviewColor?: (key: TokenKey, value: string | null) => void;
   onUpdateColor: (key: TokenKey, value: string | null) => void;
   onToggleSync: (key: NonStructureKey) => void;
-  onToggleStructurePair: (target: StructurePairOption) => void;
+  onChangeBackgroundMode: (mode: BackgroundMode) => void;
   onToggleAllCategorySync: () => void;
   onClose?: () => void;
 }
@@ -39,7 +38,6 @@ type GroupId = 'structure' | 'control' | 'category';
 interface TokenGroup {
   id: GroupId;
   label: string;
-  notes?: string;
   keys: readonly TokenKey[];
 }
 
@@ -57,7 +55,6 @@ const GROUPS: readonly TokenGroup[] = [
   {
     id: 'category',
     label: '分类层',
-    notes: '图表 / 策略 / 工具',
     keys: CATEGORY_KEYS,
   },
 ];
@@ -68,7 +65,7 @@ const MODE_LABEL: Record<Mode, string> = {
 };
 
 const TOKEN_LABELS: Record<TokenKey, string> = {
-  groupedBackground: '页面底色',
+  groupedBackground: '背景颜色',
   background: '连接页底色',
   secondaryGroupedBackground: '卡片底色',
   tertiaryGroupedBackground: '轨道与策略组内格',
@@ -85,11 +82,27 @@ const TOKEN_LABELS: Record<TokenKey, string> = {
   yellow: '黄色',
 };
 
+const STRUCTURE_PRIMARY_KEYS: readonly TokenKey[] = [
+  'groupedBackground',
+  'secondaryGroupedBackground',
+  'tertiaryGroupedBackground',
+];
+
+const BACKGROUND_MODE_OPTIONS: ReadonlyArray<{
+  value: BackgroundMode;
+  label: string;
+}> = [
+  { value: 'default', label: '默认' },
+  { value: 'groupedBackground', label: '同背景' },
+  { value: 'secondaryGroupedBackground', label: '同卡片' },
+  { value: 'custom', label: '自定义' },
+];
+
 export function TokenInspector({
   colors,
   mode,
   syncs,
-  structurePair,
+  backgroundMode,
   compact = false,
   onHoverToken,
   onFocusToken,
@@ -97,23 +110,28 @@ export function TokenInspector({
   onPreviewColor,
   onUpdateColor,
   onToggleSync,
-  onToggleStructurePair,
+  onChangeBackgroundMode,
   onToggleAllCategorySync,
   onClose,
 }: TokenInspectorProps) {
   const accentSynced = syncs.accent;
   const allCategorySynced = CATEGORY_KEYS.every((key) => syncs[key]);
   const fallback = colors.secondaryGroupedBackground[mode] ?? '#000000';
-  const upperPairActive = structurePair === 'groupedBackground';
-  const lowerPairActive = structurePair === 'secondaryGroupedBackground';
+  const tabBarIsNull = colors.tabBarBackground[mode] === null;
 
   const enterRow = (key: TokenKey) => {
     onHoverToken(key);
   };
 
-  const renderRow = (key: TokenKey, showSync: boolean) => {
+  const renderRow = (
+    key: TokenKey,
+    showSync: boolean,
+    reserveActionSlot = false,
+  ) => {
     const value = colors[key][mode];
     const isNull = key === 'tabBarBackground' && value === null;
+    const isLockedByMode =
+      (key === 'background' && backgroundMode !== 'custom') || isNull;
     const synced = showSync && isNonStructureKey(key) ? syncs[key] : false;
     const cnTitle = TOKEN_LABELS[key];
     const label = synced
@@ -122,7 +140,7 @@ export function TokenInspector({
 
     return (
       <div
-        className={`token-row${synced ? ' is-synced' : ''}`}
+        className={`token-row${synced ? ' is-synced' : ''}${reserveActionSlot ? ' token-row--reserve-slot' : ''}`}
         key={key}
         data-token={key}
         onMouseEnter={() => enterRow(key)}
@@ -134,7 +152,7 @@ export function TokenInspector({
           value={value}
           fallback={fallback}
           label={label}
-          disabled={isNull}
+          disabled={isLockedByMode}
           onOpen={() => onFocusToken?.(key)}
           onClose={() => onBlurToken?.(key)}
           onPreview={(hex) => onPreviewColor?.(key, hex)}
@@ -149,37 +167,17 @@ export function TokenInspector({
             <span className="token-inline-note">规则环/被选策略</span>
           ) : null}
         </span>
-        {key === 'tabBarBackground' ? (
-          <div className="token-null-cell">
-            {!isNull ? (
-              <span className="token-hex tabular" title={value ?? undefined}>
-                {value}
-              </span>
-            ) : null}
-            <div className="null-toggle" title="开启后底栏跟随系统默认半透明效果">
-              <span>{isNull ? '跟随系统' : '默认'}</span>
-              <Switch
-                size="1"
-                checked={isNull}
-                aria-label="底栏背景跟随系统默认"
-                onCheckedChange={(checked) => {
-                  onFocusToken?.(key, false);
-                  onUpdateColor(key, checked ? null : fallback);
-                }}
-              />
-            </div>
-          </div>
+        {isNull ? (
+          <span className="token-hex token-hex--muted">跟随系统</span>
         ) : (
           <span className="token-hex tabular" title={value ?? undefined}>
             {value}
           </span>
         )}
         {showSync && isNonStructureKey(key) ? (
-          <IconButton
-            className="sync-button"
-            variant="ghost"
-            color={synced ? 'indigo' : 'gray'}
-            size="1"
+          <button
+            type="button"
+            className={`sync-icon-btn${synced ? ' is-synced' : ''}`}
             aria-pressed={synced}
             aria-label={`${synced ? '关闭' : '开启'} ${cnTitle} 深浅同步`}
             title={
@@ -189,8 +187,8 @@ export function TokenInspector({
             }
             onClick={() => onToggleSync(key)}
           >
-            <Link2 size={14} />
-          </IconButton>
+            <Link2 size={13} aria-hidden="true" />
+          </button>
         ) : null}
       </div>
     );
@@ -225,92 +223,123 @@ export function TokenInspector({
             <header className="token-group-head">
               <span className="group-name">{group.label}</span>
               {group.id === 'control' ? (
-                <IconButton
-                  className={`group-sync-button${accentSynced ? ' is-synced' : ''}`}
-                  size="1"
-                  variant="soft"
-                  color={accentSynced ? 'indigo' : 'gray'}
-                  onClick={() => onToggleSync('accent')}
+                <label
+                  className="group-sync-toggle"
                   title={
                     accentSynced
                       ? '关闭按钮与导航栏图标的深浅同步'
                       : '开启按钮与导航栏图标的深浅同步'
                   }
-                  aria-pressed={accentSynced}
-                  aria-label={
-                    accentSynced
-                      ? '关闭按钮与导航栏图标的深浅同步'
-                      : '开启按钮与导航栏图标的深浅同步'
-                  }
                 >
-                  <Link2 size={13} />
-                </IconButton>
+                  <span>深浅同步</span>
+                  <Switch
+                    size="1"
+                    checked={accentSynced}
+                    aria-label="按钮与导航栏图标深浅同步"
+                    onCheckedChange={() => onToggleSync('accent')}
+                  />
+                </label>
               ) : group.id === 'category' ? (
-                <IconButton
-                  className={`group-sync-button${allCategorySynced ? ' is-synced' : ''}`}
-                  size="1"
-                  variant="soft"
-                  color={allCategorySynced ? 'indigo' : 'gray'}
-                  onClick={onToggleAllCategorySync}
+                <label
+                  className="group-sync-toggle"
                   title={
                     allCategorySynced
                       ? '取消 9 个分类色的深浅同步'
                       : '开启 9 个分类色的深浅全同步'
                   }
-                  aria-pressed={allCategorySynced}
-                  aria-label={
-                    allCategorySynced
-                      ? '取消 9 个分类色的深浅同步'
-                      : '开启 9 个分类色的深浅全同步'
-                  }
                 >
-                  <Link2 size={13} />
-                </IconButton>
-              ) : null}
-              {group.notes ? (
-                <span className="group-note">{group.notes}</span>
+                  <span>深浅同步</span>
+                  <Switch
+                    size="1"
+                    checked={allCategorySynced}
+                    aria-label="9 个分类色深浅同步"
+                    onCheckedChange={() => onToggleAllCategorySync()}
+                  />
+                </label>
               ) : null}
             </header>
             <div className="token-list">
               {group.id === 'structure' ? (
                 <>
-                  <div className="structure-pair-block">
-                    <div className="structure-pair-rows">
-                      {group.keys.slice(0, 3).map((key) => renderRow(key, false))}
-                    </div>
+                  {STRUCTURE_PRIMARY_KEYS.map((key) =>
+                    renderRow(key, false, true),
+                  )}
+
+                  <div className="structure-divider" aria-hidden="true" />
+
+                  <div className="structure-mode-block">
+                    {renderRow('background', false, true)}
                     <div
-                      className="structure-pair-rail"
-                      role="group"
-                      aria-label="结构层配对同步"
+                      className="grid-action-bar token-mode-bar"
+                      role="radiogroup"
+                      aria-label="连接页底色模式"
+                    >
+                      {BACKGROUND_MODE_OPTIONS.map((option) => {
+                        const active = backgroundMode === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            className={`grid-bar-btn${active ? ' is-active' : ''}`}
+                            onClick={() => onChangeBackgroundMode(option.value)}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="structure-divider" aria-hidden="true" />
+
+                  <div className="structure-mode-block">
+                    {renderRow('tabBarBackground', false, true)}
+                    <div
+                      className="grid-action-bar token-mode-bar"
+                      role="radiogroup"
+                      aria-label="底部导航栏模式"
                     >
                       <button
                         type="button"
-                        className={`structure-pair-link structure-pair-link--upper${upperPairActive ? ' is-active' : ''}`}
-                        aria-pressed={upperPairActive}
-                        aria-label={`${upperPairActive ? '关闭' : '开启'}页面底色与连接页底色的配对同步`}
-                        title="同步页面底色与连接页底色"
-                        onClick={() => onToggleStructurePair('groupedBackground')}
+                        role="radio"
+                        aria-checked={tabBarIsNull}
+                        className={`grid-bar-btn${tabBarIsNull ? ' is-active' : ''}`}
+                        onClick={() => {
+                          onFocusToken?.('tabBarBackground', false);
+                          if (!tabBarIsNull) {
+                            onUpdateColor('tabBarBackground', null);
+                          }
+                        }}
                       >
-                        <Link2 size={12} />
+                        跟随系统
                       </button>
                       <button
                         type="button"
-                        className={`structure-pair-link structure-pair-link--lower${lowerPairActive ? ' is-active' : ''}`}
-                        aria-pressed={lowerPairActive}
-                        aria-label={`${lowerPairActive ? '关闭' : '开启'}连接页底色与卡片底色的配对同步`}
-                        title="同步连接页底色与卡片底色"
-                        onClick={() =>
-                          onToggleStructurePair('secondaryGroupedBackground')
-                        }
+                        role="radio"
+                        aria-checked={!tabBarIsNull}
+                        className={`grid-bar-btn${!tabBarIsNull ? ' is-active' : ''}`}
+                        onClick={() => {
+                          onFocusToken?.('tabBarBackground', false);
+                          if (tabBarIsNull) {
+                            onUpdateColor('tabBarBackground', fallback);
+                          }
+                        }}
                       >
-                        <Link2 size={12} />
+                        自定义
                       </button>
                     </div>
                   </div>
-                  {group.keys.slice(3).map((key) => renderRow(key, false))}
                 </>
               ) : (
-                group.keys.map((key) => renderRow(key, group.id === 'category'))
+                group.keys.map((key) =>
+                  renderRow(
+                    key,
+                    group.id === 'category',
+                    group.id === 'control',
+                  ),
+                )
               )}
             </div>
           </section>

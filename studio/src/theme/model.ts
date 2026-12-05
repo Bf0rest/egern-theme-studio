@@ -52,11 +52,17 @@ export interface ThemeState {
 
 export type ThemeLocks = Record<CategoryKey, boolean>;
 export type ThemeSyncs = Record<NonStructureKey, boolean>;
-export type StructurePairOption =
+export type BackgroundMode =
+  | 'default'
   | 'groupedBackground'
-  | 'secondaryGroupedBackground';
-export type StructurePairTarget = 'none' | StructurePairOption;
-export type StructurePairs = Record<Mode, StructurePairTarget>;
+  | 'secondaryGroupedBackground'
+  | 'custom';
+export type BackgroundModes = Record<Mode, BackgroundMode>;
+
+export const DEFAULT_BACKGROUND: Record<Mode, string> = {
+  light: '#FFFFFF',
+  dark: '#000000',
+};
 
 export function isNonStructureKey(key: TokenKey): key is NonStructureKey {
   return (NON_STRUCTURE_KEYS as readonly string[]).includes(key);
@@ -124,8 +130,21 @@ export function createPresetSyncs(value = false): ThemeSyncs {
   return syncs;
 }
 
-export function createPresetStructurePairs(): StructurePairs {
-  return { light: 'none', dark: 'none' };
+export function createPresetBackgroundModes(): BackgroundModes {
+  return { light: 'default', dark: 'default' };
+}
+
+export function inferBackgroundModes(theme: ThemeState): BackgroundModes {
+  return {
+    light:
+      theme.colors.background.light === DEFAULT_BACKGROUND.light
+        ? 'default'
+        : 'custom',
+    dark:
+      theme.colors.background.dark === DEFAULT_BACKGROUND.dark
+        ? 'default'
+        : 'custom',
+  };
 }
 
 export function themeEquals(a: ThemeState, b: ThemeState): boolean {
@@ -187,30 +206,6 @@ export function withKeysSyncedToMode(
       [key]: {
         light: value,
         dark: value,
-      },
-    };
-    changed = true;
-  }
-  return changed ? { ...theme, colors } : theme;
-}
-
-export function withBackgroundFollow(
-  theme: ThemeState,
-  pairs: StructurePairs,
-  modes: readonly Mode[],
-): ThemeState {
-  let colors = theme.colors;
-  let changed = false;
-  for (const mode of modes) {
-    const target =
-      pairs[mode] === 'none' ? 'secondaryGroupedBackground' : pairs[mode];
-    const value = colors[target][mode];
-    if (colors.background[mode] === value) continue;
-    colors = {
-      ...colors,
-      background: {
-        ...colors.background,
-        [mode]: value,
       },
     };
     changed = true;

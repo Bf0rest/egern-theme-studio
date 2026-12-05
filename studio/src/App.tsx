@@ -7,11 +7,11 @@ import { TokenInspector } from './components/TokenInspector';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { TopBar } from './components/TopBar';
 import type {
+  BackgroundMode,
+  BackgroundModes,
   CategoryKey,
   Mode,
   NonStructureKey,
-  StructurePairOption,
-  StructurePairs,
   ThemeLocks,
   ThemeState,
   ThemeSyncs,
@@ -19,16 +19,17 @@ import type {
 } from './theme/model';
 import {
   CATEGORY_KEYS,
+  DEFAULT_BACKGROUND,
+  createPresetBackgroundModes,
   createPresetLocks,
-  createPresetStructurePairs,
   createPresetSyncs,
   createPresetTheme,
+  inferBackgroundModes,
   isNonStructureKey,
   loadStoredTheme,
   serializeTheme,
   THEME_STORAGE_KEY,
   themeEquals,
-  withBackgroundFollow,
   withKeysSyncedToMode,
   withModeColor,
   withSyncedColor,
@@ -142,8 +143,8 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('dark');
   const [locks, setLocks] = useState<ThemeLocks>(() => createPresetLocks(false));
   const [syncs, setSyncs] = useState<ThemeSyncs>(() => createPresetSyncs(false));
-  const [structurePairs, setStructurePairs] = useState<StructurePairs>(() =>
-    createPresetStructurePairs(),
+  const [backgroundModes, setBackgroundModes] = useState<BackgroundModes>(() =>
+    inferBackgroundModes(history.present),
   );
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
   const [editingToken, setEditingToken] = useState<TokenKey | null>(null);
@@ -248,15 +249,16 @@ export default function App() {
   const handleUpdateColor = useCallback(
     (key: TokenKey, value: string | null) => {
       setPreviewOverride(null);
-      const pairTarget = structurePairs[mode];
+      const bgMode = backgroundModes[mode];
       if (
-        pairTarget !== 'none' &&
-        (key === 'background' || key === pairTarget)
+        (key === 'groupedBackground' && bgMode === 'groupedBackground') ||
+        (key === 'secondaryGroupedBackground' &&
+          bgMode === 'secondaryGroupedBackground')
       ) {
         commit(
           withModeColor(
-            withModeColor(theme, 'background', mode, value),
-            pairTarget,
+            withModeColor(theme, key, mode, value),
+            'background',
             mode,
             value,
           ),
@@ -269,7 +271,7 @@ export default function App() {
       }
       commit(withModeColor(theme, key, mode, value));
     },
-    [commit, mode, structurePairs, syncs, theme],
+    [backgroundModes, commit, mode, syncs, theme],
   );
 
   const handleModeChange = useCallback((nextMode: Mode) => {
@@ -329,24 +331,36 @@ export default function App() {
     [commit, mode, showToast, syncs, theme],
   );
 
-  const handleToggleStructurePair = useCallback(
-    (target: StructurePairOption) => {
-      const next = structurePairs[mode] === target ? 'none' : target;
-      setStructurePairs((previous) => ({ ...previous, [mode]: next }));
-      if (next === 'none') {
-        showToast('已关闭结构层配对同步');
+  const handleChangeBackgroundMode = useCallback(
+    (nextMode: BackgroundMode) => {
+      setBackgroundModes((previous) => ({ ...previous, [mode]: nextMode }));
+      if (nextMode === 'default') {
+        commit(withModeColor(theme, 'background', mode, DEFAULT_BACKGROUND[mode]));
         return;
       }
-      commit(
-        withModeColor(theme, 'background', mode, theme.colors[target][mode]),
-      );
-      showToast(
-        target === 'groupedBackground'
-          ? '已开启配对同步：页面底色 ↔ 连接页底色'
-          : '已开启配对同步：连接页底色 ↔ 卡片底色',
-      );
+      if (nextMode === 'groupedBackground') {
+        commit(
+          withModeColor(
+            theme,
+            'background',
+            mode,
+            theme.colors.groupedBackground[mode],
+          ),
+        );
+        return;
+      }
+      if (nextMode === 'secondaryGroupedBackground') {
+        commit(
+          withModeColor(
+            theme,
+            'background',
+            mode,
+            theme.colors.secondaryGroupedBackground[mode],
+          ),
+        );
+      }
     },
-    [commit, mode, showToast, structurePairs, theme],
+    [commit, mode, theme],
   );
 
   const handleToggleAllCategorySync = useCallback(() => {
@@ -370,14 +384,9 @@ export default function App() {
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
-      const syncedUpdate = CATEGORY_KEYS.some(
-        (key) => syncs[key] && updates[key] !== undefined,
-      );
-      const modes: Mode[] = syncedUpdate ? ['light', 'dark'] : [mode];
-      const next = applyCategoryUpdates(theme, updates, { syncs, mode });
-      commit(withBackgroundFollow(next, structurePairs, modes));
+      commit(applyCategoryUpdates(theme, updates, { syncs, mode }));
     },
-    [commit, mode, structurePairs, syncs, theme],
+    [commit, mode, syncs, theme],
   );
 
   const handleRestoreDefaults = useCallback(() => {
@@ -400,7 +409,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     setSyncs(createPresetSyncs(false));
-    setStructurePairs(createPresetStructurePairs());
+    setBackgroundModes(createPresetBackgroundModes());
     commit(createPresetTheme());
     showToast('已还原默认主题');
   }, [commit, showToast]);
@@ -408,7 +417,7 @@ export default function App() {
   const handleImport = useCallback(
     (imported: ThemeState) => {
       setSyncs(createPresetSyncs(false));
-      setStructurePairs(createPresetStructurePairs());
+      setBackgroundModes(inferBackgroundModes(imported));
       commit(imported);
       showToast(`已导入「${imported.name}」`);
     },
@@ -465,13 +474,16 @@ export default function App() {
     if (!previewOverride) return theme;
     const { key, mode: previewMode, value } = previewOverride;
     let next = withModeColor(theme, key, previewMode, value);
-    const target = structurePairs[previewMode];
-    if (target !== 'none' && (key === 'background' || key === target)) {
-      next = withModeColor(next, target, previewMode, value);
+    const bgMode = backgroundModes[previewMode];
+    if (
+      (key === 'groupedBackground' && bgMode === 'groupedBackground') ||
+      (key === 'secondaryGroupedBackground' &&
+        bgMode === 'secondaryGroupedBackground')
+    ) {
       next = withModeColor(next, 'background', previewMode, value);
     }
     return next;
-  }, [previewOverride, structurePairs, theme]);
+  }, [backgroundModes, previewOverride, theme]);
 
   const effectiveHoverToken = editingToken ?? hoverToken;
 
@@ -480,7 +492,7 @@ export default function App() {
       colors={theme.colors}
       mode={mode}
       syncs={syncs}
-      structurePair={structurePairs[mode]}
+      backgroundMode={backgroundModes[mode]}
       compact={compact}
       onHoverToken={setHoverToken}
       onFocusToken={handleFocusToken}
@@ -488,7 +500,7 @@ export default function App() {
       onPreviewColor={handlePreviewColor}
       onUpdateColor={handleUpdateColor}
       onToggleSync={handleToggleSync}
-      onToggleStructurePair={handleToggleStructurePair}
+      onChangeBackgroundMode={handleChangeBackgroundMode}
       onToggleAllCategorySync={handleToggleAllCategorySync}
       onClose={asDrawer ? () => setLeftOpen(false) : undefined}
     />
