@@ -142,7 +142,7 @@ export function TokenInspector({
         />
         <span
           className="token-title"
-          title={key === 'indigo' ? '靛蓝 · 规则环/被选策略' : cnTitle}
+          title={key}
         >
           {cnTitle}
           {key === 'indigo' ? (

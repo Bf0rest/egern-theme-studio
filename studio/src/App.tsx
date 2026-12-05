@@ -666,14 +666,15 @@ export default function App() {
                         type="button"
                         className="grid-bar-btn"
                         onClick={handleTogglePreviewMode}
-                        title={mode === 'dark' ? '切换浅色模式' : '切换深色模式'}
-                        aria-label={mode === 'dark' ? '切换浅色模式' : '切换深色模式'}
+                        title={mode === 'dark' ? '当前深色，点击切换浅色模式' : '当前浅色，点击切换深色模式'}
+                        aria-label={mode === 'dark' ? '当前深色模式，切换浅色模式' : '当前浅色模式，切换深色模式'}
                       >
                         {mode === 'dark' ? (
                           <Moon size={16} aria-hidden="true" />
                         ) : (
                           <Sun size={16} aria-hidden="true" />
                         )}
+                        <span>{mode === 'dark' ? '深色' : '浅色'}</span>
                       </button>
                     </div>
                   </div>

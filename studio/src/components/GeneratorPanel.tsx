@@ -355,7 +355,7 @@ export function GeneratorPanel({
               </span>
               <span className="gen-sub-hint">点击色块锁定</span>
             </div>
-            <div className="palette-strip" aria-label="分类色卡（点击整行可锁定）">
+            <div className="palette-strip" aria-label="分类色卡（点击色块可锁定）">
               {CATEGORY_KEYS.map((key) => {
                 const color = theme.colors[key][mode] ?? indigoHex;
                 const locked = locks[key];
@@ -373,7 +373,7 @@ export function GeneratorPanel({
                     <span className="palette-row-name">{key}</span>
                     {locked ? (
                       <span className="palette-lock-badge" aria-hidden="true">
-                        <Lock size={13} strokeWidth={2.3} />
+                        <Lock size={11} strokeWidth={2.4} />
                       </span>
                     ) : null}
                     <span className="palette-row-hex tabular">{color}</span>
