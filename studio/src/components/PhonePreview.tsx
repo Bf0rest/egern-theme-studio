@@ -103,6 +103,7 @@ export function PhonePreview({
   const fitScaleRef = useRef(0.76);
   const scaleRef = useRef(0.76);
   const zoomHudTimerRef = useRef<number | null>(null);
+  const suppressHudRef = useRef(true);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -124,9 +125,13 @@ export function PhonePreview({
       fitScaleRef.current = nextFit;
       setFitScale((prev) => (prev === nextFit ? prev : nextFit));
       if (zoomRef.current) {
+        suppressHudRef.current = true;
         zoomRef.current.centerView(nextFit, 0);
         scaleRef.current = nextFit;
         setCurrentScale(nextFit);
+        window.requestAnimationFrame(() => {
+          suppressHudRef.current = false;
+        });
       }
     };
     measure();
@@ -328,7 +333,7 @@ export function PhonePreview({
       ref={stageRef}
       onTouchEnd={handleStageTouchEnd}
       onDoubleClick={(event) => {
-        if (!isMobileDock || isInteractiveTarget(event.target)) return;
+        if (isInteractiveTarget(event.target)) return;
         resetZoom();
         revealZoomHud();
       }}
@@ -336,24 +341,29 @@ export function PhonePreview({
       <TransformWrapper
         ref={zoomRef}
         initialScale={fitScale}
-        minScale={0.24}
+        minScale={Math.max(0.45, Number((fitScale * 0.6).toFixed(2)))}
         maxScale={2.2}
-        limitToBounds={false}
+        limitToBounds
+        centerZoomedOut
         centerOnInit
         doubleClick={{ disabled: true }}
         pinch={{ allowPanning: true }}
-        wheel={{ step: 0.08, excluded: ['phone-scroll'] }}
+        wheel={{ step: 0.0007, excluded: ['phone-scroll'] }}
         panning={{ excluded: panningExcluded }}
         onInit={(ctx) => {
+          suppressHudRef.current = true;
           ctx.centerView(fitScaleRef.current, 0);
           scaleRef.current = fitScaleRef.current;
           setCurrentScale(fitScaleRef.current);
+          window.requestAnimationFrame(() => {
+            suppressHudRef.current = false;
+          });
         }}
         onTransform={(_ctx, state) => {
           const prevScale = scaleRef.current;
           scaleRef.current = state.scale;
           setCurrentScale(state.scale);
-          if (isMobileDock && Math.abs(state.scale - prevScale) > 0.005) {
+          if (!suppressHudRef.current && Math.abs(state.scale - prevScale) > 0.005) {
             revealZoomHud();
           }
         }}
@@ -474,49 +484,19 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      {!isMobileDock ? (
-        <div className="canvas-zoom-pill" role="group" aria-label="画布缩放控制">
-          <input
-            type="range"
-            className="canvas-zoom-range"
-            min={24}
-            max={220}
-            step={1}
-            value={Math.round(currentScale * 100)}
-            aria-label="画布缩放比例"
-            title={`缩放比例 ${Math.round(currentScale * 100)}%`}
-            onChange={(event) => {
-              const next = Number(event.target.value) / 100;
-              zoomRef.current?.centerView(next, 0);
-              scaleRef.current = next;
-              setCurrentScale(next);
-            }}
-          />
-          <button
-            type="button"
-            className="canvas-zoom-reset"
-            disabled={isAtFit}
-            aria-label="重置画布居中与缩放"
-            title={`复位适配（当前 ${Math.round(currentScale * 100)}%）`}
-            onClick={resetZoom}
-          >
-            <RotateCcw size={13} aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className={`mobile-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
-          aria-label="复位画布缩放"
-          onClick={() => {
-            resetZoom();
-            revealZoomHud();
-          }}
-        >
-          <span>{Math.round(currentScale * 100)}%</span>
-          {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
-        </button>
-      )}
+      <button
+        type="button"
+        className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
+        aria-label="复位画布缩放"
+        title="点击复位画布缩放"
+        onClick={() => {
+          resetZoom();
+          revealZoomHud();
+        }}
+      >
+        <span>{Math.round(currentScale * 100)}%</span>
+        {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
+      </button>
     </div>
   );
 
