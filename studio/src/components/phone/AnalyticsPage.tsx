@@ -89,6 +89,14 @@ function slicePath(startPercent: number, endPercent: number): string {
   return `M ${cx} ${cy} L ${x0.toFixed(3)} ${y0.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x1.toFixed(3)} ${y1.toFixed(3)} Z`;
 }
 
+function dividerEndpoint(percent: number): { x: number; y: number } {
+  const angle = (percent / 100) * Math.PI * 2 - Math.PI / 2;
+  return {
+    x: 56 + 50 * Math.cos(angle),
+    y: 56 + 50 * Math.sin(angle),
+  };
+}
+
 export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
   return (
     <div className="phone-page analytics-page">
@@ -314,16 +322,35 @@ export function AnalyticsPage({ onOpenConnections }: AnalyticsPageProps) {
             role="img"
             aria-label="DNS 3 段饼图"
           >
+            <defs>
+              <clipPath id="dnsPieClip">
+                <circle cx="56" cy="56" r="50" />
+              </clipPath>
+            </defs>
             {DNS_DATA.map((slice) => (
               <path
                 key={slice.color}
                 d={slicePath(slice.start, slice.start + slice.value)}
                 fill={`var(--${slice.color}-chart)`}
-                stroke="var(--root-bg)"
-                strokeWidth="1.4"
                 data-token={slice.color}
               />
             ))}
+            <g clipPath="url(#dnsPieClip)">
+              {DNS_DATA.map((slice) => {
+                const end = dividerEndpoint(slice.start);
+                return (
+                  <line
+                    key={slice.color}
+                    x1="56"
+                    y1="56"
+                    x2={end.x.toFixed(3)}
+                    y2={end.y.toFixed(3)}
+                    stroke="var(--root-bg)"
+                    strokeWidth="0.9"
+                  />
+                );
+              })}
+            </g>
           </svg>
           <div className="dns-legend">
             {DNS_DATA.map((slice) => (
