@@ -316,32 +316,51 @@ export function PhonePreview({
 
   const resetZoom = () => {
     const nextFit = fitScaleRef.current;
-    zoomRef.current?.centerView(nextFit, 180);
-    scaleRef.current = nextFit;
-    setCurrentScale(nextFit);
-    // 动画未结束时 state.scale 仍是旧值，等一帧后再回读真实渲染比例。
-    window.requestAnimationFrame(() => {
+    const instance = zoomRef.current;
+    if (!instance) return;
+    instance.centerView(nextFit, 180);
+    // 等 180ms 复位动画结束后再同步一次最终真实比例，避免中途抢写状态或触发重渲染打断动画。
+    window.setTimeout(() => {
       const rendered = readRenderedScale(nextFit);
-      const resolved = Math.abs(rendered - nextFit) <= 0.5 ? rendered : nextFit;
-      scaleRef.current = resolved;
-      setCurrentScale(resolved);
-    });
+      scaleRef.current = rendered;
+      setCurrentScale(rendered);
+    }, 220);
   };
 
   const isAtFit = Math.abs(currentScale - fitScale) <= 0.04;
-  const interactiveClasses = [
-    'phone-tabbar',
-    'phone-fab',
-    'stop-pill',
-    'nav-circle-btn',
-    'stat-card--interactive',
-    'rule-card--interactive',
-    'conn-filter-chip',
-    'settings-row',
-  ];
-  const panningExcluded = isAtFit
-    ? ['phone-scroll', ...interactiveClasses]
-    : interactiveClasses;
+  const panningConfig = useMemo(
+    () => ({
+      excluded: isAtFit
+        ? [
+            'phone-scroll',
+            'phone-tabbar',
+            'phone-fab',
+            'stop-pill',
+            'nav-circle-btn',
+            'stat-card--interactive',
+            'rule-card--interactive',
+            'conn-filter-chip',
+            'settings-row',
+          ]
+        : [
+            'phone-tabbar',
+            'phone-fab',
+            'stop-pill',
+            'nav-circle-btn',
+            'stat-card--interactive',
+            'rule-card--interactive',
+            'conn-filter-chip',
+            'settings-row',
+          ],
+    }),
+    [isAtFit],
+  );
+  const wheelConfig = useMemo(
+    () => ({ step: 0.0007, excluded: ['phone-scroll'] }),
+    [],
+  );
+  const pinchConfig = useMemo(() => ({ allowPanning: true }), []);
+  const doubleClickConfig = useMemo(() => ({ disabled: true }), []);
 
   const isMobileDock = mobileDock != null;
 
@@ -378,12 +397,17 @@ export function PhonePreview({
     const prev = lastTapRef.current;
     if (
       prev &&
-      now - prev.time < 300 &&
-      Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y) < 28
+      now - prev.time < 320 &&
+      Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y) < 32
     ) {
       lastTapRef.current = null;
-      resetZoom();
-      revealZoomHud();
+      // 阻止 iOS 紧随 touchend 派发的合成 mousedown/dblclick 打断复位动画
+      if (event.cancelable) event.preventDefault();
+      // 延后到下一帧，等 react-zoom-pan-pinch 自身的 window touchend 收尾完毕再启动复位动画
+      window.requestAnimationFrame(() => {
+        resetZoom();
+        revealZoomHud();
+      });
       return;
     }
     lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
@@ -397,7 +421,7 @@ export function PhonePreview({
       onTouchMove={handleStageTouchMove}
       onTouchEnd={handleStageTouchEnd}
       onDoubleClick={(event) => {
-        if (isInteractiveTarget(event.target)) return;
+        if (isMobileDock || isInteractiveTarget(event.target)) return;
         resetZoom();
         revealZoomHud();
       }}
@@ -410,10 +434,10 @@ export function PhonePreview({
         limitToBounds
         centerZoomedOut
         centerOnInit
-        doubleClick={{ disabled: true }}
-        pinch={{ allowPanning: true }}
-        wheel={{ step: 0.0007, excluded: ['phone-scroll'] }}
-        panning={{ excluded: panningExcluded }}
+        doubleClick={doubleClickConfig}
+        pinch={pinchConfig}
+        wheel={wheelConfig}
+        panning={panningConfig}
         onInit={(ctx) => {
           suppressHudRef.current = true;
           ctx.centerView(fitScaleRef.current, 0);
