@@ -600,8 +600,7 @@ export default function App() {
   const handleRollFullTheme = useCallback(() => {
     const nextTheme = rollFullTheme(theme, locks, backgroundModes);
     commitSnapshot({ theme: nextTheme });
-    showToast('已生成整套可读配色');
-  }, [backgroundModes, commitSnapshot, locks, showToast, theme]);
+  }, [backgroundModes, commitSnapshot, locks, theme]);
 
   const stageContent = (
     <>

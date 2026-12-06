@@ -496,19 +496,13 @@ export function GeneratorPanel({
                 if (strategy === 'custom') {
                   const activeVariant = materialVariant ?? 'tonalSpot';
                   if (!materialVariant) setMaterialVariant(activeVariant);
-                  applyPalette(
-                    {
-                      strategy: 'custom',
-                      materialVariant: activeVariant,
-                      variation: nextVariation,
-                    },
-                    { toastLabel: '已换一批' },
-                  );
+                  applyPalette({
+                    strategy: 'custom',
+                    materialVariant: activeVariant,
+                    variation: nextVariation,
+                  });
                 } else {
-                  applyPalette(
-                    { strategy: 'semantic', variation: nextVariation },
-                    { toastLabel: '已换一批（按语义）' },
-                  );
+                  applyPalette({ strategy: 'semantic', variation: nextVariation });
                 }
               }}
             >
