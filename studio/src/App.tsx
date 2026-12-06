@@ -630,17 +630,6 @@ export default function App() {
         onOpenConnections={handleOpenConnections}
         onCloseConnections={handleCloseConnections}
         scrollRequest={scrollRequest}
-        stageRightAction={
-          <button
-            type="button"
-            className="stage-roll-fab"
-            aria-label="一键生成整套配色"
-            title="一键生成整套可读配色"
-            onClick={handleRollFullTheme}
-          >
-            <Dices size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        }
         onToggleMode={handleTogglePreviewMode}
       />
     </>
@@ -680,28 +669,30 @@ export default function App() {
                   onCloseConnections={handleCloseConnections}
                   scrollRequest={scrollRequest}
                   zoomBarRaised={mobileSheetOpen}
+                  mobileDockLeft={
+                    !mobileSheetOpen ? (
+                      <button
+                        type="button"
+                        className="mobile-roll-fab"
+                        aria-label="一键生成整套配色"
+                        title="一键生成整套可读配色"
+                        onClick={handleRollFullTheme}
+                      >
+                        <Dices size={20} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                    ) : null
+                  }
                   mobileDockAction={
                     !mobileSheetOpen ? (
-                      <>
-                        <button
-                          type="button"
-                          className="mobile-roll-fab"
-                          aria-label="一键生成整套配色"
-                          title="一键生成整套可读配色"
-                          onClick={handleRollFullTheme}
-                        >
-                          <Dices size={20} strokeWidth={2} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="mobile-palette-fab"
-                          aria-label="打开调色与生成工具"
-                          title="打开调色与生成工具"
-                          onClick={() => setMobileSheetOpen(true)}
-                        >
-                          <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        className="mobile-palette-fab"
+                        aria-label="打开调色与生成工具"
+                        title="打开调色与生成工具"
+                        onClick={() => setMobileSheetOpen(true)}
+                      >
+                        <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
+                      </button>
                     ) : null
                   }
                   onToggleMode={handleTogglePreviewMode}
@@ -813,27 +804,39 @@ export default function App() {
               <section className="stage-panel" aria-label="iPhone 预览舞台">
                 {stageContent}
 
-                <div className="stage-history-pill" role="group" aria-label="历史操作">
+                <div className="stage-bottom-bar">
+                  <div className="stage-history-pill" role="group" aria-label="历史操作">
+                    <button
+                      type="button"
+                      className="history-btn"
+                      disabled={history.past.length === 0}
+                      onClick={handleUndo}
+                      title="撤销 · Ctrl/Cmd + Z"
+                      aria-label="撤销"
+                    >
+                      <Undo2 size={17} />
+                    </button>
+                    <span className="history-divider" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="history-btn"
+                      disabled={history.future.length === 0}
+                      onClick={handleRedo}
+                      title="重做 · Ctrl/Cmd + Shift + Z"
+                      aria-label="重做"
+                    >
+                      <Redo2 size={17} />
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    className="history-btn"
-                    disabled={history.past.length === 0}
-                    onClick={handleUndo}
-                    title="撤销 · Ctrl/Cmd + Z"
-                    aria-label="撤销"
+                    className="stage-roll-btn"
+                    aria-label="一键生成整套配色"
+                    title="一键生成整套可读配色"
+                    onClick={handleRollFullTheme}
                   >
-                    <Undo2 size={17} />
-                  </button>
-                  <span className="history-divider" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="history-btn"
-                    disabled={history.future.length === 0}
-                    onClick={handleRedo}
-                    title="重做 · Ctrl/Cmd + Shift + Z"
-                    aria-label="重做"
-                  >
-                    <Redo2 size={17} />
+                    <Dices size={17} strokeWidth={2} aria-hidden="true" />
                   </button>
                 </div>
               </section>

@@ -33,7 +33,7 @@ export interface PhonePreviewProps {
   onCloseConnections?: () => void;
   scrollRequest?: ScrollRequest | null;
   zoomBarRaised?: boolean;
-  stageRightAction?: ReactNode;
+  mobileDockLeft?: ReactNode;
   mobileDockAction?: ReactNode;
   onToggleMode?: () => void;
 }
@@ -81,7 +81,7 @@ export function PhonePreview({
   onCloseConnections,
   scrollRequest,
   zoomBarRaised = false,
-  stageRightAction,
+  mobileDockLeft,
   mobileDockAction,
   onToggleMode,
 }: PhonePreviewProps) {
@@ -263,9 +263,11 @@ export function PhonePreview({
     ? ['phone-scroll', ...interactiveClasses]
     : interactiveClasses;
 
+  const isMobileDock = mobileDockAction !== undefined || mobileDockLeft !== undefined;
+
   const zoomBar = (
     <div
-      className={`grid-action-bar canvas-zoom-bar${zoomBarRaised ? ' is-raised' : ''}${mobileDockAction !== undefined && !zoomBarRaised ? ' is-docked' : ''}`}
+      className={`grid-action-bar canvas-zoom-bar${isMobileDock ? ' is-vertical' : ''}${zoomBarRaised ? ' is-raised' : ''}`}
       role="group"
       aria-label="画布缩放控制"
     >
@@ -442,23 +444,20 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      {mobileDockAction === undefined ? zoomBar : null}
-      {mobileDockAction === undefined && stageRightAction ? (
-        <div className="stage-right-action">{stageRightAction}</div>
-      ) : null}
+      {!isMobileDock ? zoomBar : null}
     </div>
   );
 
-  if (mobileDockAction === undefined) {
+  if (!isMobileDock) {
     return stageCanvas;
   }
 
   return (
     <div className="phone-preview-with-dock">
       {stageCanvas}
-      {zoomBarRaised ? zoomBar : null}
+      {zoomBar}
       <div className="mobile-bottom-dock">
-        {!zoomBarRaised ? zoomBar : <span />}
+        <div className="mobile-dock-slot">{mobileDockLeft}</div>
         <div className="mobile-dock-action">{mobileDockAction}</div>
       </div>
     </div>

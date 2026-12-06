@@ -302,10 +302,16 @@ select {
   justify-content: center;
 }
 
-.stage-history-pill {
+.stage-bottom-bar {
   position: relative;
   z-index: 2;
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stage-history-pill {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -314,6 +320,32 @@ select {
   border-radius: 999px;
   background: var(--gray-3);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+.stage-roll-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--gray-a5);
+  border-radius: 999px;
+  background: var(--gray-3);
+  color: var(--gray-12);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stage-roll-btn:hover {
+    background: var(--gray-4);
+  }
+}
+
+.stage-roll-btn:active {
+  transform: scale(0.94);
 }
 
 .history-btn {
@@ -1249,47 +1281,19 @@ select {
   pointer-events: auto;
 }
 
-.stage-right-action {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  z-index: 25;
+.mobile-dock-slot {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
-}
-
-.stage-roll-fab {
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--gray-a5);
-  border-radius: 50%;
-  background: var(--gray-3);
-  color: var(--gray-12);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .stage-roll-fab:hover {
-    background: var(--gray-4);
-    border-color: var(--gray-a6);
-  }
-}
-
-.stage-roll-fab:active {
-  transform: scale(0.94);
+  justify-content: flex-start;
+  min-width: 48px;
+  min-height: 48px;
 }
 
 .mobile-dock-action {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
   min-width: 48px;
   min-height: 48px;
 }
