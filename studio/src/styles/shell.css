@@ -447,13 +447,13 @@ body {
   position: absolute;
   top: 5px;
   right: 5px;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.34);
+  background: rgba(0, 0, 0, 0.36);
   color: #ffffff;
 }
 
@@ -634,24 +634,24 @@ body {
   overflow: hidden;
 }
 
-/* Mobile floating capsule topbar (desktop > 720px keeps full-width topbar) */
+/* Mobile floating capsule topbar on solid canvas backing (prevents iOS top edge blur clipping) */
 @media (max-width: 720px) {
   :root {
-    --topbar-height: 54px;
+    --topbar-height: 58px;
   }
 
   .topbar {
     display: flex;
     justify-content: center;
     align-items: center;
-    height: auto;
+    height: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
     padding: calc(8px + env(safe-area-inset-top, 0px))
       max(12px, env(safe-area-inset-right, 0px))
-      4px
+      8px
       max(12px, env(safe-area-inset-left, 0px));
     border-bottom: 0;
-    background: transparent;
-    pointer-events: none;
+    background-color: #111113;
+    background: var(--background);
   }
 
   .topbar-left {

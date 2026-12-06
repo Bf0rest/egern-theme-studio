@@ -528,7 +528,7 @@ export function GeneratorPanel({
                             className="palette-lock-badge"
                             aria-hidden="true"
                           >
-                            <Lock size={11} strokeWidth={2.4} />
+                            <Lock className="size-[11px]" strokeWidth={2.4} />
                           </span>
                         ) : null}
                         <span className="palette-row-hex tabular">
