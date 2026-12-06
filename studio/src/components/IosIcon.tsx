@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import waveformRaw from 'framework7-icons/svg/waveform.svg?raw';
 import airplaneRaw from 'framework7-icons/svg/airplane.svg?raw';
 import tray2Raw from 'framework7-icons/svg/tray_2.svg?raw';
@@ -63,10 +64,18 @@ interface IosIconProps {
  * framework7-icons 的 SVG 均只含无 fill 的 path（viewBox 56×56）。
  * 通过 ?raw 内联后显式补上 fill="currentColor"，由父级决定 tint。
  */
-export function IosIcon({ name, size = 20, className }: IosIconProps) {
-  const svg = ICONS[name].replace(
-    '<svg ',
-    '<svg fill="currentColor" focusable="false" aria-hidden="true" ',
+export const IosIcon = memo(function IosIcon({
+  name,
+  size = 20,
+  className,
+}: IosIconProps) {
+  const svg = useMemo(
+    () =>
+      (ICONS[name] ?? ICONS.circle).replace(
+        '<svg ',
+        '<svg fill="currentColor" focusable="false" aria-hidden="true" ',
+      ),
+    [name],
   );
   return (
     <span
@@ -77,4 +86,4 @@ export function IosIcon({ name, size = 20, className }: IosIconProps) {
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
-}
+});

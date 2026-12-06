@@ -24,8 +24,10 @@ import type {
   NonStructureKey,
   ThemeLocks,
   ThemeState,
+  ThemeSyncs,
 } from './model';
 import { CATEGORY_KEYS, DEFAULT_BACKGROUND, normalizeHex } from './model';
+import { contrastRatio, relativeLuminance } from '../lib/color';
 
 export type GeneratorStrategy = 'semantic' | 'custom';
 export type SemanticStyle = 'balanced' | 'soft' | 'vivid' | 'unified';
@@ -411,7 +413,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         ),
       };
     }
-    return output;
+    return mode === 'light' ? protectLightPalette(output) : output;
   }
 
   const sourceHct = Hct.fromInt(safeArgb(sourceHex));
@@ -434,7 +436,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         ),
       };
     }
-    return output;
+    return mode === 'light' ? protectLightPalette(output) : output;
   }
 
   const scheme = buildMaterialScheme(
@@ -468,7 +470,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     };
   }
 
-  return output;
+  return mode === 'light' ? protectLightPalette(output) : output;
 }
 
 const ROLL_SCHEMES: ReadonlyArray<
@@ -492,6 +494,81 @@ function formatHctHex(hue: number, chroma: number, tone: number): string {
   return hexFromArgb(safe.toInt()).toUpperCase();
 }
 
+/** 黄绿色带在低 tone 时容易因 sRGB 色域截断而出现亮度逃逸，需同步收敛 chroma。 */
+const YELLOW_GREEN_HUE_MIN = 60;
+const YELLOW_GREEN_HUE_MAX = 165;
+
+function isYellowGreenHue(hue: number): boolean {
+  const safeHue = normalizeHue(hue);
+  return safeHue >= YELLOW_GREEN_HUE_MIN && safeHue <= YELLOW_GREEN_HUE_MAX;
+}
+
+/**
+ * 以 HCT 生成候选 hex 后，用真实 WCAG 对比度对最终 hex 复算；
+ * 若低于 minRatio，则按背景明度方向逐级调整 tone（黄绿色带同时降 chroma），
+ * 直到达标或触达安全边界。返回值为最终可用的 hex。
+ */
+function formatHctHexWithContrast(
+  hue: number,
+  chroma: number,
+  targetTone: number,
+  backgroundHex: string,
+  minRatio: number,
+): string {
+  const safeHue = normalizeHue(hue);
+  const backgroundIsLight = relativeLuminance(backgroundHex) > 0.35;
+  const toneStep = 1.5;
+  const minTone = 4;
+  const maxTone = 96;
+  const maxIterations = 90;
+
+  let tone = clamp(targetTone, minTone, maxTone);
+  let currentChroma = Math.max(0, chroma);
+  let candidate = formatHctHex(safeHue, currentChroma, tone);
+
+  for (let i = 0; i < maxIterations; i += 1) {
+    if (contrastRatio(candidate, backgroundHex) >= minRatio) return candidate;
+    const nextTone = backgroundIsLight ? tone - toneStep : tone + toneStep;
+    if (nextTone < minTone || nextTone > maxTone) break;
+    tone = nextTone;
+    if (isYellowGreenHue(safeHue) && currentChroma > 15) {
+      // DislikeAnalyzer 会把 hue 90-110、chroma>=15、tone<65 的候选强制拉回 tone 70，
+      // 因此必须尽快把 chroma 压到 15 以下，tone 才能真正继续下降。
+      currentChroma *= 0.8;
+    }
+    candidate = formatHctHex(safeHue, currentChroma, tone);
+  }
+
+  return candidate;
+}
+
+/** 对既有 HEX 做同样的 WCAG 兜底，尽量保留原始色相/彩度。 */
+function ensureHexContrast(
+  hex: string,
+  backgroundHex: string,
+  minRatio: number,
+): string {
+  const normalized = normalizeHex(hex);
+  if (!normalized) return hex;
+  const hct = Hct.fromInt(safeArgb(normalized));
+  return formatHctHexWithContrast(
+    hct.hue,
+    hct.chroma,
+    hct.tone,
+    backgroundHex,
+    minRatio,
+  );
+}
+
+function protectLightPalette(palette: GeneratedPalette): GeneratedPalette {
+  for (const key of CATEGORY_KEYS) {
+    const pair = palette[key];
+    if (!pair?.light) continue;
+    pair.light = ensureHexContrast(pair.light, '#FFFFFF', 4.5);
+  }
+  return palette;
+}
+
 /**
  * Generates a cohesive, WCAG-readable 15-key Egern theme in one tap.
  * Surface hues subtly echo the chosen seed while guaranteeing fixed iOS text contrast,
@@ -501,6 +578,8 @@ export function rollFullTheme(
   theme: ThemeState,
   locks: ThemeLocks,
   backgroundModes: BackgroundModes,
+  syncs?: ThemeSyncs,
+  activeMode?: Mode,
 ): ThemeState {
   const seedHue = Math.random() * 360;
   const seedChroma = 40 + Math.random() * 34;
@@ -590,9 +669,22 @@ export function rollFullTheme(
   const darkAccentChroma = clamp(darkScheme.primaryPalette.chroma, 44, 76);
   const lightAccentChroma = clamp(lightScheme.primaryPalette.chroma, 44, 76);
 
+  // `accent` 的前景文字恒为白色，因此浅/深两种模式都必须对 #FFFFFF 达到 4.6:1。
   const accent: ModeColor = {
-    light: formatHctHex(lightScheme.primaryPalette.hue, lightAccentChroma, lightAccentTone),
-    dark: formatHctHex(darkScheme.primaryPalette.hue, darkAccentChroma, darkAccentTone),
+    light: formatHctHexWithContrast(
+      lightScheme.primaryPalette.hue,
+      lightAccentChroma,
+      lightAccentTone,
+      '#FFFFFF',
+      4.6,
+    ),
+    dark: formatHctHexWithContrast(
+      darkScheme.primaryPalette.hue,
+      darkAccentChroma,
+      darkAccentTone,
+      '#FFFFFF',
+      4.6,
+    ),
   };
 
   const minDarkCategoryTone = Math.max(
@@ -617,6 +709,8 @@ export function rollFullTheme(
   };
 
   const styleChroma = 48 + Math.random() * 20;
+  const lightCardBackground = secondaryGroupedBackground.light ?? '#FFFFFF';
+  const darkCardBackground = secondaryGroupedBackground.dark ?? '#000000';
   for (const key of CATEGORY_KEYS) {
     if (locks[key]) continue;
 
@@ -627,7 +721,11 @@ export function rollFullTheme(
       Blend.harmonize(Hct.from(baseHue, styleChroma, 62).toInt(), sourceArgb),
     );
     const safeHue = clamp(harmonized.hue, band.min - 3, band.max + 3);
-    const catChroma = clamp(styleChroma * band.chromaScale, 36, 76);
+    // yellow 色带在低 tone 时最容易因 sRGB 色域截断而发灰，收敛到 48-56 的稳定区间。
+    const catChroma =
+      key === 'yellow'
+        ? clamp(styleChroma * band.chromaScale, 48, 56)
+        : clamp(styleChroma * band.chromaScale, 36, 76);
 
     const darkTone = clamp(
       Math.max(64, minDarkCategoryTone) + band.toneOffset * 0.6 + (Math.random() - 0.5) * 6,
@@ -640,8 +738,30 @@ export function rollFullTheme(
       Math.min(54, maxLightCategoryTone),
     );
 
+    // 同步键：浅/深两态使用 activeMode 下生成的新色值（见 color-logic.md §8.1）。
+    if (syncs?.[key] && activeMode) {
+      const syncedTone = activeMode === 'dark' ? darkTone : lightTone;
+      const syncedBackground =
+        activeMode === 'dark' ? darkCardBackground : lightCardBackground;
+      const synced = formatHctHexWithContrast(
+        safeHue,
+        catChroma,
+        syncedTone,
+        syncedBackground,
+        4.5,
+      );
+      nextColors[key] = { light: synced, dark: synced };
+      continue;
+    }
+
     nextColors[key] = {
-      light: formatHctHex(safeHue, catChroma, lightTone),
+      light: formatHctHexWithContrast(
+        safeHue,
+        catChroma,
+        lightTone,
+        lightCardBackground,
+        4.5,
+      ),
       dark: formatHctHex(safeHue, catChroma, darkTone),
     };
   }

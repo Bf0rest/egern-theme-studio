@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react';
+import { Button, Tooltip } from '@radix-ui/themes';
 import type { ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { RotateCcw } from 'lucide-react';
@@ -104,7 +105,9 @@ export function PhonePreview({
   const scaleRef = useRef(0.76);
   const zoomHudTimerRef = useRef<number | null>(null);
   const suppressHudRef = useRef(true);
+  const hasMeasuredRef = useRef(false);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
@@ -122,17 +125,32 @@ export function PhonePreview({
       const rect = stage.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const nextFit = computeFitScale(rect.width, rect.height);
+      const zoom = zoomRef.current;
+      const activeScale =
+        zoom && Number.isFinite(zoom.state?.scale)
+          ? zoom.state.scale
+          : scaleRef.current;
+      const wasAtFit = Math.abs(activeScale - fitScaleRef.current) <= 0.04;
+      const isFirstMeasure = !hasMeasuredRef.current;
+
       fitScaleRef.current = nextFit;
       setFitScale((prev) => (prev === nextFit ? prev : nextFit));
-      if (zoomRef.current) {
-        suppressHudRef.current = true;
-        zoomRef.current.centerView(nextFit, 0);
-        scaleRef.current = nextFit;
-        setCurrentScale(nextFit);
-        window.requestAnimationFrame(() => {
-          suppressHudRef.current = false;
-        });
-      }
+
+      // 仅在首次测量或用户仍停在适配比例时重置视图；用户手动缩放时保留当前状态。
+      if (!zoom || (!isFirstMeasure && !wasAtFit)) return;
+
+      hasMeasuredRef.current = true;
+      suppressHudRef.current = true;
+      zoom.centerView(nextFit, 0);
+      const rendered =
+        Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
+          ? zoom.state.scale
+          : nextFit;
+      scaleRef.current = rendered;
+      setCurrentScale(rendered);
+      window.requestAnimationFrame(() => {
+        suppressHudRef.current = false;
+      });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -142,6 +160,8 @@ export function PhonePreview({
 
   useEffect(() => {
     const stage = stageRef.current;
+    if (!stage) return;
+    // 手势拦截只作用于画布容器，避免影响页面其余可滚动区域。
     const preventPageGesture = (event: Event) => {
       if (event.cancelable) event.preventDefault();
     };
@@ -163,18 +183,18 @@ export function PhonePreview({
       }
     };
 
-    document.addEventListener('gesturestart', preventPageGesture, { passive: false });
-    document.addEventListener('gesturechange', preventPageGesture, { passive: false });
-    document.addEventListener('gestureend', preventPageGesture, { passive: false });
-    document.addEventListener('touchmove', handleMultiTouchMove, { passive: false });
-    stage?.addEventListener('wheel', handleStageWheel, { passive: false });
+    stage.addEventListener('gesturestart', preventPageGesture, { passive: false });
+    stage.addEventListener('gesturechange', preventPageGesture, { passive: false });
+    stage.addEventListener('gestureend', preventPageGesture, { passive: false });
+    stage.addEventListener('touchmove', handleMultiTouchMove, { passive: false });
+    stage.addEventListener('wheel', handleStageWheel, { passive: false });
 
     return () => {
-      document.removeEventListener('gesturestart', preventPageGesture);
-      document.removeEventListener('gesturechange', preventPageGesture);
-      document.removeEventListener('gestureend', preventPageGesture);
-      document.removeEventListener('touchmove', handleMultiTouchMove);
-      stage?.removeEventListener('wheel', handleStageWheel);
+      stage.removeEventListener('gesturestart', preventPageGesture);
+      stage.removeEventListener('gesturechange', preventPageGesture);
+      stage.removeEventListener('gestureend', preventPageGesture);
+      stage.removeEventListener('touchmove', handleMultiTouchMove);
+      stage.removeEventListener('wheel', handleStageWheel);
     };
   }, []);
 
@@ -282,13 +302,28 @@ export function PhonePreview({
     }, 1400);
   };
 
-  const resetZoom = () => {
-    zoomRef.current?.centerView(fitScaleRef.current, 180);
-    scaleRef.current = fitScaleRef.current;
-    setCurrentScale(fitScaleRef.current);
+  const readRenderedScale = (fallback: number): number => {
+    const rendered = zoomRef.current?.state?.scale;
+    return typeof rendered === 'number' && Number.isFinite(rendered) && rendered > 0
+      ? rendered
+      : fallback;
   };
 
-  const isAtFit = currentScale <= fitScale + 0.04;
+  const resetZoom = () => {
+    const nextFit = fitScaleRef.current;
+    zoomRef.current?.centerView(nextFit, 180);
+    scaleRef.current = nextFit;
+    setCurrentScale(nextFit);
+    // 动画未结束时 state.scale 仍是旧值，等一帧后再回读真实渲染比例。
+    window.requestAnimationFrame(() => {
+      const rendered = readRenderedScale(nextFit);
+      const resolved = Math.abs(rendered - nextFit) <= 0.5 ? rendered : nextFit;
+      scaleRef.current = resolved;
+      setCurrentScale(resolved);
+    });
+  };
+
+  const isAtFit = Math.abs(currentScale - fitScale) <= 0.04;
   const interactiveClasses = [
     'phone-tabbar',
     'phone-fab',
@@ -303,9 +338,31 @@ export function PhonePreview({
     ? ['phone-scroll', ...interactiveClasses]
     : interactiveClasses;
 
-  const isMobileDock = mobileDock !== undefined;
+  const isMobileDock = mobileDock != null;
+
+  const handleStageTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    touchStartRef.current = touch
+      ? { x: touch.clientX, y: touch.clientY }
+      : null;
+    if (event.touches.length > 1) lastTapRef.current = null;
+  };
+
+  const handleStageTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (event.touches.length > 1) {
+      lastTapRef.current = null;
+      return;
+    }
+    const start = touchStartRef.current;
+    const touch = event.touches[0];
+    if (!start || !touch) return;
+    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 12) {
+      lastTapRef.current = null;
+    }
+  };
 
   const handleStageTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    touchStartRef.current = null;
     if (!isMobileDock || event.changedTouches.length !== 1) return;
     if (isInteractiveTarget(event.target)) {
       lastTapRef.current = null;
@@ -331,6 +388,8 @@ export function PhonePreview({
     <div
       className={`phone-canvas-stage${isAtFit ? '' : ' is-zoomed'}`}
       ref={stageRef}
+      onTouchStart={handleStageTouchStart}
+      onTouchMove={handleStageTouchMove}
       onTouchEnd={handleStageTouchEnd}
       onDoubleClick={(event) => {
         if (isInteractiveTarget(event.target)) return;
@@ -341,7 +400,7 @@ export function PhonePreview({
       <TransformWrapper
         ref={zoomRef}
         initialScale={fitScale}
-        minScale={Math.max(0.45, Number((fitScale * 0.6).toFixed(2)))}
+        minScale={Math.max(0.2, Number((fitScale * 0.6).toFixed(2)))}
         maxScale={2.2}
         limitToBounds
         centerZoomedOut
@@ -353,8 +412,13 @@ export function PhonePreview({
         onInit={(ctx) => {
           suppressHudRef.current = true;
           ctx.centerView(fitScaleRef.current, 0);
-          scaleRef.current = fitScaleRef.current;
-          setCurrentScale(fitScaleRef.current);
+          const rendered =
+            Number.isFinite(ctx.state?.scale) && ctx.state.scale > 0
+              ? ctx.state.scale
+              : fitScaleRef.current;
+          hasMeasuredRef.current = true;
+          scaleRef.current = rendered;
+          setCurrentScale(rendered);
           window.requestAnimationFrame(() => {
             suppressHudRef.current = false;
           });
@@ -484,19 +548,26 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      <button
-        type="button"
-        className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
-        aria-label="复位画布缩放"
-        title="点击复位画布缩放"
-        onClick={() => {
-          resetZoom();
-          revealZoomHud();
-        }}
-      >
-        <span>{Math.round(currentScale * 100)}%</span>
-        {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
-      </button>
+      <Tooltip content="点击复位画布缩放">
+        <Button
+          type="button"
+          variant="soft"
+          color="gray"
+          radius="full"
+          size="1"
+          className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
+          tabIndex={zoomHudVisible ? 0 : -1}
+          aria-hidden={!zoomHudVisible}
+          aria-label="复位画布缩放"
+          onClick={() => {
+            resetZoom();
+            revealZoomHud();
+          }}
+        >
+          <span>{Math.round(currentScale * 100)}%</span>
+          {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
+        </Button>
+      </Tooltip>
     </div>
   );
 

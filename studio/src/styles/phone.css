@@ -1,7 +1,7 @@
 /* ============================================================
    Egern Theme Studio — iOS device preview
    Logical 402×874 pt canvas (1px === 1 real iOS pt, calibrated to real iOS 402×874 pt layout)
-   uniformly scaled inside react-device-mockup IPhoneMockup.
+   uniformly scaled inside the zoom/pan canvas stage.
    ============================================================ */
 
 .phone-canvas-stage {
@@ -1224,37 +1224,6 @@
 
 .tab-item .f7-icon {
   opacity: 1;
-}
-
-.canvas-zoom-hud {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%) translateY(-4px);
-  z-index: 26;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(24, 24, 28, 0.78);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  color: #f5f5f7;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-
-.canvas-zoom-hud.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
 }
 
 /* ---------------------- Hover token mapping highlight ------------------ */

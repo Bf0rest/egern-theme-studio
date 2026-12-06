@@ -288,7 +288,8 @@ function readColor(
 export function parseImportedTheme(input: string): ThemeState {
   let parsed: unknown = undefined;
   try {
-    parsed = JSON.parse(input) as unknown;
+    // 兼容 Windows 记事本 / Excel 等导出的 UTF-8 BOM 前缀。
+    parsed = JSON.parse(input.replace(/^\uFEFF/, '')) as unknown;
   } catch {
     throw new Error('JSON 解析失败，请检查粘贴内容是否完整');
   }
@@ -342,6 +343,7 @@ export function parseImportedTheme(input: string): ThemeState {
 }
 
 export const THEME_STORAGE_KEY = 'egern-theme-studio:v2';
+export const THEME_BACKUP_STORAGE_KEY = 'egern-theme-studio:v2:backup';
 export const BACKGROUND_MODES_STORAGE_KEY = 'egern-theme-studio:v2:bg-modes';
 
 const VALID_BACKGROUND_MODES: readonly BackgroundMode[] = [
@@ -359,11 +361,20 @@ function isBackgroundMode(value: unknown): value is BackgroundMode {
 }
 
 export function loadStoredTheme(): ThemeState {
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    raw = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (!raw) return createPresetTheme();
     return parseImportedTheme(raw);
   } catch {
+    // 损坏数据先留一份备份，避免随后防抖自动落盘直接抹掉用户主题。
+    if (raw) {
+      try {
+        window.localStorage.setItem(THEME_BACKUP_STORAGE_KEY, raw);
+      } catch {
+        // localStorage 写入失败（隐私模式 / 配额）时静默跳过备份。
+      }
+    }
     return createPresetTheme();
   }
 }
