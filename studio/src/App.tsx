@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SegmentedControl, Theme } from '@radix-ui/themes';
-import { Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
+import { Dices, Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
 import { PhonePreview } from './components/PhonePreview';
 import type { ConnectionFilter } from './components/phone/ConnectionsPage';
@@ -40,6 +40,7 @@ import {
   applyCategoryUpdates,
 } from './theme/model';
 import type { GeneratedPalette } from './theme/generator';
+import { rollFullTheme } from './theme/generator';
 
 interface HistorySnapshot {
   theme: ThemeState;
@@ -596,6 +597,12 @@ export default function App() {
     handleModeChange(mode === 'dark' ? 'light' : 'dark');
   }, [handleModeChange, mode]);
 
+  const handleRollFullTheme = useCallback(() => {
+    const nextTheme = rollFullTheme(theme, locks, backgroundModes);
+    commitSnapshot({ theme: nextTheme });
+    showToast('已生成整套可读配色');
+  }, [backgroundModes, commitSnapshot, locks, showToast, theme]);
+
   const stageContent = (
     <>
       <div className="stage-mode-bar">
@@ -623,6 +630,17 @@ export default function App() {
         onOpenConnections={handleOpenConnections}
         onCloseConnections={handleCloseConnections}
         scrollRequest={scrollRequest}
+        stageRightAction={
+          <button
+            type="button"
+            className="stage-roll-fab"
+            aria-label="一键生成整套配色"
+            title="一键生成整套可读配色"
+            onClick={handleRollFullTheme}
+          >
+            <Dices size={18} strokeWidth={2} aria-hidden="true" />
+          </button>
+        }
         onToggleMode={handleTogglePreviewMode}
       />
     </>
@@ -664,15 +682,26 @@ export default function App() {
                   zoomBarRaised={mobileSheetOpen}
                   mobileDockAction={
                     !mobileSheetOpen ? (
-                      <button
-                        type="button"
-                        className="mobile-palette-fab"
-                        aria-label="打开调色与生成工具"
-                        title="打开调色与生成工具"
-                        onClick={() => setMobileSheetOpen(true)}
-                      >
-                        <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="mobile-roll-fab"
+                          aria-label="一键生成整套配色"
+                          title="一键生成整套可读配色"
+                          onClick={handleRollFullTheme}
+                        >
+                          <Dices size={20} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="mobile-palette-fab"
+                          aria-label="打开调色与生成工具"
+                          title="打开调色与生成工具"
+                          onClick={() => setMobileSheetOpen(true)}
+                        >
+                          <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
+                        </button>
+                      </>
                     ) : null
                   }
                   onToggleMode={handleTogglePreviewMode}

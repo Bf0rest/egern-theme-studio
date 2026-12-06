@@ -1,5 +1,7 @@
 import {
   argbFromHex,
+  Blend,
+  Contrast,
   DislikeAnalyzer,
   Hct,
   hexFromArgb,
@@ -15,6 +17,7 @@ import {
 } from '@material/material-color-utilities';
 import type { DynamicScheme } from '@material/material-color-utilities';
 import type {
+  BackgroundModes,
   CategoryKey,
   Mode,
   ModeColor,
@@ -22,7 +25,7 @@ import type {
   ThemeLocks,
   ThemeState,
 } from './model';
-import { CATEGORY_KEYS, normalizeHex } from './model';
+import { CATEGORY_KEYS, DEFAULT_BACKGROUND, normalizeHex } from './model';
 
 export type GeneratorStrategy = 'semantic' | 'custom';
 export type SemanticStyle = 'balanced' | 'soft' | 'vivid' | 'unified';
@@ -466,4 +469,185 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   }
 
   return output;
+}
+
+const ROLL_SCHEMES: ReadonlyArray<
+  Exclude<MaterialSchemeVariant, 'neutral' | 'monochromatic' | 'fruitSalad' | 'rainbow'>
+> = ['tonalSpot', 'vibrant', 'content', 'fidelity', 'expressive'];
+
+function safeLighter(tone: number, ratio: number, fallback: number): number {
+  const result = Contrast.lighter(tone, ratio);
+  return result >= 0 ? result : fallback;
+}
+
+function safeDarker(tone: number, ratio: number, fallback: number): number {
+  const result = Contrast.darker(tone, ratio);
+  return result >= 0 ? result : fallback;
+}
+
+function formatHctHex(hue: number, chroma: number, tone: number): string {
+  const safe = DislikeAnalyzer.fixIfDisliked(
+    Hct.from(normalizeHue(hue), chroma, clamp(tone, 0, 100)),
+  );
+  return hexFromArgb(safe.toInt()).toUpperCase();
+}
+
+/**
+ * Generates a cohesive, WCAG-readable 15-key Egern theme in one tap.
+ * Surface hues subtly echo the chosen seed while guaranteeing fixed iOS text contrast,
+ * white foreground contrast on `accent`, and semantic category legibility over card/connection backgrounds.
+ */
+export function rollFullTheme(
+  theme: ThemeState,
+  locks: ThemeLocks,
+  backgroundModes: BackgroundModes,
+): ThemeState {
+  const seedHue = Math.random() * 360;
+  const seedChroma = 40 + Math.random() * 34;
+  const sourceHct = Hct.from(seedHue, seedChroma, 55);
+  const sourceArgb = sourceHct.toInt();
+
+  const variant =
+    ROLL_SCHEMES[Math.floor(Math.random() * ROLL_SCHEMES.length)] ?? 'tonalSpot';
+  const darkScheme = buildMaterialScheme(variant, sourceHct, true, 0);
+  const lightScheme = buildMaterialScheme(variant, sourceHct, false, 0);
+
+  const darkSurfaceHue = darkScheme.neutralVariantPalette.hue;
+  const lightSurfaceHue = lightScheme.neutralVariantPalette.hue;
+  const darkSurfaceChroma = clamp(darkScheme.neutralVariantPalette.chroma * 0.75, 4, 12);
+  const lightSurfaceChroma = clamp(lightScheme.neutralVariantPalette.chroma * 0.65, 3, 10);
+
+  const darkGroupedTone = Math.round(4 + Math.random() * 4);
+  const darkCardTone = Math.round(12 + Math.random() * 4);
+  const darkTertiaryTone = Math.round(19 + Math.random() * 4);
+  const darkCustomBgTone = Math.round(5 + Math.random() * 4);
+
+  const lightGroupedTone = Math.round(94 + Math.random() * 2);
+  const lightCardTone = Math.round(99 + Math.random());
+  const lightTertiaryTone = Math.round(91 + Math.random() * 2);
+  const lightCustomBgTone = Math.round(97 + Math.random() * 2);
+
+  const groupedBackground: ModeColor = {
+    light: formatHctHex(lightSurfaceHue, lightSurfaceChroma, lightGroupedTone),
+    dark: formatHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone),
+  };
+  const secondaryGroupedBackground: ModeColor = {
+    light: formatHctHex(lightSurfaceHue, lightSurfaceChroma * 0.6, lightCardTone),
+    dark: formatHctHex(darkSurfaceHue, darkSurfaceChroma, darkCardTone),
+  };
+  const tertiaryGroupedBackground: ModeColor = {
+    light: formatHctHex(lightSurfaceHue, lightSurfaceChroma, lightTertiaryTone),
+    dark: formatHctHex(darkSurfaceHue, darkSurfaceChroma, darkTertiaryTone),
+  };
+
+  const resolveBg = (
+    mode: Mode,
+    surfaceMode: BackgroundModes[Mode],
+    fallbackTone: number,
+    hue: number,
+    chroma: number,
+  ): { hex: string; tone: number } => {
+    if (surfaceMode === 'default') {
+      const hex = DEFAULT_BACKGROUND[mode];
+      return { hex, tone: Hct.fromInt(safeArgb(hex)).tone };
+    }
+    if (surfaceMode === 'groupedBackground') {
+      return {
+        hex: groupedBackground[mode] ?? DEFAULT_BACKGROUND[mode],
+        tone: mode === 'dark' ? darkGroupedTone : lightGroupedTone,
+      };
+    }
+    if (surfaceMode === 'secondaryGroupedBackground') {
+      return {
+        hex: secondaryGroupedBackground[mode] ?? DEFAULT_BACKGROUND[mode],
+        tone: mode === 'dark' ? darkCardTone : lightCardTone,
+      };
+    }
+    return {
+      hex: formatHctHex(hue, chroma, fallbackTone),
+      tone: fallbackTone,
+    };
+  };
+
+  const darkBg = resolveBg(
+    'dark',
+    backgroundModes.dark,
+    darkCustomBgTone,
+    darkSurfaceHue,
+    darkSurfaceChroma,
+  );
+  const lightBg = resolveBg(
+    'light',
+    backgroundModes.light,
+    lightCustomBgTone,
+    lightSurfaceHue,
+    lightSurfaceChroma,
+  );
+
+  const maxWhiteSafeTone = Math.floor(safeDarker(100, 4.6, 48));
+  const darkAccentTone = clamp(Math.round(44 + Math.random() * 6), 42, Math.min(50, maxWhiteSafeTone));
+  const lightAccentTone = clamp(Math.round(38 + Math.random() * 8), 36, Math.min(47, maxWhiteSafeTone));
+  const darkAccentChroma = clamp(darkScheme.primaryPalette.chroma, 44, 76);
+  const lightAccentChroma = clamp(lightScheme.primaryPalette.chroma, 44, 76);
+
+  const accent: ModeColor = {
+    light: formatHctHex(lightScheme.primaryPalette.hue, lightAccentChroma, lightAccentTone),
+    dark: formatHctHex(darkScheme.primaryPalette.hue, darkAccentChroma, darkAccentTone),
+  };
+
+  const minDarkCategoryTone = Math.max(
+    safeLighter(darkCardTone, 4.6, 66),
+    safeLighter(darkBg.tone, 4.6, 66),
+  );
+  const maxLightCategoryTone = Math.min(
+    safeDarker(lightCardTone, 4.6, 52),
+    safeDarker(lightBg.tone, 4.6, 52),
+  );
+
+  const nextColors: ThemeState['colors'] = {
+    ...theme.colors,
+    groupedBackground,
+    secondaryGroupedBackground,
+    tertiaryGroupedBackground,
+    background: {
+      light: lightBg.hex,
+      dark: darkBg.hex,
+    },
+    accent,
+  };
+
+  const styleChroma = 48 + Math.random() * 20;
+  for (const key of CATEGORY_KEYS) {
+    if (locks[key]) continue;
+
+    const band = SEMANTIC_BANDS[key];
+    const jitter = (Math.random() - 0.5) * (band.max - band.min) * 0.7;
+    const baseHue = clamp(band.center + jitter, band.min, band.max);
+    const harmonized = Hct.fromInt(
+      Blend.harmonize(Hct.from(baseHue, styleChroma, 62).toInt(), sourceArgb),
+    );
+    const safeHue = clamp(harmonized.hue, band.min - 3, band.max + 3);
+    const catChroma = clamp(styleChroma * band.chromaScale, 36, 76);
+
+    const darkTone = clamp(
+      Math.max(64, minDarkCategoryTone) + band.toneOffset * 0.6 + (Math.random() - 0.5) * 6,
+      Math.max(64, minDarkCategoryTone),
+      key === 'indigo' ? 74 : 84,
+    );
+    const lightTone = clamp(
+      Math.min(52, maxLightCategoryTone) + band.toneOffset * 0.5 + (Math.random() - 0.5) * 6,
+      key === 'indigo' ? 40 : 34,
+      Math.min(54, maxLightCategoryTone),
+    );
+
+    nextColors[key] = {
+      light: formatHctHex(safeHue, catChroma, lightTone),
+      dark: formatHctHex(safeHue, catChroma, darkTone),
+    };
+  }
+
+  return {
+    name: theme.name,
+    colors: nextColors,
+  };
 }

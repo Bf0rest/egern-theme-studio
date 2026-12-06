@@ -33,6 +33,7 @@ export interface PhonePreviewProps {
   onCloseConnections?: () => void;
   scrollRequest?: ScrollRequest | null;
   zoomBarRaised?: boolean;
+  stageRightAction?: ReactNode;
   mobileDockAction?: ReactNode;
   onToggleMode?: () => void;
 }
@@ -80,6 +81,7 @@ export function PhonePreview({
   onCloseConnections,
   scrollRequest,
   zoomBarRaised = false,
+  stageRightAction,
   mobileDockAction,
   onToggleMode,
 }: PhonePreviewProps) {
@@ -441,6 +443,9 @@ export function PhonePreview({
       </TransformWrapper>
 
       {mobileDockAction === undefined ? zoomBar : null}
+      {mobileDockAction === undefined && stageRightAction ? (
+        <div className="stage-right-action">{stageRightAction}</div>
+      ) : null}
     </div>
   );
 
