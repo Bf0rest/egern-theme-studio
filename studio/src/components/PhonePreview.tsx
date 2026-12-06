@@ -39,6 +39,7 @@ export interface PhonePreviewProps {
   onCloseConnections?: () => void;
   scrollRequest?: ScrollRequest | null;
   mobileDock?: ReactNode;
+  autoResetKey?: boolean | number;
   onToggleMode?: () => void;
 }
 
@@ -96,6 +97,7 @@ export function PhonePreview({
   onCloseConnections,
   scrollRequest,
   mobileDock,
+  autoResetKey,
   onToggleMode,
 }: PhonePreviewProps) {
   const [stopped, setStopped] = useState(false);
@@ -111,6 +113,8 @@ export function PhonePreview({
   const zoomHudTimerRef = useRef<number | null>(null);
   const suppressHudRef = useRef(true);
   const hasMeasuredRef = useRef(false);
+  const forceFitUntilRef = useRef(0);
+  const lastAutoResetKeyRef = useRef(autoResetKey);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
@@ -137,12 +141,13 @@ export function PhonePreview({
           : scaleRef.current;
       const wasAtFit = Math.abs(activeScale - fitScaleRef.current) <= 0.04;
       const isFirstMeasure = !hasMeasuredRef.current;
+      const isForcedFit = performance.now() <= forceFitUntilRef.current;
 
       fitScaleRef.current = nextFit;
       setFitScale((prev) => (prev === nextFit ? prev : nextFit));
 
-      // 仅在首次测量或用户仍停在适配比例时重置视图；用户手动缩放时保留当前状态。
-      if (!zoom || (!isFirstMeasure && !wasAtFit)) return;
+      // 仅在首次测量、抽屉开关触发的强制适配窗口内、或用户仍停在适配比例时重置视图；手动缩放时保留当前状态。
+      if (!zoom || (!isFirstMeasure && !wasAtFit && !isForcedFit)) return;
 
       hasMeasuredRef.current = true;
       suppressHudRef.current = true;
@@ -162,6 +167,40 @@ export function PhonePreview({
     observer.observe(stage);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (lastAutoResetKeyRef.current === autoResetKey) return;
+    lastAutoResetKeyRef.current = autoResetKey;
+    // 抽屉弹出/收回期间（含 280ms 舞台高度过渡）强制跟随容器适配并静默复位，不弹缩放 HUD。
+    forceFitUntilRef.current = performance.now() + 450;
+    const syncToCurrentStage = () => {
+      const stage = stageRef.current;
+      const zoom = zoomRef.current;
+      if (!stage || !zoom) return;
+      const rect = stage.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nextFit = computeFitScale(rect.width, rect.height);
+      fitScaleRef.current = nextFit;
+      setFitScale((prev) => (prev === nextFit ? prev : nextFit));
+      suppressHudRef.current = true;
+      zoom.centerView(nextFit, 0);
+      const rendered =
+        Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
+          ? zoom.state.scale
+          : nextFit;
+      scaleRef.current = rendered;
+      setCurrentScale(rendered);
+      window.requestAnimationFrame(() => {
+        suppressHudRef.current = false;
+      });
+    };
+    const rafId = window.requestAnimationFrame(syncToCurrentStage);
+    const settleTimer = window.setTimeout(syncToCurrentStage, 320);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+    };
+  }, [autoResetKey]);
 
   useEffect(() => {
     const stage = stageRef.current;
