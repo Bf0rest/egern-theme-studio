@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Button, Popover, SegmentedControl } from '@radix-ui/themes';
+import {
+  Box,
+  Button,
+  Flex,
+  Popover,
+  ScrollArea,
+  SegmentedControl,
+  Slider,
+  Text,
+  TextField,
+  Tooltip,
+} from '@radix-ui/themes';
 import { HexColorPicker } from 'react-colorful';
 import type { HslChannels } from '../lib/color';
 import { hexToHsl, hslToHex } from '../lib/color';
@@ -58,14 +69,16 @@ export function ColorPickerPopover({
 
   if (disabled) {
     return (
-      <button
-        type="button"
-        className={`swatch-button is-disabled${value === null ? ' is-null' : ''}`}
-        style={value ? { background: value } : undefined}
-        title={`${label}（切换为自定义后可编辑）`}
-        aria-label={`${label} 当前不可编辑`}
-        disabled
-      />
+      <Tooltip content="切换为自定义后可编辑">
+        <Box
+          tabIndex={0}
+          role="button"
+          aria-disabled="true"
+          className={`swatch-button is-disabled${value === null ? ' is-null' : ''}`}
+          style={value ? { background: value } : undefined}
+          aria-label={`${label} 当前不可编辑，切换为自定义后可编辑`}
+        />
+      </Tooltip>
     );
   }
 
@@ -117,18 +130,22 @@ export function ColorPickerPopover({
 
   const trigger =
     variant === 'seed' ? (
-      <button
-        type="button"
+      <Button
+        variant="soft"
+        color="gray"
+        radius="medium"
         className="seed-trigger"
         aria-label={`${label}，打开取色器`}
         title={label}
       >
         <span className="seed-swatch" style={{ background: resolved }} />
         <span className="seed-hex tabular">{resolved}</span>
-      </button>
+      </Button>
     ) : (
-      <button
-        type="button"
+      <Button
+        variant="surface"
+        color="gray"
+        radius="small"
         className={`swatch-button${value === null ? ' is-null' : ''}`}
         style={value ? { background: value } : undefined}
         aria-label={`${label}，打开取色器`}
@@ -147,151 +164,178 @@ export function ColorPickerPopover({
         collisionPadding={12}
         aria-label={`${label} 取色器`}
       >
-        <div className="picker-head">
-          <span className="picker-head-label" title={label}>
-            {label}
-          </span>
-          <span className="picker-current tabular">{draftHex}</span>
-        </div>
-
-        <div className="picker-canvas">
-          <HexColorPicker
-            color={draftHex}
-            onChange={(hex) => {
-              const normalized = normalizeHex(hex);
-              if (!normalized) return;
-              syncFromHex(normalized, true);
-            }}
-          />
-        </div>
-
-        <SegmentedControl.Root
-          className="picker-mode-tabs"
-          size="1"
-          value={inputMode}
-          onValueChange={(next) => {
-            if (next === 'hex' || next === 'hsl') setInputMode(next);
-          }}
+        <ScrollArea
+          className="picker-scroll"
+          type="hover"
+          scrollbars="vertical"
         >
-          <SegmentedControl.Item value="hex">HEX</SegmentedControl.Item>
-          <SegmentedControl.Item value="hsl">HSL</SegmentedControl.Item>
-        </SegmentedControl.Root>
+          <div className="picker-body">
+            <div className="picker-head">
+              <Text as="span" size="1" className="picker-head-label" title={label}>
+                {label}
+              </Text>
+              <Text as="span" size="1" className="picker-current tabular">
+                {draftHex}
+              </Text>
+            </div>
 
-        {inputMode === 'hex' ? (
-          <div className="picker-hex-field">
-            <span className="picker-hash" aria-hidden="true">
-              #
-            </span>
-            <input
-              className="picker-hex-input tabular"
-              value={hexInput}
-              aria-label={`${label} HEX`}
-              spellCheck={false}
-              autoComplete="off"
-              maxLength={7}
-              onChange={(event) => {
-                const cleaned = event.target.value
-                  .replace(/[^0-9a-f]/gi, '')
-                  .slice(0, 6)
-                  .toUpperCase();
-                setHexInput(cleaned);
-                if (cleaned.length === 6) {
-                  const normalized = normalizeHex(cleaned);
-                  if (normalized) {
-                    setDraftHex(normalized);
-                    setHsl(hexToHsl(normalized));
-                    onPreview?.(normalized);
-                  }
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleConfirm();
-                } else if (event.key === 'Escape') {
-                  event.preventDefault();
-                  handleCancel();
-                }
-              }}
-              onBlur={() => {
-                const normalized = normalizeHex(hexInput);
-                if (normalized) {
+            <div className="picker-canvas">
+              <HexColorPicker
+                color={draftHex}
+                onChange={(hex) => {
+                  const normalized = normalizeHex(hex);
+                  if (!normalized) return;
                   syncFromHex(normalized, true);
-                } else {
-                  setHexInput(draftHex.slice(1));
-                }
-              }}
-            />
-          </div>
-        ) : (
-          <div className="picker-hsl-fields">
-            {HSL_FIELDS.map((field) => {
-              const channelVal = hsl[field.key];
-              return (
-                <label className="picker-hsl-row" key={field.key}>
-                  <span className="picker-hsl-name">{field.label}</span>
-                  <input
-                    type="range"
-                    className="picker-hsl-range"
-                    min={0}
-                    max={field.max}
-                    value={channelVal}
-                    aria-label={`${label} ${field.label}`}
-                    onChange={(event) => {
-                      const nextVal = Number(event.target.value);
-                      syncFromHsl({ ...hsl, [field.key]: nextVal });
-                    }}
-                  />
-                  <div className="picker-hsl-num-wrap">
-                    <input
-                      type="number"
-                      className="picker-hsl-num tabular"
-                      min={0}
-                      max={field.max}
-                      value={channelVal}
-                      aria-label={`${label} ${field.label} 数值`}
-                      onChange={(event) => {
-                        const raw = Number(event.target.value);
-                        if (!Number.isFinite(raw)) return;
-                        const clamped = Math.min(field.max, Math.max(0, Math.round(raw)));
-                        syncFromHsl({ ...hsl, [field.key]: clamped });
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          handleConfirm();
-                        } else if (event.key === 'Escape') {
-                          event.preventDefault();
-                          handleCancel();
-                        }
-                      }}
-                    />
-                    <span className="picker-hsl-unit">{field.suffix}</span>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
+                }}
+              />
+            </div>
 
-        <div className="picker-actions">
-          <span
-            className="picker-compare"
-            title={`原色 ${resolved} → 新色 ${draftHex}`}
-            aria-hidden="true"
-          >
-            <span style={{ background: resolved }} />
-            <span style={{ background: draftHex }} />
-          </span>
-          <div className="picker-action-btns">
-            <Button size="1" variant="soft" color="gray" onClick={handleCancel}>
-              取消
-            </Button>
-            <Button size="1" variant="solid" onClick={handleConfirm}>
-              确认
-            </Button>
+            <SegmentedControl.Root
+              className="picker-mode-tabs"
+              size="1"
+              value={inputMode}
+              onValueChange={(next) => {
+                if (next === 'hex' || next === 'hsl') setInputMode(next);
+              }}
+              aria-label="颜色输入格式"
+            >
+              <SegmentedControl.Item value="hex">HEX</SegmentedControl.Item>
+              <SegmentedControl.Item value="hsl">HSL</SegmentedControl.Item>
+            </SegmentedControl.Root>
+
+            {inputMode === 'hex' ? (
+              <TextField.Root
+                className="picker-hex-input"
+                size="1"
+                variant="surface"
+                value={hexInput}
+                aria-label={`${label} HEX`}
+                spellCheck={false}
+                autoComplete="off"
+                maxLength={6}
+                onChange={(event) => {
+                  const cleaned = event.target.value
+                    .replace(/[^0-9a-f]/gi, '')
+                    .slice(0, 6)
+                    .toUpperCase();
+                  setHexInput(cleaned);
+                  if (cleaned.length === 6) {
+                    const normalized = normalizeHex(cleaned);
+                    if (normalized) {
+                      setDraftHex(normalized);
+                      setHsl(hexToHsl(normalized));
+                      onPreview?.(normalized);
+                    }
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    handleConfirm();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    handleCancel();
+                  }
+                }}
+                onBlur={() => {
+                  const normalized = normalizeHex(hexInput);
+                  if (normalized) {
+                    syncFromHex(normalized, true);
+                  } else {
+                    setHexInput(draftHex.slice(1));
+                  }
+                }}
+              >
+                <TextField.Slot>#</TextField.Slot>
+              </TextField.Root>
+            ) : (
+              <Flex direction="column" gap="2" className="picker-hsl-fields">
+                {HSL_FIELDS.map((field) => {
+                  const channelVal = hsl[field.key];
+                  return (
+                    <Box className="picker-hsl-row" key={field.key}>
+                      <Text as="span" size="1" className="picker-hsl-name">
+                        {field.label}
+                      </Text>
+                      <Slider
+                        className="picker-hsl-slider"
+                        size="1"
+                        min={0}
+                        max={field.max}
+                        step={1}
+                        value={[channelVal]}
+                        aria-label={`${label} ${field.label} 通道`}
+                        onValueChange={(next) => {
+                          const nextVal = next[0];
+                          if (typeof nextVal !== 'number') return;
+                          syncFromHsl({ ...hsl, [field.key]: nextVal });
+                        }}
+                      />
+                      <TextField.Root
+                        className="picker-hsl-num"
+                        size="1"
+                        variant="surface"
+                        type="number"
+                        min={0}
+                        max={field.max}
+                        value={channelVal}
+                        aria-label={`${label} ${field.label} 数值`}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          // 清空输入框时 Number('') === 0，会误把通道归零；先跳过空值。
+                          if (raw === '') return;
+                          const next = Number(raw);
+                          if (!Number.isFinite(next)) return;
+                          const clamped = Math.min(
+                            field.max,
+                            Math.max(0, Math.round(next)),
+                          );
+                          syncFromHsl({ ...hsl, [field.key]: clamped });
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            handleConfirm();
+                          } else if (event.key === 'Escape') {
+                            event.preventDefault();
+                            handleCancel();
+                          }
+                        }}
+                      />
+                      <Text as="span" size="1" className="picker-hsl-unit">
+                        {field.suffix}
+                      </Text>
+                    </Box>
+                  );
+                })}
+              </Flex>
+            )}
+
+            <div className="picker-actions">
+              <span
+                className="picker-compare"
+                title={`原色 ${resolved} → 新色 ${draftHex}`}
+                aria-hidden="true"
+              >
+                <span style={{ background: resolved }} />
+                <span style={{ background: draftHex }} />
+              </span>
+              <Flex align="center" gap="2" className="picker-action-btns">
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="gray"
+                  onClick={handleCancel}
+                >
+                  取消
+                </Button>
+                <Button size="1" variant="solid" onClick={handleConfirm}>
+                  确认
+                </Button>
+              </Flex>
+            </div>
           </div>
-        </div>
+        </ScrollArea>
       </Popover.Content>
     </Popover.Root>
   );
