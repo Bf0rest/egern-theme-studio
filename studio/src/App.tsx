@@ -718,9 +718,22 @@ export default function App() {
   }, [handleModeChange, mode]);
 
   const handleRollFullTheme = useCallback(() => {
-    const nextTheme = rollFullTheme(theme, locks, backgroundModes, syncs, mode);
-    commitSnapshot({ theme: nextTheme });
-  }, [backgroundModes, commitSnapshot, locks, mode, syncs, theme]);
+    const nextBackgroundModes: BackgroundModes = {
+      light: 'secondaryGroupedBackground',
+      dark: 'secondaryGroupedBackground',
+    };
+    const nextTheme = rollFullTheme(
+      theme,
+      locks,
+      nextBackgroundModes,
+      syncs,
+      mode,
+    );
+    commitSnapshot({
+      theme: nextTheme,
+      backgroundModes: nextBackgroundModes,
+    });
+  }, [commitSnapshot, locks, mode, syncs, theme]);
 
   const stageContent = (
     <>
