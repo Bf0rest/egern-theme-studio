@@ -17,7 +17,6 @@
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",
     "@mdi/js": "^7.4.47",
-    "@tailwindcss/vite": "4.3.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framework7-icons": "^5.0.5",
@@ -29,13 +28,14 @@
     "react-zoom-pan-pinch": "^4.4.0",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3",
-    "tailwindcss": "4.3.5",
     "vaul": "^1.1.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "4.3.5",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
     "vite-plugin-singlefile": "^2.2.0"

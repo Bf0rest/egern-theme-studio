@@ -8,13 +8,20 @@ Egern Theme Studio 使用了以下开源软件包。各包版权归其作者所�
 |---|---|---|
 | `@material/material-color-utilities` | ^0.4.0 | Apache-2.0 |
 | `@mdi/js` | ^7.4.47 | Apache-2.0 |
-| `@radix-ui/themes` | ^3.2.1 | MIT |
+| `class-variance-authority` | ^0.7.1 | Apache-2.0 |
+| `clsx` | ^2.1.1 | MIT |
 | `framework7-icons` | ^5.0.5 | MIT |
 | `lucide-react` | ^0.511.0 | ISC |
+| `radix-ui` | ^1.8.2 | MIT |
 | `react` | ^19.1.0 | MIT |
-| `react-dom` | ^19.1.0 | MIT |
 | `react-colorful` | ^5.6.1 | MIT |
+| `react-dom` | ^19.1.0 | MIT |
 | `react-zoom-pan-pinch` | ^4.4.0 | MIT |
+| `sonner` | ^2.0.8 | MIT |
+| `tailwind-merge` | ^3.7.3 | MIT |
+| `vaul` | ^1.1.2 | MIT |
+| `tailwindcss` | 4.3.5 | MIT |
+| `@tailwindcss/vite` | 4.3.5 | MIT |
 | `typescript` | ^5.8.3 | Apache-2.0 |
 | `vite` | ^6.3.5 | MIT |
 | `@vitejs/plugin-react` | ^4.5.0 | MIT |
@@ -32,13 +39,11 @@ The following packages are compiled into `studio/dist/index.html` by the Vite bu
 | `@floating-ui/dom` | 1.8.0 | MIT |
 | `@floating-ui/react-dom` | 2.1.9 | MIT |
 | `@floating-ui/utils` | 0.2.12 | MIT |
-| `@radix-ui/colors` | 3.0.0 | MIT |
-| `@radix-ui/number` | 1.1.3 | MIT |
-| `@radix-ui/primitive` | 1.2.0 | MIT |
-| `@radix-ui/rect` | 1.1.3 | MIT |
-| `radix-ui` | 1.8.1 | MIT |
+| `@radix-ui/env-check` | 0.0.2 | MIT |
+| `@radix-ui/number` | 1.1.4 | MIT |
+| `@radix-ui/primitive` | 1.2.1 | MIT |
+| `@radix-ui/rect` | 1.1.4 | MIT |
 | `@radix-ui/react-*` | See `studio/pnpm-lock.yaml` | MIT |
-| `classnames` | 2.5.1 | MIT |
 | `react-remove-scroll` | 2.7.2 | MIT |
 | `react-remove-scroll-bar` | 2.3.8 | MIT |
 | `react-style-singleton` | 2.2.3 | MIT |
@@ -46,7 +51,6 @@ The following packages are compiled into `studio/dist/index.html` by the Vite bu
 | `use-sidecar` | 1.1.3 | MIT |
 | `get-nonce` | 1.0.1 | MIT |
 | `detect-node-es` | 1.1.0 | MIT |
-| `aria-hidden` | 1.2.6 | MIT |
 
 ## Build-time transitive dependency
 

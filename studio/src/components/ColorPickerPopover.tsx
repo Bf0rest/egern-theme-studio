@@ -192,23 +192,25 @@ export function ColorPickerPopover({
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            disabled
-            className={`size-6 shrink-0 cursor-not-allowed rounded-md p-0 opacity-70 ${
-              value === null ? 'bg-zinc-800' : ''
-            }`}
-            style={value ? { background: value } : undefined}
-            aria-label={`${label} 当前不可编辑`}
-          >
-            {value === null ? (
-              <span
-                className="absolute h-px w-5 rotate-45 bg-zinc-500"
-                aria-hidden="true"
-              />
-            ) : null}
-          </Button>
+          <span className="inline-flex shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled
+              className={`relative size-6 shrink-0 cursor-not-allowed overflow-hidden rounded-md p-0 opacity-70 ${
+                value === null ? 'bg-zinc-800' : ''
+              }`}
+              style={value ? { background: value } : undefined}
+              aria-label={`${label} 当前不可编辑`}
+            >
+              {value === null ? (
+                <span
+                  className="absolute h-px w-5 rotate-45 bg-zinc-500"
+                  aria-hidden="true"
+                />
+              ) : null}
+            </Button>
+          </span>
         </TooltipTrigger>
         <TooltipContent>{label}（切换为自定义后可编辑）</TooltipContent>
       </Tooltip>

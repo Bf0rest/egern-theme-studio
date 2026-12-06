@@ -213,12 +213,14 @@ export function TokenInspector({
 
   return (
     <section className="side-panel inspector-panel" aria-label="颜色配置面板">
-      <header className={`panel-head${compact ? ' panel-head--compact' : ''}`}>
-        <div className="panel-head-left">
-          {!compact ? <h2 className="panel-title">颜色</h2> : null}
-          <Badge variant="secondary">{MODE_LABEL[mode]}</Badge>
-        </div>
-      </header>
+      {!compact ? (
+        <header className="panel-head">
+          <div className="panel-head-left">
+            <h2 className="panel-title">颜色</h2>
+            <Badge variant="secondary">{MODE_LABEL[mode]}</Badge>
+          </div>
+        </header>
+      ) : null}
 
       <ScrollArea className="min-h-0 flex-1" type="hover">
         <div className="inspector-scroll-content pb-4">

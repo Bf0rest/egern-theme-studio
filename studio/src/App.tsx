@@ -8,7 +8,6 @@ import { TokenInspector } from './components/TokenInspector';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { TopBar } from './components/TopBar';
 import { Button } from './components/ui/button';
-import { Separator } from './components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import {
   Tooltip,
@@ -688,11 +687,14 @@ export default function App() {
                   onCloseConnections={handleCloseConnections}
                   scrollRequest={scrollRequest}
                   mobileDock={
-                    <nav className="mobile-dock-grid" aria-label="快捷工具栏">
+                    <nav
+                      className="mobile-dock-pill rounded-full border border-border bg-card/95 p-1 shadow-lg"
+                      aria-label="快捷工具栏"
+                    >
                       <Button
                         type="button"
                         variant="ghost"
-                        className="mobile-dock-btn"
+                        className="mobile-dock-btn rounded-full"
                         onClick={handleRollFullTheme}
                         aria-label="一键生成整套可读配色"
                       >
@@ -702,7 +704,7 @@ export default function App() {
                       <Button
                         type="button"
                         variant="ghost"
-                        className="mobile-dock-btn"
+                        className="mobile-dock-btn rounded-full"
                         disabled={history.past.length === 0}
                         onClick={handleUndo}
                         aria-label="撤销"
@@ -713,7 +715,7 @@ export default function App() {
                       <Button
                         type="button"
                         variant="ghost"
-                        className="mobile-dock-btn"
+                        className="mobile-dock-btn rounded-full"
                         disabled={history.future.length === 0}
                         onClick={handleRedo}
                         aria-label="重做"
@@ -724,7 +726,7 @@ export default function App() {
                       <Button
                         type="button"
                         variant="ghost"
-                        className="mobile-dock-btn is-primary"
+                        className="mobile-dock-btn rounded-full text-primary hover:text-primary"
                         onClick={() => setMobileSheetOpen(true)}
                         aria-label="打开调色与生成工具"
                       >
@@ -735,6 +737,25 @@ export default function App() {
                   }
                   onToggleMode={handleTogglePreviewMode}
                 />
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="mobile-mode-fab rounded-full bg-card/95 shadow-md"
+                  onClick={handleTogglePreviewMode}
+                  aria-label={
+                    mode === 'dark'
+                      ? '当前深色模式，切换浅色模式'
+                      : '当前浅色模式，切换深色模式'
+                  }
+                >
+                  {mode === 'dark' ? (
+                    <Moon className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Sun className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
               </section>
 
               <Drawer
@@ -789,30 +810,33 @@ export default function App() {
                       >
                         <Button
                           type="button"
-                          variant="ghost"
-                          className="h-9 w-full text-xs"
+                          variant="secondary"
+                          size="sm"
+                          className="w-full"
                           disabled={history.past.length === 0}
                           onClick={handleUndo}
                           aria-label="撤销"
                         >
-                          <Undo2 size={16} aria-hidden="true" />
+                          <Undo2 size={15} aria-hidden="true" />
                           <span>撤销</span>
                         </Button>
                         <Button
                           type="button"
-                          variant="ghost"
-                          className="h-9 w-full text-xs"
+                          variant="secondary"
+                          size="sm"
+                          className="w-full"
                           disabled={history.future.length === 0}
                           onClick={handleRedo}
                           aria-label="重做"
                         >
-                          <Redo2 size={16} aria-hidden="true" />
+                          <Redo2 size={15} aria-hidden="true" />
                           <span>重做</span>
                         </Button>
                         <Button
                           type="button"
-                          variant="ghost"
-                          className="h-9 w-full text-xs"
+                          variant="secondary"
+                          size="sm"
+                          className="w-full"
                           onClick={handleTogglePreviewMode}
                           aria-label={
                             mode === 'dark'
@@ -821,9 +845,9 @@ export default function App() {
                           }
                         >
                           {mode === 'dark' ? (
-                            <Moon size={16} aria-hidden="true" />
+                            <Moon size={15} aria-hidden="true" />
                           ) : (
-                            <Sun size={16} aria-hidden="true" />
+                            <Sun size={15} aria-hidden="true" />
                           )}
                           <span>{mode === 'dark' ? '深色' : '浅色'}</span>
                         </Button>
@@ -849,19 +873,24 @@ export default function App() {
                 {stageContent}
 
                 <div className="stage-bottom-bar">
-                  <div className="stage-toolbar">
+                  <div
+                    className="grid w-[360px] max-w-[calc(100vw-32px)] grid-cols-3 gap-2.5"
+                    role="group"
+                    aria-label="历史与一键配色操作"
+                  >
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-9"
+                          variant="outline"
+                          size="lg"
+                          className="w-full px-3"
                           disabled={history.past.length === 0}
                           onClick={handleUndo}
                           aria-label="撤销"
                         >
                           <Undo2 size={17} aria-hidden="true" />
+                          <span>撤销</span>
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>撤销 · Ctrl/Cmd + Z</TooltipContent>
@@ -871,30 +900,9 @@ export default function App() {
                       <TooltipTrigger asChild>
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-9"
-                          disabled={history.future.length === 0}
-                          onClick={handleRedo}
-                          aria-label="重做"
-                        >
-                          <Redo2 size={17} aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        重做 · Ctrl/Cmd + Shift + Z
-                      </TooltipContent>
-                    </Tooltip>
-
-                    <Separator orientation="vertical" className="mx-1 h-6" />
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-9"
+                          variant="default"
+                          size="lg"
+                          className="w-full px-3"
                           onClick={handleRollFullTheme}
                           aria-label="一键生成整套配色"
                         >
@@ -903,9 +911,30 @@ export default function App() {
                             strokeWidth={2}
                             aria-hidden="true"
                           />
+                          <span>一键配色</span>
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>一键生成整套可读配色</TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="lg"
+                          className="w-full px-3"
+                          disabled={history.future.length === 0}
+                          onClick={handleRedo}
+                          aria-label="重做"
+                        >
+                          <Redo2 size={17} aria-hidden="true" />
+                          <span>重做</span>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        重做 · Ctrl/Cmd + Shift + Z
+                      </TooltipContent>
                     </Tooltip>
                   </div>
                 </div>
@@ -918,7 +947,12 @@ export default function App() {
           )}
         </main>
 
-        <Toaster theme="dark" position="bottom-center" offset={{ bottom: 96 }} />
+        <Toaster
+          theme="dark"
+          position="top-center"
+          offset={{ top: 64 }}
+          mobileOffset={{ top: 62 }}
+        />
       </div>
     </TooltipProvider>
   );

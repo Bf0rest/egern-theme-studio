@@ -58,7 +58,13 @@ function DrawerContent({
       )}
       {...props}
     >
-      <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-white/20" />
+      <DrawerPrimitive.Close
+        type="button"
+        aria-label="收起工具面板"
+        className="mx-auto flex w-24 shrink-0 cursor-pointer items-center justify-center pt-2.5 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <span className="h-1 w-10 rounded-full bg-white/25 transition-colors hover:bg-white/40" />
+      </DrawerPrimitive.Close>
       {children}
     </DrawerPrimitive.Content>
   );
