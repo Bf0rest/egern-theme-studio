@@ -603,15 +603,8 @@ export default function App() {
   }, [handleModeChange, mode]);
 
   const handleRollFullTheme = useCallback(() => {
-    const nextTheme = rollFullTheme(theme, locks, backgroundModes);
-    // rollFullTheme 会同时重写深浅两档；把已开启同步的分类键重新钳制到当前模式，
-    // 使随机配色严格遵守深浅同步开关。
-    const syncedCategoryKeys = CATEGORY_KEYS.filter((key) => syncs[key]);
-    const syncedTheme =
-      syncedCategoryKeys.length > 0
-        ? withKeysSyncedToMode(nextTheme, syncedCategoryKeys, mode)
-        : nextTheme;
-    commitSnapshot({ theme: syncedTheme });
+    const nextTheme = rollFullTheme(theme, locks, backgroundModes, syncs, mode);
+    commitSnapshot({ theme: nextTheme });
   }, [backgroundModes, commitSnapshot, locks, mode, syncs, theme]);
 
   const stageContent = (
