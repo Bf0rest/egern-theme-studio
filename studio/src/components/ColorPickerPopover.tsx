@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Button, Popover, SegmentedControl } from '@radix-ui/themes';
 import { HexColorPicker } from 'react-colorful';
 import type { HslChannels } from '../lib/color';
 import { hexToHsl, hslToHex } from '../lib/color';
 import { normalizeHex } from '../theme/model';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Slider } from './ui/slider';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from './ui/popover';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui/tooltip';
 
 type PickerInputMode = 'hex' | 'hsl';
 
@@ -42,43 +55,57 @@ export function ColorPickerPopover({
   onChange,
 }: ColorPickerPopoverProps) {
   const [open, setOpen] = useState(false);
-  const resolved = normalizeHex(value ?? '') ?? normalizeHex(fallback) ?? '#000000';
+  const resolved =
+    normalizeHex(value ?? '') ?? normalizeHex(fallback) ?? '#000000';
   const [inputMode, setInputMode] = useState<PickerInputMode>('hex');
   const [draftHex, setDraftHex] = useState(resolved);
   const [hexInput, setHexInput] = useState(resolved.slice(1));
   const [hsl, setHsl] = useState<HslChannels>(() => hexToHsl(resolved));
+  const [hslDraft, setHslDraft] = useState<Record<keyof HslChannels, string>>(
+    () => ({
+      h: String(hexToHsl(resolved).h),
+      s: String(hexToHsl(resolved).s),
+      l: String(hexToHsl(resolved).l),
+    }),
+  );
 
   useEffect(() => {
     if (!open) {
+      const nextHsl = hexToHsl(resolved);
       setDraftHex(resolved);
       setHexInput(resolved.slice(1));
-      setHsl(hexToHsl(resolved));
+      setHsl(nextHsl);
+      setHslDraft({
+        h: String(nextHsl.h),
+        s: String(nextHsl.s),
+        l: String(nextHsl.l),
+      });
     }
   }, [open, resolved]);
-
-  if (disabled) {
-    return (
-      <button
-        type="button"
-        className={`swatch-button is-disabled${value === null ? ' is-null' : ''}`}
-        style={value ? { background: value } : undefined}
-        title={`${label}（切换为自定义后可编辑）`}
-        aria-label={`${label} 当前不可编辑`}
-        disabled
-      />
-    );
-  }
 
   const syncFromHex = (nextHex: string, updateHsl = true) => {
     setDraftHex(nextHex);
     setHexInput(nextHex.slice(1));
-    if (updateHsl) setHsl(hexToHsl(nextHex));
+    if (updateHsl) {
+      const nextHsl = hexToHsl(nextHex);
+      setHsl(nextHsl);
+      setHslDraft({
+        h: String(nextHsl.h),
+        s: String(nextHsl.s),
+        l: String(nextHsl.l),
+      });
+    }
     onPreview?.(nextHex);
   };
 
   const syncFromHsl = (nextHsl: HslChannels) => {
     const nextHex = hslToHex(nextHsl.h, nextHsl.s, nextHsl.l);
     setHsl(nextHsl);
+    setHslDraft({
+      h: String(nextHsl.h),
+      s: String(nextHsl.s),
+      l: String(nextHsl.l),
+    });
     setDraftHex(nextHex);
     setHexInput(nextHex.slice(1));
     onPreview?.(nextHex);
@@ -89,7 +116,13 @@ export function ColorPickerPopover({
       onOpen?.();
       setDraftHex(resolved);
       setHexInput(resolved.slice(1));
-      setHsl(hexToHsl(resolved));
+      const nextHsl = hexToHsl(resolved);
+      setHsl(nextHsl);
+      setHslDraft({
+        h: String(nextHsl.h),
+        s: String(nextHsl.s),
+        l: String(nextHsl.l),
+      });
       setOpen(true);
     } else {
       onPreview?.(null);
@@ -108,50 +141,109 @@ export function ColorPickerPopover({
 
   const handleCancel = () => {
     onPreview?.(null);
+    const nextHsl = hexToHsl(resolved);
     setDraftHex(resolved);
     setHexInput(resolved.slice(1));
-    setHsl(hexToHsl(resolved));
+    setHsl(nextHsl);
+    setHslDraft({
+      h: String(nextHsl.h),
+      s: String(nextHsl.s),
+      l: String(nextHsl.l),
+    });
     onClose?.();
     setOpen(false);
   };
 
   const trigger =
     variant === 'seed' ? (
-      <button
+      <Button
         type="button"
-        className="seed-trigger"
+        variant="outline"
+        className="h-8 max-w-full justify-start gap-2 px-2 font-normal"
         aria-label={`${label}，打开取色器`}
-        title={label}
       >
-        <span className="seed-swatch" style={{ background: resolved }} />
-        <span className="seed-hex tabular">{resolved}</span>
-      </button>
+        <span
+          className="size-[18px] shrink-0 rounded border border-white/15"
+          style={{ background: resolved }}
+          aria-hidden="true"
+        />
+        <span className="font-mono text-[13px] tabular-nums">{resolved}</span>
+      </Button>
     ) : (
-      <button
+      <Button
         type="button"
-        className={`swatch-button${value === null ? ' is-null' : ''}`}
+        variant="outline"
+        className={`relative size-6 shrink-0 overflow-hidden rounded-md p-0 shadow-inner ${
+          value === null ? 'bg-zinc-800' : ''
+        }`}
         style={value ? { background: value } : undefined}
         aria-label={`${label}，打开取色器`}
-        title={`${label} ${value ?? 'null'}`}
-      />
+      >
+        {value === null ? (
+          <span
+            className="absolute top-1/2 left-1/2 h-px w-5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-zinc-500"
+            aria-hidden="true"
+          />
+        ) : null}
+      </Button>
     );
 
+  if (disabled) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            disabled
+            className={`size-6 shrink-0 cursor-not-allowed rounded-md p-0 opacity-70 ${
+              value === null ? 'bg-zinc-800' : ''
+            }`}
+            style={value ? { background: value } : undefined}
+            aria-label={`${label} 当前不可编辑`}
+          >
+            {value === null ? (
+              <span
+                className="absolute h-px w-5 rotate-45 bg-zinc-500"
+                aria-hidden="true"
+              />
+            ) : null}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{label}（切换为自定义后可编辑）</TooltipContent>
+      </Tooltip>
+    );
+  }
+
   return (
-    <Popover.Root open={open} onOpenChange={handleOpenChange}>
-      <Popover.Trigger>{trigger}</Popover.Trigger>
-      <Popover.Content
-        className="color-picker-pop"
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          {label} {value ?? 'null'}
+        </TooltipContent>
+      </Tooltip>
+
+      <PopoverContent
         side="right"
         align="start"
         sideOffset={10}
         collisionPadding={12}
+        className="max-h-[min(460px,72dvh)] w-[280px] overflow-y-auto"
         aria-label={`${label} 取色器`}
       >
-        <div className="picker-head">
-          <span className="picker-head-label" title={label}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span
+            className="min-w-0 flex-1 truncate text-xs text-zinc-400"
+            title={label}
+          >
             {label}
           </span>
-          <span className="picker-current tabular">{draftHex}</span>
+          <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-100">
+            {draftHex}
+          </span>
         </div>
 
         <div className="picker-canvas">
@@ -165,25 +257,29 @@ export function ColorPickerPopover({
           />
         </div>
 
-        <SegmentedControl.Root
-          className="picker-mode-tabs"
-          size="1"
+        <Tabs
           value={inputMode}
           onValueChange={(next) => {
             if (next === 'hex' || next === 'hsl') setInputMode(next);
           }}
+          className="mt-2 gap-0"
         >
-          <SegmentedControl.Item value="hex">HEX</SegmentedControl.Item>
-          <SegmentedControl.Item value="hsl">HSL</SegmentedControl.Item>
-        </SegmentedControl.Root>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="hex">HEX</TabsTrigger>
+            <TabsTrigger value="hsl">HSL</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {inputMode === 'hex' ? (
-          <div className="picker-hex-field">
-            <span className="picker-hash" aria-hidden="true">
+          <div className="relative mt-2">
+            <span
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-zinc-500"
+              aria-hidden="true"
+            >
               #
             </span>
-            <input
-              className="picker-hex-input tabular"
+            <Input
+              className="h-8 pl-6 font-mono text-xs tracking-wider uppercase"
               value={hexInput}
               aria-label={`${label} HEX`}
               spellCheck={false}
@@ -198,8 +294,14 @@ export function ColorPickerPopover({
                 if (cleaned.length === 6) {
                   const normalized = normalizeHex(cleaned);
                   if (normalized) {
+                    const nextHsl = hexToHsl(normalized);
                     setDraftHex(normalized);
-                    setHsl(hexToHsl(normalized));
+                    setHsl(nextHsl);
+                    setHslDraft({
+                      h: String(nextHsl.h),
+                      s: String(nextHsl.s),
+                      l: String(nextHsl.l),
+                    });
                     onPreview?.(normalized);
                   }
                 }
@@ -224,75 +326,99 @@ export function ColorPickerPopover({
             />
           </div>
         ) : (
-          <div className="picker-hsl-fields">
-            {HSL_FIELDS.map((field) => {
-              const channelVal = hsl[field.key];
-              return (
-                <label className="picker-hsl-row" key={field.key}>
-                  <span className="picker-hsl-name">{field.label}</span>
-                  <input
-                    type="range"
-                    className="picker-hsl-range"
+          <div className="mt-2 flex flex-col gap-2">
+            {HSL_FIELDS.map((field) => (
+              <div
+                className="grid grid-cols-[14px_1fr_64px] items-center gap-2"
+                key={field.key}
+              >
+                <span className="font-mono text-[11px] font-semibold text-zinc-400">
+                  {field.label}
+                </span>
+                <Slider
+                  min={0}
+                  max={field.max}
+                  step={1}
+                  value={[hsl[field.key]]}
+                  aria-label={`${label} ${field.label}`}
+                  onValueChange={(next) => {
+                    const channel = next[0];
+                    if (typeof channel !== 'number') return;
+                    syncFromHsl({ ...hsl, [field.key]: channel });
+                  }}
+                />
+                <div className="relative">
+                  <Input
+                    type="number"
+                    className="h-7 pr-4 pl-1.5 font-mono text-[11px] tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     min={0}
                     max={field.max}
-                    value={channelVal}
-                    aria-label={`${label} ${field.label}`}
+                    value={hslDraft[field.key]}
+                    aria-label={`${label} ${field.label} 数值`}
                     onChange={(event) => {
-                      const nextVal = Number(event.target.value);
-                      syncFromHsl({ ...hsl, [field.key]: nextVal });
+                      const raw = event.target.value;
+                      setHslDraft((prev) => ({
+                        ...prev,
+                        [field.key]: raw,
+                      }));
+                      if (raw.trim() === '') return;
+                      const parsed = Number(raw);
+                      if (!Number.isFinite(parsed)) return;
+                      const clamped = Math.min(
+                        field.max,
+                        Math.max(0, Math.round(parsed)),
+                      );
+                      syncFromHsl({ ...hsl, [field.key]: clamped });
+                    }}
+                    onBlur={() => {
+                      setHslDraft((prev) => ({
+                        ...prev,
+                        [field.key]: String(hsl[field.key]),
+                      }));
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        handleConfirm();
+                      } else if (event.key === 'Escape') {
+                        event.preventDefault();
+                        handleCancel();
+                      }
                     }}
                   />
-                  <div className="picker-hsl-num-wrap">
-                    <input
-                      type="number"
-                      className="picker-hsl-num tabular"
-                      min={0}
-                      max={field.max}
-                      value={channelVal}
-                      aria-label={`${label} ${field.label} 数值`}
-                      onChange={(event) => {
-                        const raw = Number(event.target.value);
-                        if (!Number.isFinite(raw)) return;
-                        const clamped = Math.min(field.max, Math.max(0, Math.round(raw)));
-                        syncFromHsl({ ...hsl, [field.key]: clamped });
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          handleConfirm();
-                        } else if (event.key === 'Escape') {
-                          event.preventDefault();
-                          handleCancel();
-                        }
-                      }}
-                    />
-                    <span className="picker-hsl-unit">{field.suffix}</span>
-                  </div>
-                </label>
-              );
-            })}
+                  <span className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-[10px] text-zinc-500">
+                    {field.suffix}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
-        <div className="picker-actions">
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
           <span
-            className="picker-compare"
+            className="inline-flex h-4 w-9 overflow-hidden rounded border border-white/15"
             title={`原色 ${resolved} → 新色 ${draftHex}`}
             aria-hidden="true"
           >
-            <span style={{ background: resolved }} />
-            <span style={{ background: draftHex }} />
+            <span className="flex-1" style={{ background: resolved }} />
+            <span className="flex-1" style={{ background: draftHex }} />
           </span>
-          <div className="picker-action-btns">
-            <Button size="1" variant="soft" color="gray" onClick={handleCancel}>
+          <div className="inline-flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={handleCancel}
+            >
               取消
             </Button>
-            <Button size="1" variant="solid" onClick={handleConfirm}>
+            <Button type="button" size="sm" onClick={handleConfirm}>
               确认
             </Button>
           </div>
         </div>
-      </Popover.Content>
-    </Popover.Root>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -5,6 +5,12 @@ import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { RotateCcw } from 'lucide-react';
 import type { IosIconName } from './IosIcon';
 import { IosIcon } from './IosIcon';
+import { Button } from './ui/button';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui/tooltip';
 import type { Mode, ThemeState, TokenKey } from '../theme/model';
 import { buildPhoneStyle } from '../theme/phone';
 import { AnalyticsPage } from './phone/AnalyticsPage';
@@ -547,21 +553,26 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      <button
-        type="button"
-        className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
-        tabIndex={zoomHudVisible ? 0 : -1}
-        aria-hidden={!zoomHudVisible}
-        aria-label="复位画布缩放"
-        title="点击复位画布缩放"
-        onClick={() => {
-          resetZoom();
-          revealZoomHud();
-        }}
-      >
-        <span>{Math.round(currentScale * 100)}%</span>
-        {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
+            tabIndex={zoomHudVisible ? 0 : -1}
+            aria-hidden={!zoomHudVisible}
+            aria-label="复位画布缩放"
+            onClick={() => {
+              resetZoom();
+              revealZoomHud();
+            }}
+          >
+            <span>{Math.round(currentScale * 100)}%</span>
+            {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>点击复位画布缩放</TooltipContent>
+      </Tooltip>
     </div>
   );
 

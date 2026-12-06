@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   Egern Theme Studio — shadcn/ui dark workstation theme.
+   Restrained Zinc/Neutral surfaces + Indigo accent.
+   Also exposes Radix-like --gray-* / --accent-* aliases so the
+   legacy layout shell keeps working after dropping Radix Themes.
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+  --radius: 0.5rem;
+
+  /* shadcn semantic tokens (forced dark) */
+  --background: #111113;
+  --foreground: #ededf0;
+  --card: #18181b;
+  --card-foreground: #ededf0;
+  --popover: #1b1b1f;
+  --popover-foreground: #ededf0;
+  --primary: #6366f1;
+  --primary-foreground: #ffffff;
+  --secondary: #27272a;
+  --secondary-foreground: #ededf0;
+  --muted: #212124;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #f4f4f5;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #6366f1;
+
+  /* Radix-like neutral scale kept for the legacy shell layout */
+  --gray-1: #111113;
+  --gray-2: #18181b;
+  --gray-3: #212124;
+  --gray-4: #2a2a2e;
+  --gray-5: #323236;
+  --gray-6: #3f3f46;
+  --gray-7: #52525b;
+  --gray-8: #6b6b74;
+  --gray-9: #8b8b93;
+  --gray-10: #a1a1aa;
+  --gray-11: #b8b8c0;
+  --gray-12: #ededf0;
+  --gray-a2: rgba(255, 255, 255, 0.04);
+  --gray-a3: rgba(255, 255, 255, 0.08);
+  --gray-a4: rgba(255, 255, 255, 0.12);
+  --gray-a5: rgba(255, 255, 255, 0.16);
+  --gray-a6: rgba(255, 255, 255, 0.22);
+  --gray-a8: rgba(255, 255, 255, 0.38);
+
+  /* Indigo accent scale kept for the legacy shell layout */
+  --accent-1: #16162b;
+  --accent-2: #1b1b34;
+  --accent-3: #212145;
+  --accent-4: #29295a;
+  --accent-5: #323270;
+  --accent-6: #3d3d8a;
+  --accent-7: #4b4bb0;
+  --accent-8: #5a5ad6;
+  --accent-9: #6366f1;
+  --accent-10: #4f46e5;
+  --accent-11: #a5b4fc;
+  --accent-12: #e0e7ff;
+  --accent-a3: rgba(99, 102, 241, 0.12);
+  --accent-a4: rgba(99, 102, 241, 0.18);
+  --accent-a8: rgba(99, 102, 241, 0.5);
+
+  --default-font-family: system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --code-font-family: ui-monospace, SFMono-Regular, "Cascadia Code",
+    "Cascadia Mono", Consolas, monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--default-font-family);
+  --font-mono: var(--code-font-family);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  ::selection {
+    background: rgba(99, 102, 241, 0.4);
+  }
+}

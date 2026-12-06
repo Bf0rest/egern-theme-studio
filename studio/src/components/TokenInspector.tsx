@@ -1,4 +1,3 @@
-import { Switch } from '@radix-ui/themes';
 import { Link2 } from 'lucide-react';
 import type {
   BackgroundMode,
@@ -14,7 +13,19 @@ import {
   STRUCTURE_KEYS,
   isNonStructureKey,
 } from '../theme/model';
+import { cn } from '../lib/utils';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { ScrollArea } from './ui/scroll-area';
+import { Separator } from './ui/separator';
+import { Switch } from './ui/switch';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui/tooltip';
 
 interface TokenInspectorProps {
   colors: ThemeColors;
@@ -156,10 +167,7 @@ export function TokenInspector({
           onPreview={(hex) => onPreviewColor?.(key, hex)}
           onChange={(hex) => onUpdateColor(key, hex)}
         />
-        <span
-          className="token-title"
-          title={key}
-        >
+        <span className="token-title" title={key}>
           {cnTitle}
           {key === 'indigo' ? (
             <span className="token-inline-note">规则环/被选策略</span>
@@ -173,20 +181,31 @@ export function TokenInspector({
           </span>
         )}
         {showSync && isNonStructureKey(key) ? (
-          <button
-            type="button"
-            className={`sync-icon-btn${synced ? ' is-synced' : ''}`}
-            aria-pressed={synced}
-            aria-label={`${synced ? '关闭' : '开启'} ${cnTitle} 深浅同步`}
-            title={
-              synced
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant={synced ? 'secondary' : 'ghost'}
+                size="icon"
+                className={cn(
+                  'size-6 shrink-0 border',
+                  synced
+                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25'
+                    : 'border-white/10 text-zinc-400',
+                )}
+                aria-pressed={synced}
+                aria-label={`${synced ? '关闭' : '开启'} ${cnTitle} 深浅同步`}
+                onClick={() => onToggleSync(key)}
+              >
+                <Link2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {synced
                 ? '深浅同步已开启（修改同时写入浅色与深色）'
-                : '开启深浅同步修改'
-            }
-            onClick={() => onToggleSync(key)}
-          >
-            <Link2 size={13} aria-hidden="true" />
-          </button>
+                : '开启深浅同步修改'}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
       </div>
     );
@@ -197,137 +216,133 @@ export function TokenInspector({
       <header className={`panel-head${compact ? ' panel-head--compact' : ''}`}>
         <div className="panel-head-left">
           {!compact ? <h2 className="panel-title">颜色</h2> : null}
-          <span className="mode-chip">{MODE_LABEL[mode]}</span>
+          <Badge variant="secondary">{MODE_LABEL[mode]}</Badge>
         </div>
       </header>
 
-      <div className="inspector-scroll">
-        {GROUPS.map((group) => (
-          <section className="token-group" key={group.id} aria-label={group.label}>
-            <header className="token-group-head">
-              <span className="group-name">{group.label}</span>
-              {group.id === 'control' ? (
-                <label
-                  className="group-sync-toggle"
-                  title={
-                    accentSynced
-                      ? '关闭按钮与导航栏图标的深浅同步'
-                      : '开启按钮与导航栏图标的深浅同步'
-                  }
-                >
-                  <span>深浅同步</span>
-                  <Switch
-                    size="1"
-                    checked={accentSynced}
-                    aria-label="按钮与导航栏图标深浅同步"
-                    onCheckedChange={() => onToggleSync('accent')}
-                  />
-                </label>
-              ) : group.id === 'category' ? (
-                <label
-                  className="group-sync-toggle"
-                  title={
-                    allCategorySynced
-                      ? '取消 9 个分类色的深浅同步'
-                      : '开启 9 个分类色的深浅全同步'
-                  }
-                >
-                  <span>深浅同步</span>
-                  <Switch
-                    size="1"
-                    checked={allCategorySynced}
-                    aria-label="9 个分类色深浅同步"
-                    onCheckedChange={() => onToggleAllCategorySync()}
-                  />
-                </label>
-              ) : null}
-            </header>
-            <div className="token-list">
-              {group.id === 'structure' ? (
-                <>
-                  {STRUCTURE_PRIMARY_KEYS.map((key) =>
-                    renderRow(key, false, true),
-                  )}
-
-                  <div className="structure-divider" aria-hidden="true" />
-
-                  <div className="structure-mode-block">
-                    {renderRow('background', false, true)}
-                    <div
-                      className="grid-action-bar token-mode-bar"
-                      role="radiogroup"
-                      aria-label="连接页底色模式"
-                    >
-                      {BACKGROUND_MODE_OPTIONS.map((option) => {
-                        const active = backgroundMode === option.value;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            className={`grid-bar-btn${active ? ' is-active' : ''}`}
-                            onClick={() => onChangeBackgroundMode(option.value)}
-                          >
-                            {option.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+      <ScrollArea className="min-h-0 flex-1" type="hover">
+        <div className="inspector-scroll-content pb-4">
+          {GROUPS.map((group, index) => (
+            <section
+              className="token-group"
+              key={group.id}
+              aria-label={group.label}
+            >
+              {index > 0 ? <Separator className="mb-1" /> : null}
+              <header className="token-group-head">
+                <span className="group-name">{group.label}</span>
+                {group.id === 'control' ? (
+                  <div
+                    className="group-sync-toggle"
+                    title={
+                      accentSynced
+                        ? '关闭按钮与导航栏图标的深浅同步'
+                        : '开启按钮与导航栏图标的深浅同步'
+                    }
+                  >
+                    <span>深浅同步</span>
+                    <Switch
+                      checked={accentSynced}
+                      aria-label="按钮与导航栏图标深浅同步"
+                      onCheckedChange={() => onToggleSync('accent')}
+                    />
                   </div>
+                ) : group.id === 'category' ? (
+                  <div
+                    className="group-sync-toggle"
+                    title={
+                      allCategorySynced
+                        ? '取消 9 个分类色的深浅同步'
+                        : '开启 9 个分类色的深浅全同步'
+                    }
+                  >
+                    <span>深浅同步</span>
+                    <Switch
+                      checked={allCategorySynced}
+                      aria-label="9 个分类色深浅同步"
+                      onCheckedChange={() => onToggleAllCategorySync()}
+                    />
+                  </div>
+                ) : null}
+              </header>
+              <div className="token-list">
+                {group.id === 'structure' ? (
+                  <>
+                    {STRUCTURE_PRIMARY_KEYS.map((key) =>
+                      renderRow(key, false, true),
+                    )}
 
-                  <div className="structure-divider" aria-hidden="true" />
+                    <div className="structure-divider" aria-hidden="true" />
 
-                  <div className="structure-mode-block">
-                    {renderRow('tabBarBackground', false, true)}
-                    <div
-                      className="grid-action-bar token-mode-bar"
-                      role="radiogroup"
-                      aria-label="底部导航栏模式"
-                    >
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={tabBarIsNull}
-                        className={`grid-bar-btn${tabBarIsNull ? ' is-active' : ''}`}
-                        onClick={() => {
-                          if (!tabBarIsNull) {
-                            onUpdateColor('tabBarBackground', null);
-                          }
-                        }}
+                    <div className="structure-mode-block">
+                      {renderRow('background', false, true)}
+                      <Tabs
+                        value={backgroundMode}
+                        onValueChange={(value) =>
+                          onChangeBackgroundMode(value as BackgroundMode)
+                        }
+                        className="token-mode-bar gap-0"
                       >
-                        跟随系统
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={!tabBarIsNull}
-                        className={`grid-bar-btn${!tabBarIsNull ? ' is-active' : ''}`}
-                        onClick={() => {
-                          if (tabBarIsNull) {
+                        <TabsList className="grid h-full w-full grid-cols-4 rounded-md bg-black/25">
+                          {BACKGROUND_MODE_OPTIONS.map((option) => (
+                            <TabsTrigger
+                              key={option.value}
+                              value={option.value}
+                              className="px-1 text-[11px]"
+                            >
+                              {option.label}
+                            </TabsTrigger>
+                          ))}
+                        </TabsList>
+                      </Tabs>
+                    </div>
+
+                    <div className="structure-divider" aria-hidden="true" />
+
+                    <div className="structure-mode-block">
+                      {renderRow('tabBarBackground', false, true)}
+                      <Tabs
+                        value={tabBarIsNull ? 'system' : 'custom'}
+                        onValueChange={(value) => {
+                          if (value === 'system' && !tabBarIsNull) {
+                            onUpdateColor('tabBarBackground', null);
+                          } else if (value === 'custom' && tabBarIsNull) {
                             onUpdateColor('tabBarBackground', fallback);
                           }
                         }}
+                        className="token-mode-bar gap-0"
                       >
-                        自定义
-                      </button>
+                        <TabsList className="grid h-full w-full grid-cols-2 rounded-md bg-black/25">
+                          <TabsTrigger
+                            value="system"
+                            className="text-[11px]"
+                          >
+                            跟随系统
+                          </TabsTrigger>
+                          <TabsTrigger
+                            value="custom"
+                            className="text-[11px]"
+                          >
+                            自定义
+                          </TabsTrigger>
+                        </TabsList>
+                      </Tabs>
                     </div>
-                  </div>
-                </>
-              ) : (
-                group.keys.map((key) =>
-                  renderRow(
-                    key,
-                    group.id === 'category',
-                    group.id === 'control',
-                  ),
-                )
-              )}
-            </div>
-          </section>
-        ))}
-        <div className="panel-bottom-space" />
-      </div>
+                  </>
+                ) : (
+                  group.keys.map((key) =>
+                    renderRow(
+                      key,
+                      group.id === 'category',
+                      group.id === 'control',
+                    ),
+                  )
+                )}
+              </div>
+            </section>
+          ))}
+        </div>
+      </ScrollArea>
     </section>
   );
 }

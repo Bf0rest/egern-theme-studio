@@ -1,12 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SegmentedControl, Theme } from '@radix-ui/themes';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dices, Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
+import { toast } from 'sonner';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
 import { PhonePreview } from './components/PhonePreview';
 import type { ConnectionFilter } from './components/phone/ConnectionsPage';
 import { TokenInspector } from './components/TokenInspector';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { TopBar } from './components/TopBar';
+import { Button } from './components/ui/button';
+import { Separator } from './components/ui/separator';
+import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from './components/ui/tooltip';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerPortal,
+  DrawerTitle,
+} from './components/ui/drawer';
+import { Toaster } from './components/ui/sonner';
 import type {
   BackgroundMode,
   BackgroundModes,
@@ -169,13 +187,11 @@ export default function App() {
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
   const [editingToken, setEditingToken] = useState<TokenKey | null>(null);
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [previewOverride, setPreviewOverride] = useState<{
     key: TokenKey;
     mode: Mode;
     value: string;
   } | null>(null);
-  const toastTimer = useRef<number | null>(null);
   const tier = useViewportTier();
   const [activeTab, setActiveTab] = useState<InteractiveTabId>('analytics');
   const [connectionsOpen, setConnectionsOpen] = useState(false);
@@ -200,25 +216,26 @@ export default function App() {
     setEditingToken(null);
   }, [tier]);
 
+  // Vaul keeps the Radix-dialog modal plumbing, which sets `pointer-events: none`
+  // on <body>. Re-enable it while the non-modal drawer is open so the upper
+  // iPhone preview stays fully interactive behind the sheet.
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const restorePointerEvents = () => {
+      document.body.style.pointerEvents = 'auto';
+    };
+    const frame = window.requestAnimationFrame(restorePointerEvents);
+    const timer = window.setTimeout(restorePointerEvents, 80);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [mobileSheetOpen]);
+
   const { theme, syncs, backgroundModes } = history.present;
 
   const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimer.current !== null) {
-      window.clearTimeout(toastTimer.current);
-    }
-    toastTimer.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimer.current = null;
-    }, 2600);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current !== null) {
-        window.clearTimeout(toastTimer.current);
-      }
-    };
+    toast(message);
   }, []);
 
   useEffect(() => {
@@ -347,7 +364,15 @@ export default function App() {
         setScrollRequest({ section: 'top', nonce: Date.now() });
         return;
       }
-      if (connectionsOpen && (key === 'indigo' || key === 'teal' || key === 'blue' || key === 'purple' || key === 'green' || key === 'red')) {
+      if (
+        connectionsOpen &&
+        (key === 'indigo' ||
+          key === 'teal' ||
+          key === 'blue' ||
+          key === 'purple' ||
+          key === 'green' ||
+          key === 'red')
+      ) {
         return;
       }
       setConnectionsOpen(false);
@@ -605,18 +630,19 @@ export default function App() {
   const stageContent = (
     <>
       <div className="stage-mode-bar">
-        <SegmentedControl.Root
-          className="mode-segments"
-          size="2"
+        <Tabs
           value={mode}
           onValueChange={(value) => {
             if (value === 'dark' || value === 'light') handleModeChange(value);
           }}
+          className="gap-0"
           aria-label="预览与编辑同步模式"
         >
-          <SegmentedControl.Item value="dark">深色</SegmentedControl.Item>
-          <SegmentedControl.Item value="light">浅色</SegmentedControl.Item>
-        </SegmentedControl.Root>
+          <TabsList className="grid h-8 w-[148px] grid-cols-2">
+            <TabsTrigger value="dark">深色</TabsTrigger>
+            <TabsTrigger value="light">浅色</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
       <PhonePreview
         theme={displayTheme}
@@ -635,13 +661,7 @@ export default function App() {
   );
 
   return (
-    <Theme
-      appearance="dark"
-      grayColor="gray"
-      accentColor="indigo"
-      radius="medium"
-      scaling="100%"
-    >
+    <TooltipProvider delayDuration={300}>
       <div className="studio-shell">
         <TopBar
           onReset={handleReset}
@@ -668,148 +688,156 @@ export default function App() {
                   onCloseConnections={handleCloseConnections}
                   scrollRequest={scrollRequest}
                   mobileDock={
-                    !mobileSheetOpen ? (
-                      <nav className="mobile-app-dock" aria-label="快捷工具栏">
-                        <button
-                          type="button"
-                          className="mobile-dock-item"
-                          onClick={handleRollFullTheme}
-                          aria-label="一键生成整套可读配色"
-                        >
-                          <Dices size={20} strokeWidth={1.9} aria-hidden="true" />
-                          <span>随机</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="mobile-dock-item"
-                          disabled={history.past.length === 0}
-                          onClick={handleUndo}
-                          aria-label="撤销"
-                        >
-                          <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
-                          <span>撤销</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="mobile-dock-item"
-                          disabled={history.future.length === 0}
-                          onClick={handleRedo}
-                          aria-label="重做"
-                        >
-                          <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
-                          <span>重做</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="mobile-dock-item is-primary"
-                          onClick={() => setMobileSheetOpen(true)}
-                          aria-label="打开调色与生成工具"
-                        >
-                          <Palette size={20} strokeWidth={2} aria-hidden="true" />
-                          <span>画板</span>
-                        </button>
-                      </nav>
-                    ) : null
+                    <nav className="mobile-dock-grid" aria-label="快捷工具栏">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="mobile-dock-btn"
+                        onClick={handleRollFullTheme}
+                        aria-label="一键生成整套可读配色"
+                      >
+                        <Dices size={20} strokeWidth={1.9} aria-hidden="true" />
+                        <span>随机</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="mobile-dock-btn"
+                        disabled={history.past.length === 0}
+                        onClick={handleUndo}
+                        aria-label="撤销"
+                      >
+                        <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                        <span>撤销</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="mobile-dock-btn"
+                        disabled={history.future.length === 0}
+                        onClick={handleRedo}
+                        aria-label="重做"
+                      >
+                        <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                        <span>重做</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="mobile-dock-btn is-primary"
+                        onClick={() => setMobileSheetOpen(true)}
+                        aria-label="打开调色与生成工具"
+                      >
+                        <Palette size={20} strokeWidth={2} aria-hidden="true" />
+                        <span>画板</span>
+                      </Button>
+                    </nav>
                   }
                   onToggleMode={handleTogglePreviewMode}
                 />
               </section>
 
-              {mobileSheetOpen ? (
-                <section
-                  className="mobile-overlay-sheet"
-                  aria-label="移动端调色与生成浮层"
-                >
-                  <div className="mobile-sheet-header">
-                    <div className="mobile-sheet-top">
-                      <div
-                        className="mobile-tab-segment"
-                        role="tablist"
-                        aria-label="工具页面切换"
-                      >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={mobileTab === 'colors'}
-                          className={`grid-bar-btn${mobileTab === 'colors' ? ' is-active' : ''}`}
-                          onClick={() => setMobileTab('colors')}
+              <Drawer
+                open={mobileSheetOpen}
+                onOpenChange={(open) => {
+                  setMobileSheetOpen(open);
+                  if (!open) setEditingToken(null);
+                }}
+                modal={false}
+              >
+                <DrawerPortal>
+                  <DrawerContent className="mobile-tool-drawer">
+                    <DrawerTitle className="sr-only">
+                      调色与生成工具
+                    </DrawerTitle>
+                    <DrawerDescription className="sr-only">
+                      半屏无遮罩工具抽屉，上半屏 iPhone 预览仍可查看与交互。
+                    </DrawerDescription>
+
+                    <div className="mobile-sheet-header">
+                      <div className="flex items-stretch gap-2">
+                        <Tabs
+                          value={mobileTab}
+                          onValueChange={(value) =>
+                            setMobileTab(value as 'colors' | 'generator')
+                          }
+                          className="min-w-0 flex-1 gap-0"
+                          aria-label="工具页面切换"
                         >
-                          调色
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={mobileTab === 'generator'}
-                          className={`grid-bar-btn${mobileTab === 'generator' ? ' is-active' : ''}`}
-                          onClick={() => setMobileTab('generator')}
-                        >
-                          生成器
-                        </button>
+                          <TabsList className="grid h-10 w-full grid-cols-2">
+                            <TabsTrigger value="colors">调色</TabsTrigger>
+                            <TabsTrigger value="generator">生成器</TabsTrigger>
+                          </TabsList>
+                        </Tabs>
+                        <DrawerClose asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="size-10 shrink-0"
+                            aria-label="收起工具面板"
+                          >
+                            <X size={18} aria-hidden="true" />
+                          </Button>
+                        </DrawerClose>
                       </div>
 
-                      <button
-                        type="button"
-                        className="grid-bar-btn mobile-close-btn"
-                        onClick={() => {
-                          setEditingToken(null);
-                          setMobileSheetOpen(false);
-                        }}
-                        title="收起工具面板"
-                        aria-label="收起工具面板"
+                      <div
+                        className="grid grid-cols-3 gap-2"
+                        role="group"
+                        aria-label="页面快捷操作"
                       >
-                        <X size={18} aria-hidden="true" />
-                      </button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-9 w-full text-xs"
+                          disabled={history.past.length === 0}
+                          onClick={handleUndo}
+                          aria-label="撤销"
+                        >
+                          <Undo2 size={16} aria-hidden="true" />
+                          <span>撤销</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-9 w-full text-xs"
+                          disabled={history.future.length === 0}
+                          onClick={handleRedo}
+                          aria-label="重做"
+                        >
+                          <Redo2 size={16} aria-hidden="true" />
+                          <span>重做</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-9 w-full text-xs"
+                          onClick={handleTogglePreviewMode}
+                          aria-label={
+                            mode === 'dark'
+                              ? '当前深色模式，切换浅色模式'
+                              : '当前浅色模式，切换深色模式'
+                          }
+                        >
+                          {mode === 'dark' ? (
+                            <Moon size={16} aria-hidden="true" />
+                          ) : (
+                            <Sun size={16} aria-hidden="true" />
+                          )}
+                          <span>{mode === 'dark' ? '深色' : '浅色'}</span>
+                        </Button>
+                      </div>
                     </div>
 
-                    <div
-                      className="grid-action-bar mobile-tool-bar"
-                      role="group"
-                      aria-label="页面快捷操作"
-                    >
-                      <button
-                        type="button"
-                        className="grid-bar-btn"
-                        disabled={history.past.length === 0}
-                        onClick={handleUndo}
-                        title="撤销"
-                        aria-label="撤销"
-                      >
-                        <Undo2 size={16} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="grid-bar-btn"
-                        disabled={history.future.length === 0}
-                        onClick={handleRedo}
-                        title="重做"
-                        aria-label="重做"
-                      >
-                        <Redo2 size={16} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="grid-bar-btn"
-                        onClick={handleTogglePreviewMode}
-                        title={mode === 'dark' ? '当前深色，点击切换浅色模式' : '当前浅色，点击切换深色模式'}
-                        aria-label={mode === 'dark' ? '当前深色模式，切换浅色模式' : '当前浅色模式，切换深色模式'}
-                      >
-                        {mode === 'dark' ? (
-                          <Moon size={16} aria-hidden="true" />
-                        ) : (
-                          <Sun size={16} aria-hidden="true" />
-                        )}
-                        <span>{mode === 'dark' ? '深色' : '浅色'}</span>
-                      </button>
+                    <div className="mobile-sheet-body">
+                      {mobileTab === 'colors'
+                        ? renderInspector(true)
+                        : renderGenerator(true)}
                     </div>
-                  </div>
-
-                  <div className="mobile-sheet-body">
-                    {mobileTab === 'colors'
-                      ? renderInspector(true)
-                      : renderGenerator(true)}
-                  </div>
-                </section>
-              ) : null}
+                  </DrawerContent>
+                </DrawerPortal>
+              </Drawer>
             </div>
           ) : (
             <div className="studio-layout">
@@ -821,39 +849,65 @@ export default function App() {
                 {stageContent}
 
                 <div className="stage-bottom-bar">
-                  <div className="stage-history-pill" role="group" aria-label="历史操作">
-                    <button
-                      type="button"
-                      className="history-btn"
-                      disabled={history.past.length === 0}
-                      onClick={handleUndo}
-                      title="撤销 · Ctrl/Cmd + Z"
-                      aria-label="撤销"
-                    >
-                      <Undo2 size={17} />
-                    </button>
-                    <span className="history-divider" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="history-btn"
-                      disabled={history.future.length === 0}
-                      onClick={handleRedo}
-                      title="重做 · Ctrl/Cmd + Shift + Z"
-                      aria-label="重做"
-                    >
-                      <Redo2 size={17} />
-                    </button>
-                  </div>
+                  <div className="stage-toolbar">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-9"
+                          disabled={history.past.length === 0}
+                          onClick={handleUndo}
+                          aria-label="撤销"
+                        >
+                          <Undo2 size={17} aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>撤销 · Ctrl/Cmd + Z</TooltipContent>
+                    </Tooltip>
 
-                  <button
-                    type="button"
-                    className="stage-roll-btn"
-                    aria-label="一键生成整套配色"
-                    title="一键生成整套可读配色"
-                    onClick={handleRollFullTheme}
-                  >
-                    <Dices size={17} strokeWidth={2} aria-hidden="true" />
-                  </button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-9"
+                          disabled={history.future.length === 0}
+                          onClick={handleRedo}
+                          aria-label="重做"
+                        >
+                          <Redo2 size={17} aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        重做 · Ctrl/Cmd + Shift + Z
+                      </TooltipContent>
+                    </Tooltip>
+
+                    <Separator orientation="vertical" className="mx-1 h-6" />
+
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-9"
+                          onClick={handleRollFullTheme}
+                          aria-label="一键生成整套配色"
+                        >
+                          <Dices
+                            size={17}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>一键生成整套可读配色</TooltipContent>
+                    </Tooltip>
+                  </div>
                 </div>
               </section>
 
@@ -864,12 +918,8 @@ export default function App() {
           )}
         </main>
 
-        {toast ? (
-          <div className="studio-toast" role="status" aria-live="polite">
-            {toast}
-          </div>
-        ) : null}
+        <Toaster theme="dark" position="bottom-center" offset={{ bottom: 96 }} />
       </div>
-    </Theme>
+    </TooltipProvider>
   );
 }

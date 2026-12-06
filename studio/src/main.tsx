@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@radix-ui/themes/styles.css';
+import './styles/tailwind.css';
 import './styles/shell.css';
 import './styles/phone.css';
 import App from './App';

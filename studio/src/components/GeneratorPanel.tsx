@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Select } from '@radix-ui/themes';
 import { Lock, RotateCcw, Shuffle } from 'lucide-react';
 import { contrastInk } from '../lib/color';
+import { cn } from '../lib/utils';
 import type { CategoryKey, Mode, ThemeLocks, ThemeState } from '../theme/model';
 import { CATEGORY_KEYS, NON_STRUCTURE_KEYS } from '../theme/model';
 import type {
@@ -13,6 +13,26 @@ import type {
 } from '../theme/generator';
 import { generatePalette } from '../theme/generator';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Label } from './ui/label';
+import { RadioGroup, RadioGroupItem } from './ui/radio-group';
+import { ScrollArea } from './ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
+import { Slider } from './ui/slider';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui/tooltip';
 
 interface GeneratorPanelProps {
   theme: ThemeState;
@@ -70,6 +90,24 @@ const CONTRAST_OPTIONS: ReadonlyArray<{
 
 const MODE_TEXT: Record<Mode, string> = { light: '浅色', dark: '深色' };
 
+const ANCHOR_LABELS: Record<string, string> = {
+  seed: '自定义主色',
+  accent: 'accent（按钮强调）',
+  blue: 'blue 蓝色',
+  green: 'green 绿色',
+  orange: 'orange 橙色',
+  purple: 'purple 紫色',
+  red: 'red 红色',
+  cyan: 'cyan 青色',
+  indigo: 'indigo 靛蓝',
+  teal: 'teal 青绿',
+  yellow: 'yellow 黄色',
+};
+
+function anchorLabel(value: string): string {
+  return ANCHOR_LABELS[value] ?? value;
+}
+
 export function GeneratorPanel({
   theme,
   mode,
@@ -97,8 +135,6 @@ export function GeneratorPanel({
   const indigoHex =
     theme.colors.indigo[mode] ?? theme.colors.accent[mode] ?? '#5956EB';
 
-  const anchorHex =
-    anchor === 'seed' ? seed : theme.colors[anchor][mode] ?? indigoHex;
   const canAutoApply = strategy === 'semantic' || materialVariant !== null;
 
   const applyPalette = (
@@ -158,41 +194,60 @@ export function GeneratorPanel({
     }
   };
 
+  const handleRoll = () => {
+    const nextVariation = Math.floor(Math.random() * 1_000_000);
+    setVariation(nextVariation);
+    if (strategy === 'custom') {
+      const activeVariant = materialVariant ?? 'tonalSpot';
+      if (!materialVariant) setMaterialVariant(activeVariant);
+      applyPalette({
+        strategy: 'custom',
+        materialVariant: activeVariant,
+        variation: nextVariation,
+      });
+    } else {
+      applyPalette({ strategy: 'semantic', variation: nextVariation });
+    }
+  };
+
+  const handleRestore = () => {
+    setMaterialVariant(null);
+    setContrastLevel(0);
+    setLightnessShift(0);
+    setChromaShift(0);
+    onRestoreDefaults();
+    onToast('9 个分类色已还原');
+  };
+
   return (
     <section className="side-panel generator-panel" aria-label="配色生成器">
       {!hideHeader ? (
         <header className="panel-head">
           <div className="panel-head-left">
             <h2 className="panel-title">配色生成器</h2>
-            <span className="mode-chip">{MODE_TEXT[mode]}</span>
+            <Badge variant="secondary">{MODE_TEXT[mode]}</Badge>
           </div>
         </header>
       ) : null}
 
-      <div className="generator-scroll">
+      <ScrollArea className="min-h-0 flex-1" type="hover">
         <div className="gen-body">
           <section className="gen-section">
-            <div
-              className="grid-action-bar gen-style-bar"
-              role="tablist"
-              aria-label="配色生成方式"
+            <Tabs
+              value={strategy}
+              onValueChange={(value) =>
+                setStrategy(value as GeneratorStrategy)
+              }
+              className="gap-0"
             >
-              {STRATEGY_OPTIONS.map((option) => {
-                const active = strategy === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={`grid-bar-btn${active ? ' is-active' : ''}`}
-                    onClick={() => setStrategy(option.value)}
-                  >
+              <TabsList className="grid h-8 w-full grid-cols-2">
+                {STRATEGY_OPTIONS.map((option) => (
+                  <TabsTrigger key={option.value} value={option.value}>
                     {option.label}
-                  </button>
-                );
-              })}
-            </div>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </section>
 
           {strategy === 'semantic' ? (
@@ -201,33 +256,35 @@ export function GeneratorPanel({
                 <span className="gen-label">风格</span>
                 <span className="gen-sub-hint">保持各色键语义</span>
               </div>
-              <div
-                className="grid-action-bar gen-style-bar"
-                role="radiogroup"
-                aria-label="语义配色风格"
+              <Tabs
+                value={semanticStyle}
+                onValueChange={(value) => {
+                  const next = value as SemanticStyle;
+                  setSemanticStyle(next);
+                  applyPalette(
+                    { strategy: 'semantic', semanticStyle: next },
+                    {
+                      toastLabel: `已应用「按语义 · ${
+                        SEMANTIC_STYLE_OPTIONS.find((o) => o.value === next)
+                          ?.label ?? next
+                      }」`,
+                    },
+                  );
+                }}
+                className="gap-0"
               >
-                {SEMANTIC_STYLE_OPTIONS.map((option) => {
-                  const active = semanticStyle === option.value;
-                  return (
-                    <button
+                <TabsList className="grid h-8 w-full grid-cols-4">
+                  {SEMANTIC_STYLE_OPTIONS.map((option) => (
+                    <TabsTrigger
                       key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      className={`grid-bar-btn${active ? ' is-active' : ''}`}
-                      onClick={() => {
-                        setSemanticStyle(option.value);
-                        applyPalette(
-                          { strategy: 'semantic', semanticStyle: option.value },
-                          { toastLabel: `已应用「按语义 · ${option.label}」` },
-                        );
-                      }}
+                      value={option.value}
+                      className="px-1 text-[11px]"
                     >
                       {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
             </section>
           ) : (
             <>
@@ -236,8 +293,7 @@ export function GeneratorPanel({
                   <span className="gen-label">基准色</span>
                   <span className="gen-sub-hint">Material 主源色</span>
                 </div>
-                <Select.Root
-                  size="2"
+                <Select
                   value={anchor}
                   onValueChange={(value) => {
                     const next = value as GeneratorAnchor;
@@ -245,39 +301,30 @@ export function GeneratorPanel({
                     if (materialVariant) applyPalette({ anchor: next });
                   }}
                 >
-                  <Select.Trigger
-                    className="anchor-select-trigger"
-                    aria-label="选择基准色"
-                  >
-                    <span className="anchor-option">
-                      <span
-                        className="anchor-dot"
-                        style={{ background: anchorHex }}
-                        aria-hidden="true"
-                      />
-                      <span>{anchor === 'seed' ? '自定义主色' : anchor}</span>
-                      <span className="anchor-opt-hex tabular">{anchorHex}</span>
-                    </span>
-                  </Select.Trigger>
-                  <Select.Content position="popper" align="start">
+                  <SelectTrigger aria-label="选择基准色">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
                     {NON_STRUCTURE_KEYS.map((key) => {
                       const hex = theme.colors[key][mode] ?? indigoHex;
                       return (
-                        <Select.Item key={key} value={key}>
+                        <SelectItem key={key} value={key}>
                           <span className="anchor-option">
                             <span
                               className="anchor-dot"
                               style={{ background: hex }}
                               aria-hidden="true"
                             />
-                            <span>{key}</span>
-                            <span className="anchor-opt-hex tabular">{hex}</span>
+                            <span>{anchorLabel(key)}</span>
+                            <span className="anchor-opt-hex tabular">
+                              {hex}
+                            </span>
                           </span>
-                        </Select.Item>
+                        </SelectItem>
                       );
                     })}
-                    <Select.Separator />
-                    <Select.Item value="seed">
+                    <SelectSeparator />
+                    <SelectItem value="seed">
                       <span className="anchor-option">
                         <span
                           className="anchor-dot"
@@ -285,10 +332,11 @@ export function GeneratorPanel({
                           aria-hidden="true"
                         />
                         <span>自定义主色</span>
+                        <span className="anchor-opt-hex tabular">{seed}</span>
                       </span>
-                    </Select.Item>
-                  </Select.Content>
-                </Select.Root>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
 
                 {anchor === 'seed' ? (
                   <div className="seed-block">
@@ -311,138 +359,136 @@ export function GeneratorPanel({
                   <span className="gen-label">Material 方案</span>
                   <span className="gen-sub-hint">HCT 动态配色</span>
                 </div>
-                <div
-                  className="harmony-grid"
-                  role="radiogroup"
-                  aria-label="Material 配色方案"
+                <RadioGroup
+                  value={materialVariant ?? ''}
+                  onValueChange={(value) => {
+                    const next = value as MaterialSchemeVariant;
+                    setMaterialVariant(next);
+                    applyPalette(
+                      { strategy: 'custom', materialVariant: next },
+                      {
+                        toastLabel: `已应用「${
+                          MATERIAL_SCHEME_OPTIONS.find(
+                            (o) => o.value === next,
+                          )?.label ?? next
+                        }」方案`,
+                      },
+                    );
+                  }}
+                  className="grid grid-cols-3 gap-2"
                 >
                   {MATERIAL_SCHEME_OPTIONS.map((option) => {
-                    const active = materialVariant === option.value;
+                    const id = `material-scheme-${option.value}`;
+                    const checked = materialVariant === option.value;
                     return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        title={option.hint}
-                        className={`harmony-btn${active ? ' is-active' : ''}`}
-                        onClick={() => {
-                          setMaterialVariant(option.value);
-                          applyPalette(
-                            { strategy: 'custom', materialVariant: option.value },
-                            { toastLabel: `已应用「${option.label}」方案` },
-                          );
-                        }}
-                      >
-                        {option.label}
-                      </button>
+                      <div key={option.value} className="relative">
+                        <RadioGroupItem
+                          id={id}
+                          value={option.value}
+                          className="peer sr-only"
+                        />
+                        <Label
+                          htmlFor={id}
+                          title={option.hint}
+                          className={cn(
+                            'flex h-9 w-full cursor-pointer items-center justify-center rounded-md border px-2 text-center text-xs font-medium whitespace-nowrap transition-colors',
+                            checked
+                              ? 'border-indigo-500/70 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/20 hover:text-indigo-100'
+                              : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200',
+                          )}
+                        >
+                          {option.label}
+                        </Label>
+                      </div>
                     );
                   })}
-                </div>
+                </RadioGroup>
               </section>
 
               <section className="gen-section">
                 <span className="gen-label">对比度</span>
-                <div
-                  className="grid-action-bar gen-style-bar"
-                  role="radiogroup"
-                  aria-label="Material 对比度"
+                <Tabs
+                  value={String(contrastLevel)}
+                  onValueChange={(value) => {
+                    const next = Number(value) as MaterialContrastLevel;
+                    setContrastLevel(next);
+                    if (materialVariant) {
+                      applyPalette({
+                        strategy: 'custom',
+                        contrastLevel: next,
+                      });
+                    }
+                  }}
+                  className="gap-0"
                 >
-                  {CONTRAST_OPTIONS.map((option) => {
-                    const active = contrastLevel === option.value;
-                    return (
-                      <button
+                  <TabsList className="grid h-8 w-full grid-cols-3">
+                    {CONTRAST_OPTIONS.map((option) => (
+                      <TabsTrigger
                         key={option.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`grid-bar-btn${active ? ' is-active' : ''}`}
-                        onClick={() => {
-                          setContrastLevel(option.value);
-                          if (materialVariant) {
-                            applyPalette({
-                              strategy: 'custom',
-                              contrastLevel: option.value,
-                            });
-                          }
-                        }}
+                        value={String(option.value)}
                       >
                         {option.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
               </section>
             </>
           )}
 
           <section className="gen-section">
             <div className="gen-sliders">
-              <label className="gen-slider-row">
+              <div className="gen-slider-row">
                 <span className="gen-slider-meta">
                   <span className="gen-label">明度（深浅）</span>
                   <span className="gen-slider-val tabular">
                     {lightnessShift > 0 ? `+${lightnessShift}` : lightnessShift}
                   </span>
                 </span>
-                <input
-                  type="range"
-                  className="gen-range"
+                <Slider
                   min={-15}
                   max={15}
                   step={1}
-                  value={lightnessShift}
+                  value={[lightnessShift]}
                   aria-label="明度微调"
-                  onChange={(event) => setLightnessShift(Number(event.target.value))}
-                  onPointerUp={(event) => {
-                    if (canAutoApply) {
-                      applyPalette({
-                        lightnessShift: Number(event.currentTarget.value),
-                      });
+                  onValueChange={(next) => {
+                    if (typeof next[0] === 'number') {
+                      setLightnessShift(next[0]);
                     }
                   }}
-                  onKeyUp={(event) => {
-                    if (canAutoApply) {
-                      applyPalette({
-                        lightnessShift: Number(event.currentTarget.value),
-                      });
+                  onValueCommit={(next) => {
+                    if (canAutoApply && typeof next[0] === 'number') {
+                      applyPalette({ lightnessShift: next[0] });
                     }
                   }}
                 />
-              </label>
+              </div>
 
-              <label className="gen-slider-row">
+              <div className="gen-slider-row">
                 <span className="gen-slider-meta">
                   <span className="gen-label">饱和度</span>
                   <span className="gen-slider-val tabular">
                     {chromaShift > 0 ? `+${chromaShift}%` : `${chromaShift}%`}
                   </span>
                 </span>
-                <input
-                  type="range"
-                  className="gen-range"
+                <Slider
                   min={-40}
                   max={40}
                   step={5}
-                  value={chromaShift}
+                  value={[chromaShift]}
                   aria-label="饱和度微调"
-                  onChange={(event) => setChromaShift(Number(event.target.value))}
-                  onPointerUp={(event) => {
-                    if (canAutoApply) {
-                      applyPalette({
-                        chromaShift: Number(event.currentTarget.value),
-                      });
+                  onValueChange={(next) => {
+                    if (typeof next[0] === 'number') {
+                      setChromaShift(next[0]);
                     }
                   }}
-                  onKeyUp={(event) => {
-                    if (canAutoApply) {
-                      applyPalette({
-                        chromaShift: Number(event.currentTarget.value),
-                      });
+                  onValueCommit={(next) => {
+                    if (canAutoApply && typeof next[0] === 'number') {
+                      applyPalette({ chromaShift: next[0] });
                     }
                   }}
                 />
-              </label>
+              </div>
             </div>
           </section>
 
@@ -453,81 +499,96 @@ export function GeneratorPanel({
               </span>
               <span className="gen-sub-hint">点击色块锁定</span>
             </div>
-            <div className="palette-strip" aria-label="分类色卡（点击色块可锁定）">
+            <div
+              className="palette-strip"
+              aria-label="分类色卡（点击色块可锁定）"
+            >
               {CATEGORY_KEYS.map((key) => {
                 const color = theme.colors[key][mode] ?? indigoHex;
                 const locked = locks[key];
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`palette-row${locked ? ' is-locked' : ''}`}
-                    style={{ background: color, color: contrastInk(color) }}
-                    title={`${key} ${color}${locked ? ' · 已锁定（点击解锁）' : '（点击锁定）'}`}
-                    aria-pressed={locked}
-                    aria-label={`${locked ? '解锁' : '锁定'} ${key}`}
-                    onClick={() => onToggleLock(key)}
-                  >
-                    <span className="palette-row-name">{key}</span>
-                    {locked ? (
-                      <span className="palette-lock-badge" aria-hidden="true">
-                        <Lock size={11} strokeWidth={2.4} />
-                      </span>
-                    ) : null}
-                    <span className="palette-row-hex tabular">{color}</span>
-                  </button>
+                  <Tooltip key={key}>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className={`palette-row${locked ? ' is-locked' : ''}`}
+                        style={{
+                          background: color,
+                          color: contrastInk(color),
+                        }}
+                        title={`${key} ${color}${locked ? ' · 已锁定（点击解锁）' : '（点击锁定）'}`}
+                        aria-pressed={locked}
+                        aria-label={`${locked ? '解锁' : '锁定'} ${key}`}
+                        onClick={() => onToggleLock(key)}
+                      >
+                        <span className="palette-row-name">{key}</span>
+                        {locked ? (
+                          <span
+                            className="palette-lock-badge"
+                            aria-hidden="true"
+                          >
+                            <Lock size={11} strokeWidth={2.4} />
+                          </span>
+                        ) : null}
+                        <span className="palette-row-hex tabular">
+                          {color}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {key} {color}
+                      {locked ? ' · 已锁定（点击解锁）' : '（点击锁定）'}
+                    </TooltipContent>
+                  </Tooltip>
                 );
               })}
             </div>
           </section>
 
-          <div className="grid-action-bar gen-action-bar" role="group" aria-label="配色生成操作">
-            <button
-              type="button"
-              className="grid-bar-btn is-primary"
-              title={
-                strategy === 'semantic'
+          <div className="grid grid-cols-2 gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9 w-full"
+                  title={
+                    strategy === 'semantic'
+                      ? '在各自语义色域内随机换一组配色'
+                      : '在当前 Material 方案内随机换一组配色'
+                  }
+                  onClick={handleRoll}
+                >
+                  <Shuffle aria-hidden="true" />
+                  <span>换一批</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {strategy === 'semantic'
                   ? '在各自语义色域内随机换一组配色'
-                  : '在当前 Material 方案内随机换一组配色'
-              }
-              onClick={() => {
-                const nextVariation = Math.floor(Math.random() * 1_000_000);
-                setVariation(nextVariation);
-                if (strategy === 'custom') {
-                  const activeVariant = materialVariant ?? 'tonalSpot';
-                  if (!materialVariant) setMaterialVariant(activeVariant);
-                  applyPalette({
-                    strategy: 'custom',
-                    materialVariant: activeVariant,
-                    variation: nextVariation,
-                  });
-                } else {
-                  applyPalette({ strategy: 'semantic', variation: nextVariation });
-                }
-              }}
-            >
-              <Shuffle size={14} aria-hidden="true" />
-              <span>换一批</span>
-            </button>
-            <button
-              type="button"
-              className="grid-bar-btn"
-              title="将 9 个分类色还原为默认值"
-              onClick={() => {
-                setMaterialVariant(null);
-                setContrastLevel(0);
-                setLightnessShift(0);
-                setChromaShift(0);
-                onRestoreDefaults();
-                onToast('9 个分类色已还原');
-              }}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              <span>还原默认</span>
-            </button>
+                  : '在当前 Material 方案内随机换一组配色'}
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 w-full"
+                  title="将 9 个分类色还原为默认值"
+                  onClick={handleRestore}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  <span>还原默认</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>将 9 个分类色还原为默认值</TooltipContent>
+            </Tooltip>
           </div>
         </div>
-      </div>
+      </ScrollArea>
     </section>
   );
 }

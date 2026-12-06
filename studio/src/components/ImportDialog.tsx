@@ -1,27 +1,30 @@
-import { useState } from 'react';
-import {
-  Button,
-  Dialog,
-  Text,
-  TextArea,
-} from '@radix-ui/themes';
-import { ClipboardPaste } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import type { ThemeState } from '../theme/model';
 import {
   createPresetTheme,
   parseImportedTheme,
   serializeTheme,
 } from '../theme/model';
+import { Button } from './ui/button';
+import { Textarea } from './ui/textarea';
+import { Alert, AlertDescription } from './ui/alert';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 
 interface ImportDialogProps {
   onImport: (theme: ThemeState) => void;
-  triggerClassName?: string;
+  trigger: (props: { onClick: () => void }) => ReactNode;
 }
 
-export function ImportDialog({
-  onImport,
-  triggerClassName,
-}: ImportDialogProps) {
+export function ImportDialog({ onImport, trigger }: ImportDialogProps) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,35 +50,22 @@ export function ImportDialog({
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
-      <Dialog.Trigger>
-        <button
-          type="button"
-          className={triggerClassName ?? 'grid-bar-btn'}
-          title="粘贴导入 Egern 主题 JSON"
-          aria-label="粘贴导入主题 JSON"
-        >
-          <ClipboardPaste size={14} aria-hidden="true" />
-          <span>粘贴导入</span>
-        </button>
-      </Dialog.Trigger>
-      <Dialog.Content
-        className="paste-dialog"
-        style={{ maxWidth: 560 }}
-        aria-label="粘贴导入主题 JSON"
-      >
-        <Dialog.Title className="dialog-title">粘贴导入</Dialog.Title>
-        <Dialog.Description size="2" className="dialog-description">
-          粘贴从 Egern 导出的完整主题 JSON。
-        </Dialog.Description>
-        <div className="import-toolbar">
-          <Text size="2" className="dialog-hint">
-            可先填入一份完整模板再修改
-          </Text>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      {trigger({ onClick: () => setOpen(true) })}
+      <DialogContent className="max-w-[560px]" aria-label="粘贴导入主题 JSON">
+        <DialogHeader>
+          <DialogTitle>粘贴导入</DialogTitle>
+          <DialogDescription>
+            粘贴从 Egern 导出的完整主题 JSON。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-zinc-500">可先填入一份完整模板再修改</span>
           <Button
-            size="2"
+            type="button"
             variant="ghost"
-            color="gray"
+            size="sm"
             onClick={() => {
               setValue(serializeTheme(createPresetTheme()));
               setError(null);
@@ -84,8 +74,9 @@ export function ImportDialog({
             填入默认模板
           </Button>
         </div>
-        <TextArea
-          className="import-textarea"
+
+        <Textarea
+          className="h-[212px] resize-y font-mono text-[13px] leading-relaxed"
           value={value}
           onChange={(event) => {
             setValue(event.target.value);
@@ -96,31 +87,34 @@ export function ImportDialog({
           aria-label="主题 JSON"
           spellCheck={false}
         />
+
         {error ? (
-          <div className="form-error" role="alert">
-            <Text size="2">{error}</Text>
-          </div>
+          <Alert variant="destructive">
+            <AlertTriangle />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         ) : (
-          <Text size="2" className="dialog-hint">
+          <p className="text-xs text-zinc-500">
             导入后可在工作台实时预览并继续微调。
-          </Text>
+          </p>
         )}
-        <div className="dialog-actions">
-          <Dialog.Close>
-            <Button size="2" variant="soft" color="gray">
+
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="secondary" size="sm">
               取消
             </Button>
-          </Dialog.Close>
+          </DialogClose>
           <Button
-            size="2"
-            variant="solid"
+            type="button"
+            size="sm"
             disabled={value.trim().length === 0}
             onClick={handleImport}
           >
             导入主题
           </Button>
-        </div>
-      </Dialog.Content>
-    </Dialog.Root>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
