@@ -39,6 +39,7 @@ export interface PhonePreviewProps {
   onCloseConnections?: () => void;
   scrollRequest?: ScrollRequest | null;
   mobileDock?: ReactNode;
+  enableTouchDoubleTap?: boolean;
   autoResetKey?: boolean | number;
   onToggleMode?: () => void;
 }
@@ -97,23 +98,26 @@ export function PhonePreview({
   onCloseConnections,
   scrollRequest,
   mobileDock,
+  enableTouchDoubleTap = false,
   autoResetKey,
   onToggleMode,
 }: PhonePreviewProps) {
   const [stopped, setStopped] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [fitScale, setFitScale] = useState(0.76);
-  const [currentScale, setCurrentScale] = useState(0.76);
+  const [isAtFit, setIsAtFit] = useState(true);
   const [zoomHudVisible, setZoomHudVisible] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const hudLabelRef = useRef<HTMLSpanElement>(null);
   const zoomRef = useRef<ReactZoomPanPinchRef | null>(null);
   const fitScaleRef = useRef(0.76);
   const scaleRef = useRef(0.76);
+  const isAtFitRef = useRef(true);
   const zoomHudTimerRef = useRef<number | null>(null);
   const suppressHudRef = useRef(true);
   const hasMeasuredRef = useRef(false);
-  const forceFitUntilRef = useRef(0);
+  const animatingFitRef = useRef<number | null>(null);
   const lastAutoResetKeyRef = useRef(autoResetKey);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -127,6 +131,28 @@ export function PhonePreview({
     settings: 0,
   });
 
+  const prefersReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const syncScaleUi = (
+    nextScale: number,
+    targetFit = fitScaleRef.current,
+    forceAtFitSync = false,
+  ) => {
+    scaleRef.current = nextScale;
+    if (hudLabelRef.current) {
+      hudLabelRef.current.textContent = `${Math.round(nextScale * 100)}%`;
+    }
+    // 抽屉开关的 GPU 补间进行中跳过 isAtFit 切换，保证整个 320ms 动画零 React 重渲染。
+    if (!forceAtFitSync && animatingFitRef.current !== null) return;
+    const nextAtFit = Math.abs(nextScale - targetFit) <= 0.04;
+    if (nextAtFit !== isAtFitRef.current) {
+      isAtFitRef.current = nextAtFit;
+      setIsAtFit(nextAtFit);
+    }
+  };
+
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -134,6 +160,13 @@ export function PhonePreview({
       const rect = stage.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const nextFit = computeFitScale(rect.width, rect.height);
+      // 抽屉开关的 GPU 补间动画已锁定同一目标比例，跳过同帧 ResizeObserver 重复复位以免打断动画。
+      if (
+        animatingFitRef.current !== null &&
+        Math.abs(nextFit - animatingFitRef.current) <= 0.002
+      ) {
+        return;
+      }
       const zoom = zoomRef.current;
       const activeScale =
         zoom && Number.isFinite(zoom.state?.scale)
@@ -141,13 +174,12 @@ export function PhonePreview({
           : scaleRef.current;
       const wasAtFit = Math.abs(activeScale - fitScaleRef.current) <= 0.04;
       const isFirstMeasure = !hasMeasuredRef.current;
-      const isForcedFit = performance.now() <= forceFitUntilRef.current;
 
       fitScaleRef.current = nextFit;
       setFitScale((prev) => (prev === nextFit ? prev : nextFit));
 
-      // 仅在首次测量、抽屉开关触发的强制适配窗口内、或用户仍停在适配比例时重置视图；手动缩放时保留当前状态。
-      if (!zoom || (!isFirstMeasure && !wasAtFit && !isForcedFit)) return;
+      // 仅在首次测量或用户仍停在适配比例时重置视图；手动缩放时保留当前状态。
+      if (!zoom || (!isFirstMeasure && !wasAtFit)) return;
 
       hasMeasuredRef.current = true;
       suppressHudRef.current = true;
@@ -156,8 +188,7 @@ export function PhonePreview({
         Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
           ? zoom.state.scale
           : nextFit;
-      scaleRef.current = rendered;
-      setCurrentScale(rendered);
+      syncScaleUi(rendered, nextFit);
       window.requestAnimationFrame(() => {
         suppressHudRef.current = false;
       });
@@ -168,37 +199,48 @@ export function PhonePreview({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastAutoResetKeyRef.current === autoResetKey) return;
     lastAutoResetKeyRef.current = autoResetKey;
-    // 抽屉弹出/收回期间（含 280ms 舞台高度过渡）强制跟随容器适配并静默复位，不弹缩放 HUD。
-    forceFitUntilRef.current = performance.now() + 450;
-    const syncToCurrentStage = () => {
-      const stage = stageRef.current;
-      const zoom = zoomRef.current;
-      if (!stage || !zoom) return;
-      const rect = stage.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const nextFit = computeFitScale(rect.width, rect.height);
-      fitScaleRef.current = nextFit;
-      setFitScale((prev) => (prev === nextFit ? prev : nextFit));
-      suppressHudRef.current = true;
-      zoom.centerView(nextFit, 0);
-      const rendered =
-        Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
-          ? zoom.state.scale
-          : nextFit;
-      scaleRef.current = rendered;
-      setCurrentScale(rendered);
-      window.requestAnimationFrame(() => {
-        suppressHudRef.current = false;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const nextFit = computeFitScale(rect.width, rect.height);
+    const duration = prefersReducedMotion() ? 0 : 320;
+    fitScaleRef.current = nextFit;
+    animatingFitRef.current = nextFit;
+    setFitScale((prev) => (prev === nextFit ? prev : nextFit));
+    suppressHudRef.current = true;
+
+    let raf2 = 0;
+    let settleTimer: number | null = null;
+    // 双帧延迟：第 1 帧让 react-zoom-pan-pinch 自身的 ResizeObserver 完成测量与对界（避免同帧
+    // handleResizeAlignment 取消我们的动画），第 2 帧再启动不受打断的 320ms GPU 补间。
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const zoom = zoomRef.current;
+        if (!zoom) return;
+        zoom.centerView(nextFit, duration, 'easeOut');
+        settleTimer = window.setTimeout(() => {
+          animatingFitRef.current = null;
+          suppressHudRef.current = false;
+          const rendered =
+            Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
+              ? zoom.state.scale
+              : nextFit;
+          syncScaleUi(rendered, nextFit, true);
+        }, duration + 60);
       });
-    };
-    const rafId = window.requestAnimationFrame(syncToCurrentStage);
-    const settleTimer = window.setTimeout(syncToCurrentStage, 320);
+    });
+
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(settleTimer);
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      animatingFitRef.current = null;
+      suppressHudRef.current = false;
     };
   }, [autoResetKey]);
 
@@ -312,20 +354,30 @@ export function PhonePreview({
     onTabChange(tab);
   };
 
-  const page =
-    activeTab === 'analytics' ? (
-      isConnections ? (
-        <ConnectionsPage initialFilter={connectionsFilter} />
+  const page = useMemo(
+    () =>
+      activeTab === 'analytics' ? (
+        isConnections ? (
+          <ConnectionsPage initialFilter={connectionsFilter} />
+        ) : (
+          <AnalyticsPage onOpenConnections={onOpenConnections} />
+        )
+      ) : activeTab === 'policies' ? (
+        <PoliciesPage />
+      ) : activeTab === 'tools' ? (
+        <ToolsPage />
       ) : (
-        <AnalyticsPage onOpenConnections={onOpenConnections} />
-      )
-    ) : activeTab === 'policies' ? (
-      <PoliciesPage />
-    ) : activeTab === 'tools' ? (
-      <ToolsPage />
-    ) : (
-      <SettingsPage mode={mode} onToggleMode={onToggleMode} />
-    );
+        <SettingsPage mode={mode} onToggleMode={onToggleMode} />
+      ),
+    [
+      activeTab,
+      connectionsFilter,
+      isConnections,
+      mode,
+      onOpenConnections,
+      onToggleMode,
+    ],
+  );
 
   useEffect(() => {
     return () => {
@@ -357,16 +409,14 @@ export function PhonePreview({
     const nextFit = fitScaleRef.current;
     const instance = zoomRef.current;
     if (!instance) return;
-    instance.centerView(nextFit, 180);
-    // 等 180ms 复位动画结束后再同步一次最终真实比例，避免中途抢写状态或触发重渲染打断动画。
+    const duration = prefersReducedMotion() ? 0 : 200;
+    instance.centerView(nextFit, duration, 'easeOut');
     window.setTimeout(() => {
       const rendered = readRenderedScale(nextFit);
-      scaleRef.current = rendered;
-      setCurrentScale(rendered);
-    }, 220);
+      syncScaleUi(rendered, nextFit);
+    }, duration + 40);
   };
 
-  const isAtFit = Math.abs(currentScale - fitScale) <= 0.04;
   const panningConfig = useMemo(
     () => ({
       excluded: isAtFit
@@ -402,6 +452,7 @@ export function PhonePreview({
   const doubleClickConfig = useMemo(() => ({ disabled: true }), []);
 
   const isMobileDock = mobileDock != null;
+  const useTouchDoubleTap = enableTouchDoubleTap || isMobileDock;
 
   const handleStageTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
     const touch = event.touches[0];
@@ -426,7 +477,7 @@ export function PhonePreview({
 
   const handleStageTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
     touchStartRef.current = null;
-    if (!isMobileDock || event.changedTouches.length !== 1) return;
+    if (!useTouchDoubleTap || event.changedTouches.length !== 1) return;
     if (isInteractiveTarget(event.target)) {
       lastTapRef.current = null;
       return;
@@ -460,7 +511,7 @@ export function PhonePreview({
       onTouchMove={handleStageTouchMove}
       onTouchEnd={handleStageTouchEnd}
       onDoubleClick={(event) => {
-        if (isMobileDock || isInteractiveTarget(event.target)) return;
+        if (useTouchDoubleTap || isInteractiveTarget(event.target)) return;
         resetZoom();
         revealZoomHud();
       }}
@@ -468,7 +519,7 @@ export function PhonePreview({
       <TransformWrapper
         ref={zoomRef}
         initialScale={fitScale}
-        minScale={Math.max(0.2, Number((fitScale * 0.6).toFixed(2)))}
+        minScale={0.2}
         maxScale={2.2}
         limitToBounds
         centerZoomedOut
@@ -485,16 +536,14 @@ export function PhonePreview({
               ? ctx.state.scale
               : fitScaleRef.current;
           hasMeasuredRef.current = true;
-          scaleRef.current = rendered;
-          setCurrentScale(rendered);
+          syncScaleUi(rendered, fitScaleRef.current);
           window.requestAnimationFrame(() => {
             suppressHudRef.current = false;
           });
         }}
         onTransform={(_ctx, state) => {
           const prevScale = scaleRef.current;
-          scaleRef.current = state.scale;
-          setCurrentScale(state.scale);
+          syncScaleUi(state.scale);
           if (!suppressHudRef.current && Math.abs(state.scale - prevScale) > 0.005) {
             revealZoomHud();
           }
@@ -630,7 +679,7 @@ export function PhonePreview({
               revealZoomHud();
             }}
           >
-            <span>{Math.round(currentScale * 100)}%</span>
+            <span ref={hudLabelRef}>{Math.round(fitScale * 100)}%</span>
             {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
           </Button>
         </TooltipTrigger>

@@ -538,15 +538,23 @@ body {
 
 .mobile-preview-stage {
   position: absolute;
-  inset: 0;
-  overflow: hidden;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  overflow: visible;
   display: flex;
   flex-direction: column;
-  transition: bottom 0.28s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .mobile-preview-stage.is-sheet-open {
   bottom: 58dvh;
+}
+
+.mobile-preview-stage .phone-canvas-stage,
+.mobile-preview-stage .react-transform-wrapper {
+  overflow: visible;
+  background: transparent;
 }
 
 .mobile-mode-fab {
@@ -556,32 +564,29 @@ body {
   z-index: 26;
 }
 
-.phone-preview-with-dock {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--background);
-}
-
-.phone-preview-with-dock .phone-canvas-stage,
-.phone-preview-with-dock .react-transform-wrapper {
-  overflow: visible;
-  background: transparent;
-}
-
 .mobile-bottom-dock {
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 25;
-  flex: 0 0 auto;
   min-height: calc(74px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 6px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   background: transparent;
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+
+.mobile-bottom-dock.is-hidden {
+  transform: translateY(18px);
+  opacity: 0;
+}
+
+.mobile-bottom-dock.is-hidden .mobile-dock-pill {
   pointer-events: none;
 }
 

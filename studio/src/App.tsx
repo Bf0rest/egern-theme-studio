@@ -687,57 +687,7 @@ export default function App() {
                   onCloseConnections={handleCloseConnections}
                   scrollRequest={scrollRequest}
                   autoResetKey={mobileSheetOpen}
-                  mobileDock={
-                    !mobileSheetOpen ? (
-                      <nav
-                        className="mobile-dock-pill rounded-full border border-border bg-card/95 p-1 shadow-lg"
-                        aria-label="快捷工具栏"
-                      >
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="mobile-dock-btn rounded-full"
-                          onClick={handleRollFullTheme}
-                          aria-label="一键生成整套可读配色"
-                        >
-                          <Dices size={20} strokeWidth={1.9} aria-hidden="true" />
-                          <span>随机</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="mobile-dock-btn rounded-full"
-                          disabled={history.past.length === 0}
-                          onClick={handleUndo}
-                          aria-label="撤销"
-                        >
-                          <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
-                          <span>撤销</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="mobile-dock-btn rounded-full"
-                          disabled={history.future.length === 0}
-                          onClick={handleRedo}
-                          aria-label="重做"
-                        >
-                          <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
-                          <span>重做</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="mobile-dock-btn rounded-full text-primary hover:text-primary"
-                          onClick={() => setMobileSheetOpen(true)}
-                          aria-label="打开调色与生成工具"
-                        >
-                          <Palette size={20} strokeWidth={2} aria-hidden="true" />
-                          <span>画板</span>
-                        </Button>
-                      </nav>
-                    ) : null
-                  }
+                  enableTouchDoubleTap
                   onToggleMode={handleTogglePreviewMode}
                 />
 
@@ -760,6 +710,63 @@ export default function App() {
                   )}
                 </Button>
               </section>
+
+              <div
+                className={`mobile-bottom-dock${mobileSheetOpen ? ' is-hidden' : ''}`}
+                aria-hidden={mobileSheetOpen}
+              >
+                <nav
+                  className="mobile-dock-pill rounded-full border border-border bg-card/95 p-1 shadow-lg"
+                  aria-label="快捷工具栏"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mobile-dock-btn rounded-full"
+                    tabIndex={mobileSheetOpen ? -1 : 0}
+                    onClick={handleRollFullTheme}
+                    aria-label="一键生成整套可读配色"
+                  >
+                    <Dices size={20} strokeWidth={1.9} aria-hidden="true" />
+                    <span>随机</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mobile-dock-btn rounded-full"
+                    tabIndex={mobileSheetOpen ? -1 : 0}
+                    disabled={history.past.length === 0}
+                    onClick={handleUndo}
+                    aria-label="撤销"
+                  >
+                    <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                    <span>撤销</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mobile-dock-btn rounded-full"
+                    tabIndex={mobileSheetOpen ? -1 : 0}
+                    disabled={history.future.length === 0}
+                    onClick={handleRedo}
+                    aria-label="重做"
+                  >
+                    <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                    <span>重做</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mobile-dock-btn rounded-full text-primary hover:text-primary"
+                    tabIndex={mobileSheetOpen ? -1 : 0}
+                    onClick={() => setMobileSheetOpen(true)}
+                    aria-label="打开调色与生成工具"
+                  >
+                    <Palette size={20} strokeWidth={2} aria-hidden="true" />
+                    <span>画板</span>
+                  </Button>
+                </nav>
+              </div>
 
               <Drawer
                 open={mobileSheetOpen}

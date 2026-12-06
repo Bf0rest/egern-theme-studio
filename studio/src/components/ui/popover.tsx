@@ -25,7 +25,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'z-[100] w-72 rounded-lg border border-white/10 bg-[#1b1b1f] p-3 text-zinc-100 shadow-2xl outline-none',
+          'z-[100] w-72 origin-[var(--radix-popover-content-transform-origin)] rounded-lg border border-white/10 bg-[#1b1b1f] p-3 text-zinc-100 shadow-2xl outline-none data-[state=closed]:animate-[surface-out_100ms_ease-in] data-[state=open]:animate-[surface-in_150ms_cubic-bezier(0.16,1,0.3,1)]',
           className,
         )}
         {...props}

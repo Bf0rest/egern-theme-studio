@@ -57,7 +57,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          'relative z-[110] max-h-[300px] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md border border-white/10 bg-[#1b1b1f] text-zinc-100 shadow-2xl',
+          'relative z-[110] max-h-[300px] min-w-[8rem] origin-[var(--radix-select-content-transform-origin)] overflow-x-hidden overflow-y-auto rounded-md border border-white/10 bg-[#1b1b1f] text-zinc-100 shadow-2xl data-[state=closed]:animate-[surface-out_100ms_ease-in] data-[state=open]:animate-[surface-in_140ms_cubic-bezier(0.16,1,0.3,1)]',
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className,
