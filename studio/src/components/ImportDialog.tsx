@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import {
   Button,
-  Callout,
   Dialog,
-  Flex,
   Text,
   TextArea,
 } from '@radix-ui/themes';
-import { ClipboardPaste, TriangleAlert } from 'lucide-react';
+import { ClipboardPaste } from 'lucide-react';
 import type { ThemeState } from '../theme/model';
 import {
   createPresetTheme,
@@ -17,9 +15,13 @@ import {
 
 interface ImportDialogProps {
   onImport: (theme: ThemeState) => void;
+  triggerClassName?: string;
 }
 
-export function ImportDialog({ onImport }: ImportDialogProps) {
+export function ImportDialog({
+  onImport,
+  triggerClassName,
+}: ImportDialogProps) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,23 +49,26 @@ export function ImportDialog({ onImport }: ImportDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Trigger>
-        <Button
-          variant="soft"
-          color="gray"
-          size="2"
+        <button
+          type="button"
+          className={triggerClassName ?? 'grid-bar-btn'}
           title="粘贴导入 Egern 主题 JSON"
           aria-label="粘贴导入主题 JSON"
         >
           <ClipboardPaste size={14} aria-hidden="true" />
           <span>粘贴导入</span>
-        </Button>
+        </button>
       </Dialog.Trigger>
-      <Dialog.Content style={{ maxWidth: 560 }}>
+      <Dialog.Content
+        className="paste-dialog"
+        style={{ maxWidth: 560 }}
+        aria-label="粘贴导入主题 JSON"
+      >
         <Dialog.Title className="dialog-title">粘贴导入</Dialog.Title>
         <Dialog.Description size="2" className="dialog-description">
           粘贴从 Egern 导出的完整主题 JSON。
         </Dialog.Description>
-        <Flex align="center" justify="between" gap="2" className="import-toolbar">
+        <div className="import-toolbar">
           <Text size="2" className="dialog-hint">
             可先填入一份完整模板再修改
           </Text>
@@ -78,33 +83,29 @@ export function ImportDialog({ onImport }: ImportDialogProps) {
           >
             填入默认模板
           </Button>
-        </Flex>
+        </div>
         <TextArea
+          className="import-textarea"
           value={value}
           onChange={(event) => {
             setValue(event.target.value);
             if (error) setError(null);
           }}
           rows={11}
-          variant="surface"
-          size="2"
           placeholder={'{\n  "name": "Untitled",\n  "colors": { ... }\n}'}
           aria-label="主题 JSON"
           spellCheck={false}
         />
         {error ? (
-          <Callout.Root color="red" size="1" role="alert" className="import-error">
-            <Callout.Icon>
-              <TriangleAlert size={16} aria-hidden="true" />
-            </Callout.Icon>
-            <Callout.Text>{error}</Callout.Text>
-          </Callout.Root>
+          <div className="form-error" role="alert">
+            <Text size="2">{error}</Text>
+          </div>
         ) : (
           <Text size="2" className="dialog-hint">
             导入后可在工作台实时预览并继续微调。
           </Text>
         )}
-        <Flex justify="end" gap="2" className="dialog-actions">
+        <div className="dialog-actions">
           <Dialog.Close>
             <Button size="2" variant="soft" color="gray">
               取消
@@ -118,7 +119,7 @@ export function ImportDialog({ onImport }: ImportDialogProps) {
           >
             导入主题
           </Button>
-        </Flex>
+        </div>
       </Dialog.Content>
     </Dialog.Root>
   );

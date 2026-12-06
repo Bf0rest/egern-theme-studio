@@ -8,7 +8,6 @@ Egern Theme Studio 使用了以下开源软件包。各包版权归其作者所�
 |---|---|---|
 | `@material/material-color-utilities` | ^0.4.0 | Apache-2.0 |
 | `@mdi/js` | ^7.4.47 | Apache-2.0 |
-| `@radix-ui/react-toast` | ^1.3.2 | MIT |
 | `@radix-ui/themes` | ^3.2.1 | MIT |
 | `framework7-icons` | ^5.0.5 | MIT |
 | `lucide-react` | ^0.511.0 | ISC |

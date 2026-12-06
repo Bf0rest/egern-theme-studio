@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react';
-import { Button, Tooltip } from '@radix-ui/themes';
 import type { ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { RotateCcw } from 'lucide-react';
@@ -548,26 +547,21 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      <Tooltip content="点击复位画布缩放">
-        <Button
-          type="button"
-          variant="soft"
-          color="gray"
-          radius="full"
-          size="1"
-          className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
-          tabIndex={zoomHudVisible ? 0 : -1}
-          aria-hidden={!zoomHudVisible}
-          aria-label="复位画布缩放"
-          onClick={() => {
-            resetZoom();
-            revealZoomHud();
-          }}
-        >
-          <span>{Math.round(currentScale * 100)}%</span>
-          {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
-        </Button>
-      </Tooltip>
+      <button
+        type="button"
+        className={`canvas-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
+        tabIndex={zoomHudVisible ? 0 : -1}
+        aria-hidden={!zoomHudVisible}
+        aria-label="复位画布缩放"
+        title="点击复位画布缩放"
+        onClick={() => {
+          resetZoom();
+          revealZoomHud();
+        }}
+      >
+        <span>{Math.round(currentScale * 100)}%</span>
+        {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
+      </button>
     </div>
   );
 
