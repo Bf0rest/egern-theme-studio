@@ -1197,6 +1197,16 @@ select {
   font-size: 13px;
   line-height: 1.4;
   white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+  .studio-toast {
+    top: calc(var(--topbar-height) + 14px);
+    left: calc(clamp(300px, 25vw, 400px) + 16px);
+    bottom: auto;
+    transform: none;
+  }
 }
 
 /* ----------------------------- Responsive ------------------------------ */
