@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react';
 import type { ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
-import { Minus, Plus } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type { IosIconName } from './IosIcon';
 import { IosIcon } from './IosIcon';
 import type { Mode, ThemeState, TokenKey } from '../theme/model';
@@ -32,9 +32,7 @@ export interface PhonePreviewProps {
   onOpenConnections?: (filter?: ConnectionFilter) => void;
   onCloseConnections?: () => void;
   scrollRequest?: ScrollRequest | null;
-  zoomBarRaised?: boolean;
-  mobileDockLeft?: ReactNode;
-  mobileDockAction?: ReactNode;
+  mobileDock?: ReactNode;
   onToggleMode?: () => void;
 }
 
@@ -69,6 +67,17 @@ function computeFitScale(availWidth: number, availHeight: number): number {
   return Math.max(0.24, Number(raw.toFixed(3)));
 }
 
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        'button, a, input, [role="button"], .settings-row, .stat-card--interactive, .rule-card--interactive, .policy-node, .tab-item, .conn-filter-chip, .conn-chip',
+      ),
+    )
+  );
+}
+
 export function PhonePreview({
   theme,
   mode,
@@ -80,20 +89,21 @@ export function PhonePreview({
   onOpenConnections,
   onCloseConnections,
   scrollRequest,
-  zoomBarRaised = false,
-  mobileDockLeft,
-  mobileDockAction,
+  mobileDock,
   onToggleMode,
 }: PhonePreviewProps) {
   const [stopped, setStopped] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [fitScale, setFitScale] = useState(0.76);
   const [currentScale, setCurrentScale] = useState(0.76);
+  const [zoomHudVisible, setZoomHudVisible] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<ReactZoomPanPinchRef | null>(null);
   const fitScaleRef = useRef(0.76);
   const scaleRef = useRef(0.76);
+  const zoomHudTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
@@ -248,6 +258,31 @@ export function PhonePreview({
       <SettingsPage mode={mode} onToggleMode={onToggleMode} />
     );
 
+  useEffect(() => {
+    return () => {
+      if (zoomHudTimerRef.current !== null) {
+        window.clearTimeout(zoomHudTimerRef.current);
+      }
+    };
+  }, []);
+
+  const revealZoomHud = () => {
+    setZoomHudVisible(true);
+    if (zoomHudTimerRef.current !== null) {
+      window.clearTimeout(zoomHudTimerRef.current);
+    }
+    zoomHudTimerRef.current = window.setTimeout(() => {
+      setZoomHudVisible(false);
+      zoomHudTimerRef.current = null;
+    }, 1400);
+  };
+
+  const resetZoom = () => {
+    zoomRef.current?.centerView(fitScaleRef.current, 180);
+    scaleRef.current = fitScaleRef.current;
+    setCurrentScale(fitScaleRef.current);
+  };
+
   const isAtFit = currentScale <= fitScale + 0.04;
   const interactiveClasses = [
     'phone-tabbar',
@@ -263,50 +298,41 @@ export function PhonePreview({
     ? ['phone-scroll', ...interactiveClasses]
     : interactiveClasses;
 
-  const isMobileDock = mobileDockAction !== undefined || mobileDockLeft !== undefined;
+  const isMobileDock = mobileDock !== undefined;
 
-  const zoomBar = (
-    <div
-      className={`grid-action-bar canvas-zoom-bar${isMobileDock ? ' is-vertical' : ''}${zoomBarRaised ? ' is-raised' : ''}`}
-      role="group"
-      aria-label="画布缩放控制"
-    >
-      <button
-        type="button"
-        className="grid-bar-btn"
-        aria-label="缩小画布"
-        title="缩小画布"
-        onClick={() => zoomRef.current?.zoomOut(0.15, 160)}
-      >
-        <Minus size={13} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="grid-bar-btn tabular"
-        aria-label="重置画布居中与缩放"
-        title="点击复位居中适配"
-        onClick={() => {
-          zoomRef.current?.centerView(fitScaleRef.current, 180);
-          scaleRef.current = fitScaleRef.current;
-          setCurrentScale(fitScaleRef.current);
-        }}
-      >
-        {Math.round(currentScale * 100)}%
-      </button>
-      <button
-        type="button"
-        className="grid-bar-btn"
-        aria-label="放大画布"
-        title="放大画布"
-        onClick={() => zoomRef.current?.zoomIn(0.15, 160)}
-      >
-        <Plus size={13} aria-hidden="true" />
-      </button>
-    </div>
-  );
+  const handleStageTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (!isMobileDock || event.changedTouches.length !== 1) return;
+    if (isInteractiveTarget(event.target)) {
+      lastTapRef.current = null;
+      return;
+    }
+    const touch = event.changedTouches[0];
+    const now = Date.now();
+    const prev = lastTapRef.current;
+    if (
+      prev &&
+      now - prev.time < 300 &&
+      Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y) < 28
+    ) {
+      lastTapRef.current = null;
+      resetZoom();
+      revealZoomHud();
+      return;
+    }
+    lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
+  };
 
   const stageCanvas = (
-    <div className={`phone-canvas-stage${isAtFit ? '' : ' is-zoomed'}`} ref={stageRef}>
+    <div
+      className={`phone-canvas-stage${isAtFit ? '' : ' is-zoomed'}`}
+      ref={stageRef}
+      onTouchEnd={handleStageTouchEnd}
+      onDoubleClick={(event) => {
+        if (!isMobileDock || isInteractiveTarget(event.target)) return;
+        resetZoom();
+        revealZoomHud();
+      }}
+    >
       <TransformWrapper
         ref={zoomRef}
         initialScale={fitScale}
@@ -324,8 +350,12 @@ export function PhonePreview({
           setCurrentScale(fitScaleRef.current);
         }}
         onTransform={(_ctx, state) => {
+          const prevScale = scaleRef.current;
           scaleRef.current = state.scale;
           setCurrentScale(state.scale);
+          if (isMobileDock && Math.abs(state.scale - prevScale) > 0.005) {
+            revealZoomHud();
+          }
         }}
       >
         <TransformComponent>
@@ -444,7 +474,49 @@ export function PhonePreview({
         </TransformComponent>
       </TransformWrapper>
 
-      {!isMobileDock ? zoomBar : null}
+      {!isMobileDock ? (
+        <div className="canvas-zoom-pill" role="group" aria-label="画布缩放控制">
+          <input
+            type="range"
+            className="canvas-zoom-range"
+            min={24}
+            max={220}
+            step={1}
+            value={Math.round(currentScale * 100)}
+            aria-label="画布缩放比例"
+            title={`缩放比例 ${Math.round(currentScale * 100)}%`}
+            onChange={(event) => {
+              const next = Number(event.target.value) / 100;
+              zoomRef.current?.centerView(next, 0);
+              scaleRef.current = next;
+              setCurrentScale(next);
+            }}
+          />
+          <button
+            type="button"
+            className="canvas-zoom-reset"
+            disabled={isAtFit}
+            aria-label="重置画布居中与缩放"
+            title={`复位适配（当前 ${Math.round(currentScale * 100)}%）`}
+            onClick={resetZoom}
+          >
+            <RotateCcw size={13} aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={`mobile-zoom-hud tabular${zoomHudVisible ? ' is-visible' : ''}`}
+          aria-label="复位画布缩放"
+          onClick={() => {
+            resetZoom();
+            revealZoomHud();
+          }}
+        >
+          <span>{Math.round(currentScale * 100)}%</span>
+          {!isAtFit ? <RotateCcw size={11} aria-hidden="true" /> : null}
+        </button>
+      )}
     </div>
   );
 
@@ -455,11 +527,7 @@ export function PhonePreview({
   return (
     <div className="phone-preview-with-dock">
       {stageCanvas}
-      {zoomBar}
-      <div className="mobile-bottom-dock">
-        <div className="mobile-dock-slot">{mobileDockLeft}</div>
-        <div className="mobile-dock-action">{mobileDockAction}</div>
-      </div>
+      <div className="mobile-bottom-dock">{mobileDock}</div>
     </div>
   );
 }

@@ -668,31 +668,48 @@ export default function App() {
                   onOpenConnections={handleOpenConnections}
                   onCloseConnections={handleCloseConnections}
                   scrollRequest={scrollRequest}
-                  zoomBarRaised={mobileSheetOpen}
-                  mobileDockLeft={
+                  mobileDock={
                     !mobileSheetOpen ? (
-                      <button
-                        type="button"
-                        className="mobile-roll-fab"
-                        aria-label="一键生成整套配色"
-                        title="一键生成整套可读配色"
-                        onClick={handleRollFullTheme}
-                      >
-                        <Dices size={20} strokeWidth={2} aria-hidden="true" />
-                      </button>
-                    ) : null
-                  }
-                  mobileDockAction={
-                    !mobileSheetOpen ? (
-                      <button
-                        type="button"
-                        className="mobile-palette-fab"
-                        aria-label="打开调色与生成工具"
-                        title="打开调色与生成工具"
-                        onClick={() => setMobileSheetOpen(true)}
-                      >
-                        <Palette size={22} strokeWidth={2.1} aria-hidden="true" />
-                      </button>
+                      <nav className="mobile-app-dock" aria-label="快捷工具栏">
+                        <button
+                          type="button"
+                          className="mobile-dock-item"
+                          onClick={handleRollFullTheme}
+                          aria-label="一键生成整套可读配色"
+                        >
+                          <Dices size={20} strokeWidth={1.9} aria-hidden="true" />
+                          <span>随机</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="mobile-dock-item"
+                          disabled={history.past.length === 0}
+                          onClick={handleUndo}
+                          aria-label="撤销"
+                        >
+                          <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                          <span>撤销</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="mobile-dock-item"
+                          disabled={history.future.length === 0}
+                          onClick={handleRedo}
+                          aria-label="重做"
+                        >
+                          <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                          <span>重做</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="mobile-dock-item is-primary"
+                          onClick={() => setMobileSheetOpen(true)}
+                          aria-label="打开调色与生成工具"
+                        >
+                          <Palette size={20} strokeWidth={2} aria-hidden="true" />
+                          <span>画板</span>
+                        </button>
+                      </nav>
                     ) : null
                   }
                   onToggleMode={handleTogglePreviewMode}
