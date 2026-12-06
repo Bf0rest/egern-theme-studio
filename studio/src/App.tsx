@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Dices, Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
-import { PhonePreview } from './components/PhonePreview';
+import {
+  PHONE_LOGICAL_HEIGHT,
+  PhonePreview,
+  computeFitScale,
+} from './components/PhonePreview';
 import type { ConnectionFilter } from './components/phone/ConnectionsPage';
 import { TokenInspector } from './components/TokenInspector';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -198,6 +209,91 @@ export default function App() {
     useState<ConnectionFilter | null>(null);
   const [mobileTab, setMobileTab] = useState<'colors' | 'generator'>('colors');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const mobileLayoutRef = useRef<HTMLDivElement>(null);
+  const mobileStageRef = useRef<HTMLElement>(null);
+  const mobileCanvasRef = useRef<HTMLDivElement>(null);
+  const mobileDockRef = useRef<HTMLDivElement>(null);
+
+  const computeMobileSheetTransform = useCallback((openProgress: number) => {
+    const p = Math.max(0, Math.min(1, openProgress));
+    if (p <= 0.001) return 'translate3d(0px, 0px, 0px) scale(1)';
+    const layout = mobileLayoutRef.current;
+    const stage = mobileStageRef.current;
+    if (!layout || !stage) return 'translate3d(0px, 0px, 0px) scale(1)';
+    const layoutRect = layout.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    if (stageRect.width <= 0 || stageRect.height <= 0) {
+      return 'translate3d(0px, 0px, 0px) scale(1)';
+    }
+    const drawerHeight = window.innerHeight * 0.58;
+    const availHeight = Math.max(140, layoutRect.height - drawerHeight);
+    const closedPhoneHeight =
+      computeFitScale(stageRect.width, stageRect.height) * PHONE_LOGICAL_HEIGHT;
+    const openScale = Math.min(
+      1,
+      Math.max(0.26, (availHeight - 24) / closedPhoneHeight),
+    );
+    const openTy = availHeight / 2 - (stageRect.height / 2) * openScale;
+    const scale = 1 - (1 - openScale) * p;
+    const ty = openTy * p;
+    return `translate3d(0px, ${ty.toFixed(2)}px, 0px) scale(${scale.toFixed(4)})`;
+  }, []);
+
+  const applyMobileSheetTransform = useCallback(
+    (openProgress: number, immediate = false) => {
+      const canvas = mobileCanvasRef.current;
+      if (!canvas) return;
+      canvas.style.transition = immediate ? 'none' : '';
+      canvas.style.transform = computeMobileSheetTransform(openProgress);
+    },
+    [computeMobileSheetTransform],
+  );
+
+  useLayoutEffect(() => {
+    if (tier !== 'mobile') return;
+    applyMobileSheetTransform(mobileSheetOpen ? 1 : 0, false);
+    const dock = mobileDockRef.current;
+    if (dock) {
+      dock.style.transition = '';
+      dock.style.opacity = '';
+      dock.style.transform = '';
+    }
+  }, [tier, mobileSheetOpen, applyMobileSheetTransform]);
+
+  useEffect(() => {
+    if (tier !== 'mobile' || !mobileSheetOpen) return;
+    const handleResize = () => applyMobileSheetTransform(1, true);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [tier, mobileSheetOpen, applyMobileSheetTransform]);
+
+  const handleMobileDrawerDrag = useCallback(
+    (_event: unknown, percentageDragged: number) => {
+      const drag = Math.max(0, Math.min(1, percentageDragged));
+      // 复用 Vaul 原生跟手机制：拖拽期关闭 transition 直接写 DOM transform，零 React 重渲染。
+      applyMobileSheetTransform(1 - drag, true);
+      const dock = mobileDockRef.current;
+      if (dock) {
+        dock.style.transition = 'none';
+        dock.style.opacity = drag.toFixed(3);
+        dock.style.transform = `translate3d(0px, ${((1 - drag) * 18).toFixed(2)}px, 0px)`;
+      }
+    },
+    [applyMobileSheetTransform],
+  );
+
+  const handleMobileDrawerRelease = useCallback(
+    (_event: unknown, open: boolean) => {
+      applyMobileSheetTransform(open ? 1 : 0, false);
+      const dock = mobileDockRef.current;
+      if (dock) {
+        dock.style.transition = '';
+        dock.style.opacity = '';
+        dock.style.transform = '';
+      }
+    },
+    [applyMobileSheetTransform],
+  );
 
   const handleOpenConnections = useCallback((filter?: ConnectionFilter) => {
     setActiveTab('analytics');
@@ -670,26 +766,30 @@ export default function App() {
 
         <main className="studio-main">
           {tier === 'mobile' ? (
-            <div className="mobile-layout">
+            <div className="mobile-layout" ref={mobileLayoutRef}>
               <section
-                className={`mobile-preview-stage${mobileSheetOpen ? ' is-sheet-open' : ''}`}
+                ref={mobileStageRef}
+                className="mobile-preview-stage"
                 aria-label="移动端可缩放画布预览"
               >
-                <PhonePreview
-                  theme={displayTheme}
-                  mode={mode}
-                  hoverToken={effectiveHoverToken}
-                  activeTab={activeTab}
-                  onTabChange={setActiveTab}
-                  connectionsOpen={connectionsOpen}
-                  connectionsFilter={connectionsFilter}
-                  onOpenConnections={handleOpenConnections}
-                  onCloseConnections={handleCloseConnections}
-                  scrollRequest={scrollRequest}
-                  autoResetKey={mobileSheetOpen}
-                  enableTouchDoubleTap
-                  onToggleMode={handleTogglePreviewMode}
-                />
+                <div className="mobile-preview-canvas" ref={mobileCanvasRef}>
+                  <PhonePreview
+                    theme={displayTheme}
+                    mode={mode}
+                    hoverToken={effectiveHoverToken}
+                    activeTab={activeTab}
+                    onTabChange={setActiveTab}
+                    connectionsOpen={connectionsOpen}
+                    connectionsFilter={connectionsFilter}
+                    onOpenConnections={handleOpenConnections}
+                    onCloseConnections={handleCloseConnections}
+                    scrollRequest={scrollRequest}
+                    autoResetKey={mobileSheetOpen}
+                    zoomDisabled={mobileSheetOpen}
+                    enableTouchDoubleTap
+                    onToggleMode={handleTogglePreviewMode}
+                  />
+                </div>
 
                 <Button
                   type="button"
@@ -712,6 +812,7 @@ export default function App() {
               </section>
 
               <div
+                ref={mobileDockRef}
                 className={`mobile-bottom-dock${mobileSheetOpen ? ' is-hidden' : ''}`}
                 aria-hidden={mobileSheetOpen}
               >
@@ -774,6 +875,8 @@ export default function App() {
                   setMobileSheetOpen(open);
                   if (!open) setEditingToken(null);
                 }}
+                onDrag={handleMobileDrawerDrag}
+                onRelease={handleMobileDrawerRelease}
                 modal={false}
               >
                 <DrawerPortal>

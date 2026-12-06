@@ -41,6 +41,7 @@ export interface PhonePreviewProps {
   mobileDock?: ReactNode;
   enableTouchDoubleTap?: boolean;
   autoResetKey?: boolean | number;
+  zoomDisabled?: boolean;
   onToggleMode?: () => void;
 }
 
@@ -64,14 +65,18 @@ const PAGE_TITLE: Record<InteractiveTabId, string> = {
   settings: 'Appearance',
 };
 
-const LOGICAL_WIDTH = 402;
-const LOGICAL_HEIGHT = 874;
+export const PHONE_LOGICAL_WIDTH = 402;
+export const PHONE_LOGICAL_HEIGHT = 874;
 
-function computeFitScale(availWidth: number, availHeight: number): number {
+export function computeFitScale(availWidth: number, availHeight: number): number {
   const compact = availWidth < 600;
   const usableW = Math.max(120, availWidth - (compact ? 24 : 44));
   const usableH = Math.max(120, availHeight - (compact ? 24 : 64));
-  const raw = Math.min(1, usableW / LOGICAL_WIDTH, usableH / LOGICAL_HEIGHT);
+  const raw = Math.min(
+    1,
+    usableW / PHONE_LOGICAL_WIDTH,
+    usableH / PHONE_LOGICAL_HEIGHT,
+  );
   return Math.max(0.24, Number(raw.toFixed(3)));
 }
 
@@ -100,6 +105,7 @@ export function PhonePreview({
   mobileDock,
   enableTouchDoubleTap = false,
   autoResetKey,
+  zoomDisabled = false,
   onToggleMode,
 }: PhonePreviewProps) {
   const [stopped, setStopped] = useState(false);
@@ -117,7 +123,6 @@ export function PhonePreview({
   const zoomHudTimerRef = useRef<number | null>(null);
   const suppressHudRef = useRef(true);
   const hasMeasuredRef = useRef(false);
-  const animatingFitRef = useRef<number | null>(null);
   const lastAutoResetKeyRef = useRef(autoResetKey);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -135,17 +140,11 @@ export function PhonePreview({
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const syncScaleUi = (
-    nextScale: number,
-    targetFit = fitScaleRef.current,
-    forceAtFitSync = false,
-  ) => {
+  const syncScaleUi = (nextScale: number, targetFit = fitScaleRef.current) => {
     scaleRef.current = nextScale;
     if (hudLabelRef.current) {
       hudLabelRef.current.textContent = `${Math.round(nextScale * 100)}%`;
     }
-    // 抽屉开关的 GPU 补间进行中跳过 isAtFit 切换，保证整个 320ms 动画零 React 重渲染。
-    if (!forceAtFitSync && animatingFitRef.current !== null) return;
     const nextAtFit = Math.abs(nextScale - targetFit) <= 0.04;
     if (nextAtFit !== isAtFitRef.current) {
       isAtFitRef.current = nextAtFit;
@@ -160,13 +159,6 @@ export function PhonePreview({
       const rect = stage.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const nextFit = computeFitScale(rect.width, rect.height);
-      // 抽屉开关的 GPU 补间动画已锁定同一目标比例，跳过同帧 ResizeObserver 重复复位以免打断动画。
-      if (
-        animatingFitRef.current !== null &&
-        Math.abs(nextFit - animatingFitRef.current) <= 0.002
-      ) {
-        return;
-      }
       const zoom = zoomRef.current;
       const activeScale =
         zoom && Number.isFinite(zoom.state?.scale)
@@ -202,44 +194,20 @@ export function PhonePreview({
   useLayoutEffect(() => {
     if (lastAutoResetKeyRef.current === autoResetKey) return;
     lastAutoResetKeyRef.current = autoResetKey;
-    const stage = stageRef.current;
-    if (!stage) return;
-    const rect = stage.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const nextFit = computeFitScale(rect.width, rect.height);
-    const duration = prefersReducedMotion() ? 0 : 320;
-    fitScaleRef.current = nextFit;
-    animatingFitRef.current = nextFit;
-    setFitScale((prev) => (prev === nextFit ? prev : nextFit));
+    // 抽屉开关本身由外层纯 CSS GPU 合成线程驱动；仅当用户此前手动放大过预览时静默复位回适配比例。
+    if (isAtFitRef.current) return;
+    const zoom = zoomRef.current;
+    if (!zoom) return;
+    const nextFit = fitScaleRef.current;
     suppressHudRef.current = true;
-
-    let raf2 = 0;
-    let settleTimer: number | null = null;
-    // 双帧延迟：第 1 帧让 react-zoom-pan-pinch 自身的 ResizeObserver 完成测量与对界（避免同帧
-    // handleResizeAlignment 取消我们的动画），第 2 帧再启动不受打断的 320ms GPU 补间。
-    const raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        const zoom = zoomRef.current;
-        if (!zoom) return;
-        zoom.centerView(nextFit, duration, 'easeOut');
-        settleTimer = window.setTimeout(() => {
-          animatingFitRef.current = null;
-          suppressHudRef.current = false;
-          const rendered =
-            Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
-              ? zoom.state.scale
-              : nextFit;
-          syncScaleUi(rendered, nextFit, true);
-        }, duration + 60);
-      });
+    setZoomHudVisible(false);
+    zoom.centerView(nextFit, 0);
+    syncScaleUi(nextFit, nextFit);
+    const rafId = window.requestAnimationFrame(() => {
+      suppressHudRef.current = false;
     });
-
     return () => {
-      window.cancelAnimationFrame(raf1);
-      if (raf2) window.cancelAnimationFrame(raf2);
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
-      animatingFitRef.current = null;
+      window.cancelAnimationFrame(rafId);
       suppressHudRef.current = false;
     };
   }, [autoResetKey]);
@@ -419,6 +387,7 @@ export function PhonePreview({
 
   const panningConfig = useMemo(
     () => ({
+      disabled: zoomDisabled,
       excluded: isAtFit
         ? [
             'phone-scroll',
@@ -442,13 +411,16 @@ export function PhonePreview({
             'settings-row',
           ],
     }),
-    [isAtFit],
+    [isAtFit, zoomDisabled],
   );
   const wheelConfig = useMemo(
-    () => ({ step: 0.0007, excluded: ['phone-scroll'] }),
-    [],
+    () => ({ disabled: zoomDisabled, step: 0.0007, excluded: ['phone-scroll'] }),
+    [zoomDisabled],
   );
-  const pinchConfig = useMemo(() => ({ allowPanning: true }), []);
+  const pinchConfig = useMemo(
+    () => ({ disabled: zoomDisabled, allowPanning: true }),
+    [zoomDisabled],
+  );
   const doubleClickConfig = useMemo(() => ({ disabled: true }), []);
 
   const isMobileDock = mobileDock != null;
@@ -477,7 +449,8 @@ export function PhonePreview({
 
   const handleStageTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
     touchStartRef.current = null;
-    if (!useTouchDoubleTap || event.changedTouches.length !== 1) return;
+    if (zoomDisabled || !useTouchDoubleTap || event.changedTouches.length !== 1)
+      return;
     if (isInteractiveTarget(event.target)) {
       lastTapRef.current = null;
       return;
@@ -511,7 +484,8 @@ export function PhonePreview({
       onTouchMove={handleStageTouchMove}
       onTouchEnd={handleStageTouchEnd}
       onDoubleClick={(event) => {
-        if (useTouchDoubleTap || isInteractiveTarget(event.target)) return;
+        if (zoomDisabled || useTouchDoubleTap || isInteractiveTarget(event.target))
+          return;
         resetZoom();
         revealZoomHud();
       }}
