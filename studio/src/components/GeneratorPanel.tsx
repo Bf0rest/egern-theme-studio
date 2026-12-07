@@ -159,6 +159,9 @@ export function GeneratorPanel({
 
     const resolvedAnchor = overrides.anchor ?? anchor;
     const resolvedSeed = overrides.seed ?? seed;
+    if (resolvedAnchor === 'seed' && customSeed === null) {
+      setCustomSeed(resolvedSeed);
+    }
     const sourceHex =
       resolvedAnchor === 'seed'
         ? resolvedSeed
@@ -169,6 +172,8 @@ export function GeneratorPanel({
       resolvedAnchor !== 'accent'
         ? resolvedAnchor
         : null;
+    const includeAccent =
+      resolvedStrategy === 'custom' && resolvedAnchor !== 'accent';
 
     const updates = generatePalette({
       theme,
@@ -176,6 +181,7 @@ export function GeneratorPanel({
       strategy: resolvedStrategy,
       sourceHex,
       anchorCategory,
+      includeAccent,
       semanticStyle: overrides.semanticStyle ?? semanticStyle,
       materialVariant: resolvedVariant ?? 'tonalSpot',
       contrastLevel: overrides.contrastLevel ?? contrastLevel,
@@ -184,15 +190,23 @@ export function GeneratorPanel({
       locks,
       variation: overrides.variation ?? variation,
     });
-    const count = Object.keys(updates).length;
-    if (count === 0) {
-      onToast('没有可更新的分类色，请先解锁');
+    const totalCount = Object.keys(updates).length;
+    if (totalCount === 0) {
+      onToast('没有可更新的配色，请先解锁');
       return;
     }
 
     onApply(updates);
     if (options?.toastLabel) {
-      onToast(`${options.toastLabel} · ${count} 个分类色更新`);
+      const categoryCount = CATEGORY_KEYS.filter((k) => Boolean(updates[k])).length;
+      const accentUpdated = Boolean(updates.accent);
+      const detail =
+        accentUpdated && categoryCount > 0
+          ? `主色与 ${categoryCount} 个分类色更新`
+          : accentUpdated
+            ? '主色更新'
+            : `${categoryCount} 个分类色更新`;
+      onToast(`${options.toastLabel} · ${detail}`);
     }
   };
 
@@ -297,7 +311,9 @@ export function GeneratorPanel({
               <section className="gen-section">
                 <div className="gen-row-between">
                   <span className="gen-label">基准色</span>
-                  <span className="gen-sub-hint">算法源色</span>
+                  <span className="gen-sub-hint">
+                    {anchor === 'accent' ? '保留当前 accent' : '同步生成 accent'}
+                  </span>
                 </div>
                 <Select
                   value={anchor}

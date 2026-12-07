@@ -215,12 +215,12 @@ export function withKeysSyncedToMode(
 
 export function applyCategoryUpdates(
   theme: ThemeState,
-  updates: Partial<Record<CategoryKey, Partial<ModeColor>>>,
+  updates: Partial<Record<NonStructureKey, Partial<ModeColor>>>,
   options?: { syncs?: ThemeSyncs; mode?: Mode },
 ): ThemeState {
   let colors = theme.colors;
   let changed = false;
-  for (const key of CATEGORY_KEYS) {
+  for (const key of NON_STRUCTURE_KEYS) {
     const update = updates[key];
     if (!update) continue;
     const previous = colors[key];

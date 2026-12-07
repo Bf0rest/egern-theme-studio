@@ -60,6 +60,7 @@ export interface GenerateInput {
   strategy: GeneratorStrategy;
   sourceHex: string;
   anchorCategory?: CategoryKey | null;
+  includeAccent?: boolean;
   semanticStyle: SemanticStyle;
   materialVariant: MaterialSchemeVariant;
   contrastLevel: MaterialContrastLevel;
@@ -70,7 +71,7 @@ export interface GenerateInput {
 }
 
 export type GeneratedPalette = Partial<
-  Record<CategoryKey, Partial<ModeColor>>
+  Record<NonStructureKey, Partial<ModeColor>>
 >;
 
 interface SemanticStyleConfig {
@@ -1128,6 +1129,104 @@ function generateCustomSlotColor(
   );
 }
 
+/**
+ * 自定义模式下未指定 `accent` 为基准色时，按当前所选算法同步生成和谐且全层级可读的主色 `accent`。
+ */
+function generateCustomAccentColor(
+  mode: Mode,
+  sourceHct: Hct,
+  variant: MaterialSchemeVariant,
+  scheme: DynamicScheme | null,
+  analogousSet: readonly Hct[],
+  polinePoints: ReadonlyArray<{ hue: number; chroma: number; toneShift: number }>,
+  pageHex: string,
+  cardHex: string,
+  lightnessShift: number,
+  chromaShift: number,
+  variation: number,
+): string {
+  const chromaMult = 1 + chromaShift / 100;
+  const hueJitter =
+    variation === 0
+      ? 0
+      : (pseudoRandom(`cust:accent:h:${mode}:${variant}`, variation + 17) - 0.5) * 16;
+  const chromaJitter =
+    variation === 0
+      ? 0
+      : (pseudoRandom(`cust:accent:c:${mode}:${variant}`, variation + 41) - 0.5) * 12;
+
+  let hue = sourceHct.hue;
+  let chroma = Math.max(sourceHct.chroma, 50);
+
+  if (variant === 'monochromatic') {
+    hue = normalizeHue(sourceHct.hue + hueJitter * 0.45);
+    chroma = clamp((Math.max(sourceHct.chroma, 46) + chromaJitter) * chromaMult, 28, 92);
+  } else if (variant === 'neutral' && scheme) {
+    hue = normalizeHue(scheme.primaryPalette.hue + hueJitter * 0.6);
+    chroma = clamp((Math.max(scheme.primaryPalette.chroma, 26) + chromaJitter * 0.5) * chromaMult, 18, 66);
+  } else if (variant === 'triadic') {
+    const leg = variation === 0 ? 0 : variation % 3;
+    hue = normalizeHue(sourceHct.hue + leg * 120 + hueJitter * 0.65);
+    chroma = clamp((Math.max(sourceHct.chroma, 54) + chromaJitter) * chromaMult, 34, 94);
+  } else if (variant === 'splitComplementary') {
+    const legAngles = [0, 150, 210] as const;
+    const legAngle = variation === 0 ? 0 : legAngles[variation % legAngles.length];
+    hue = normalizeHue(sourceHct.hue + legAngle + hueJitter * 0.65);
+    chroma = clamp((Math.max(sourceHct.chroma, 56) + chromaJitter) * chromaMult, 36, 94);
+  } else if (variant === 'poline' && polinePoints.length > 0) {
+    const pt = polinePoints[variation === 0 ? 0 : variation % polinePoints.length];
+    hue = normalizeHue(pt.hue + hueJitter * 0.5);
+    chroma = clamp((Math.max(pt.chroma, 50) + chromaJitter * 0.6) * chromaMult, 34, 94);
+  } else if (variant === 'content' && scheme) {
+    const picked =
+      variation === 0 || analogousSet.length === 0
+        ? scheme.sourceColorHct
+        : analogousSet[variation % analogousSet.length];
+    hue = normalizeHue(picked.hue + hueJitter * 0.6);
+    chroma = clamp((Math.max(picked.chroma, 48) + chromaJitter) * chromaMult, 32, 92);
+  } else if (scheme) {
+    const palettes = [
+      scheme.primaryPalette,
+      scheme.tertiaryPalette,
+      scheme.secondaryPalette,
+    ];
+    const picked = palettes[variation === 0 ? 0 : variation % palettes.length];
+    hue = normalizeHue(picked.hue + hueJitter);
+    chroma = clamp((Math.max(picked.chroma, 50) + chromaJitter) * chromaMult, 32, 94);
+  }
+
+  if (mode === 'dark') {
+    return solveDarkAccentHex(
+      hue,
+      chroma,
+      clamp(57 + lightnessShift * 0.35, 51, 61),
+      pageHex,
+      cardHex,
+    );
+  }
+
+  const lightCandidate = formatHctHexWithContrast(
+    hue,
+    chroma,
+    clamp(38 + lightnessShift * 0.45, 22, 46),
+    '#FFFFFF',
+    4.6,
+    'light',
+  );
+  // 若浅色卡片偏暗（如米纸/雾灰），额外确保 accent 在卡片上也 ≥ 4.5:1
+  if (contrastRatio(lightCandidate, cardHex) < 4.5) {
+    return formatHctHexWithContrast(
+      hue,
+      chroma,
+      clamp(34 + lightnessShift * 0.45, 18, 42),
+      cardHex,
+      4.5,
+      'light',
+    );
+  }
+  return lightCandidate;
+}
+
 export function generatePalette(input: GenerateInput): GeneratedPalette {
   const {
     theme,
@@ -1135,6 +1234,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     strategy,
     sourceHex,
     anchorCategory = null,
+    includeAccent = false,
     semanticStyle,
     materialVariant,
     contrastLevel,
@@ -1258,6 +1358,27 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   for (const key of CATEGORY_KEYS) {
     if (immutable.has(key)) continue;
     output[key] = { [mode]: working[key] };
+  }
+
+  if (includeAccent) {
+    const pageHex =
+      normalizeHex(theme.colors.groupedBackground[mode] ?? '') ??
+      (mode === 'dark' ? '#000000' : '#F2F2F7');
+    output.accent = {
+      [mode]: generateCustomAccentColor(
+        mode,
+        sourceHct,
+        materialVariant,
+        scheme,
+        analogousSet,
+        polinePoints,
+        pageHex,
+        surfaces.cardHex,
+        lightnessShift,
+        chromaShift,
+        variation,
+      ),
+    };
   }
 
   return output;
