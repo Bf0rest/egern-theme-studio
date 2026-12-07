@@ -60,7 +60,7 @@ const SEMANTIC_STYLE_OPTIONS: ReadonlyArray<{
   { value: 'balanced', label: '均衡' },
   { value: 'soft', label: '柔和' },
   { value: 'vivid', label: '鲜明' },
-  { value: 'unified', label: '统一' },
+  { value: 'colorblind', label: '色盲' },
 ];
 
 const MATERIAL_SCHEME_OPTIONS: ReadonlyArray<{
@@ -68,24 +68,25 @@ const MATERIAL_SCHEME_OPTIONS: ReadonlyArray<{
   label: string;
   hint: string;
 }> = [
-  { value: 'tonalSpot', label: '色调点', hint: 'Material 3 默认动态配色（Tonal Spot）' },
-  { value: 'vibrant', label: '鲜明', hint: '高彩度活力配色（Vibrant）' },
-  { value: 'expressive', label: '表现力', hint: '跨色相大胆搭配（Expressive）' },
-  { value: 'content', label: '内容原色', hint: '忠实主色与温度邻近色（Content）' },
-  { value: 'fidelity', label: '高保真', hint: '精准贴合基准色（Fidelity）' },
-  { value: 'fruitSalad', label: '水果沙拉', hint: '活泼明快撞色（Fruit Salad）' },
-  { value: 'rainbow', label: '彩虹', hint: '清爽多色组合（Rainbow）' },
-  { value: 'neutral', label: '中性', hint: '低彩度高级灰调（Neutral）' },
+  { value: 'tonalSpot', label: '色调点', hint: 'Material 3 动态均衡配色（Tonal Spot / Vibrant）' },
+  { value: 'expressive', label: '表现力', hint: 'Material 3 跨色相大胆搭配（Expressive）' },
+  { value: 'content', label: '邻近原色', hint: 'Material 3 温度邻近色（Content / Fidelity）' },
+  { value: 'rainbow', label: '彩虹', hint: 'Material 3 活泼多色组合（Rainbow / Fruit Salad）' },
+  { value: 'neutral', label: '中性', hint: 'Material 3 低彩度高级灰调（Neutral）' },
   { value: 'monochromatic', label: '同色系', hint: '基于基准色展开同色系深浅色阶' },
+  { value: 'triadic', label: '三色均衡', hint: 'Itten 120° 等距三色轮（Triadic）' },
+  { value: 'splitComplementary', label: '分裂互补', hint: 'Itten ±150° 柔和撞色（Split-Complementary）' },
+  { value: 'poline', label: '极坐标', hint: 'Poline 极坐标锚点平滑曲线插值' },
 ];
 
 const CONTRAST_OPTIONS: ReadonlyArray<{
   value: MaterialContrastLevel;
   label: string;
+  ratio: string;
 }> = [
-  { value: 0, label: '标准' },
-  { value: 0.5, label: '中' },
-  { value: 1, label: '高' },
+  { value: 0, label: '标准', ratio: '4.5:1' },
+  { value: 0.5, label: '中', ratio: '6.0:1' },
+  { value: 1, label: '高', ratio: '7.5:1' },
 ];
 
 const MODE_TEXT: Record<Mode, string> = { light: '浅色', dark: '深色' };
@@ -254,7 +255,11 @@ export function GeneratorPanel({
             <section className="gen-section">
               <div className="gen-row-between">
                 <span className="gen-label">风格</span>
-                <span className="gen-sub-hint">保持各色键语义</span>
+                <span className="gen-sub-hint">
+                  {semanticStyle === 'colorblind'
+                    ? 'Okabe-Ito 色觉友好'
+                    : '贴合当前主色与底色'}
+                </span>
               </div>
               <Tabs
                 value={semanticStyle}
@@ -291,7 +296,7 @@ export function GeneratorPanel({
               <section className="gen-section">
                 <div className="gen-row-between">
                   <span className="gen-label">基准色</span>
-                  <span className="gen-sub-hint">Material 主源色</span>
+                  <span className="gen-sub-hint">算法源色</span>
                 </div>
                 <Select
                   value={anchor}
@@ -356,8 +361,8 @@ export function GeneratorPanel({
 
               <section className="gen-section">
                 <div className="gen-row-between">
-                  <span className="gen-label">Material 方案</span>
-                  <span className="gen-sub-hint">HCT 动态配色</span>
+                  <span className="gen-label">算法方案</span>
+                  <span className="gen-sub-hint">M3 / 几何 / Poline</span>
                 </div>
                 <RadioGroup
                   value={materialVariant ?? ''}
@@ -406,7 +411,14 @@ export function GeneratorPanel({
               </section>
 
               <section className="gen-section">
-                <span className="gen-label">对比度</span>
+                <div className="gen-row-between">
+                  <span className="gen-label">目标对比度</span>
+                  <span className="gen-sub-hint tabular">
+                    {CONTRAST_OPTIONS.find((o) => o.value === contrastLevel)
+                      ?.ratio ?? '4.5:1'}{' '}
+                    · 实底求解
+                  </span>
+                </div>
                 <Tabs
                   value={String(contrastLevel)}
                   onValueChange={(value) => {
@@ -556,7 +568,7 @@ export function GeneratorPanel({
                   title={
                     strategy === 'semantic'
                       ? '在各自语义色域内随机换一组配色'
-                      : '在当前 Material 方案内随机换一组配色'
+                      : '在当前算法方案内随机换一组配色'
                   }
                   onClick={handleRoll}
                 >
@@ -567,7 +579,7 @@ export function GeneratorPanel({
               <TooltipContent>
                 {strategy === 'semantic'
                   ? '在各自语义色域内随机换一组配色'
-                  : '在当前 Material 方案内随机换一组配色'}
+                  : '在当前算法方案内随机换一组配色'}
               </TooltipContent>
             </Tooltip>
             <Tooltip>
