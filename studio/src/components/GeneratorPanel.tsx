@@ -127,10 +127,11 @@ export function GeneratorPanel({
   const [contrastLevel, setContrastLevel] = useState<MaterialContrastLevel>(0);
   const [lightnessShift, setLightnessShift] = useState(0);
   const [chromaShift, setChromaShift] = useState(0);
-  const [seed, setSeed] = useState(
-    theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB',
-  );
+  const [customSeed, setCustomSeed] = useState<string | null>(null);
   const [variation, setVariation] = useState(0);
+
+  const seed =
+    customSeed ?? theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB';
 
   const lockedCount = CATEGORY_KEYS.filter((key) => locks[key]).length;
   const indigoHex =
@@ -351,7 +352,7 @@ export function GeneratorPanel({
                       fallback={indigoHex}
                       label="基准主色"
                       onChange={(nextSeed) => {
-                        setSeed(nextSeed);
+                        setCustomSeed(nextSeed);
                         if (materialVariant) applyPalette({ seed: nextSeed });
                       }}
                     />

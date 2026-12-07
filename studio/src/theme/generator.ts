@@ -88,28 +88,28 @@ const SEMANTIC_STYLE_CONFIG: Record<
   SemanticStyleConfig
 > = {
   balanced: {
-    chroma: 56,
-    lightTone: 48,
-    darkTone: 73,
-    jitterTone: 3.5,
+    chroma: 58,
+    lightTone: 40,
+    darkTone: 60,
+    jitterTone: 2.2,
     jitterChroma: 9,
     hueJitterFactor: 1,
     accentHarmonizeWeight: 0.55,
   },
   soft: {
-    chroma: 34,
-    lightTone: 50,
-    darkTone: 77,
-    jitterTone: 2.5,
+    chroma: 38,
+    lightTone: 41,
+    darkTone: 60.5,
+    jitterTone: 1.8,
     jitterChroma: 6,
     hueJitterFactor: 0.85,
     accentHarmonizeWeight: 0.65,
   },
   vivid: {
     chroma: 78,
-    lightTone: 45,
-    darkTone: 71,
-    jitterTone: 4,
+    lightTone: 39,
+    darkTone: 59.5,
+    jitterTone: 2.4,
     jitterChroma: 12,
     hueJitterFactor: 1.05,
     accentHarmonizeWeight: 0.35,
@@ -126,40 +126,70 @@ interface SemanticBand {
 
 /**
  * Non-overlapping CAM16 / HCT semantic hue corridors for the 9 Egern category keys.
- * Each key stays strictly inside its own semantic hue range (e.g. red stays red, green stays green).
+ * `red` is tightly anchored inside crimson/vermilion (17°–30°) so error states never drift orange/brown.
  */
 const SEMANTIC_BANDS: Record<CategoryKey, SemanticBand> = {
-  red: { center: 25, min: 15, max: 35, toneOffset: 0, chromaScale: 1.08 },
-  orange: { center: 55, min: 45, max: 65, toneOffset: 4, chromaScale: 1.05 },
-  yellow: { center: 92, min: 83, max: 101, toneOffset: 9, chromaScale: 1.02 },
-  green: { center: 146, min: 134, max: 158, toneOffset: 3, chromaScale: 0.98 },
-  teal: { center: 183, min: 173, max: 193, toneOffset: 2, chromaScale: 0.92 },
-  cyan: { center: 214, min: 204, max: 224, toneOffset: 4, chromaScale: 0.94 },
+  red: { center: 24, min: 17, max: 30, toneOffset: 0, chromaScale: 1.08 },
+  orange: { center: 55, min: 45, max: 65, toneOffset: 1.5, chromaScale: 1.05 },
+  yellow: { center: 92, min: 83, max: 101, toneOffset: 10, chromaScale: 1.02 },
+  green: { center: 146, min: 134, max: 158, toneOffset: 1, chromaScale: 0.98 },
+  teal: { center: 183, min: 173, max: 193, toneOffset: 0.5, chromaScale: 0.94 },
+  cyan: { center: 214, min: 204, max: 224, toneOffset: 1, chromaScale: 0.96 },
   blue: { center: 254, min: 244, max: 264, toneOffset: 0, chromaScale: 1.04 },
-  indigo: { center: 281, min: 272, max: 290, toneOffset: -2, chromaScale: 1.04 },
-  purple: { center: 314, min: 302, max: 326, toneOffset: 1, chromaScale: 1.0 },
+  indigo: { center: 281, min: 272, max: 290, toneOffset: -1, chromaScale: 1.04 },
+  purple: { center: 314, min: 302, max: 326, toneOffset: 0.5, chromaScale: 1.0 },
 };
 
 /**
  * Okabe & Ito (2008) colorblind-safe palette mapped onto Egern's 9 category keys.
- * Hues stay fixed on confusion-line-safe angles (never shifted by Blend.harmonize)
- * and rely on luminance separation + blue-yellow axis differentiation for protanopia,
- * deuteranopia, and tritanopia legibility.
+ * Hues stay fixed on confusion-line-safe angles (never shifted by Blend.harmonize),
+ * with explicit luminance separation between Tritanopia/Protanopia neighbor pairs
+ * (`green`/`teal`/`cyan` and `blue`/`purple`).
  */
 const OKABE_ITO_SPECS: Record<
   CategoryKey,
   { hue: number; chroma: number; darkTone: number; lightTone: number }
 > = {
-  red: { hue: 33, chroma: 76, darkTone: 67, lightTone: 44 }, // Vermilion-crimson (clearly red, away from green)
-  orange: { hue: 67, chroma: 74, darkTone: 76, lightTone: 47 }, // Okabe-Ito Orange (#E69F00 family)
-  yellow: { hue: 103, chroma: 64, darkTone: 87, lightTone: 44 }, // Okabe-Ito Yellow (#F0E442 family)
-  green: { hue: 166, chroma: 62, darkTone: 72, lightTone: 43 }, // Okabe-Ito Bluish Green (#009E73 family)
-  teal: { hue: 195, chroma: 50, darkTone: 78, lightTone: 40 }, // Distinct bright teal bridge
-  cyan: { hue: 229, chroma: 62, darkTone: 76, lightTone: 46 }, // Okabe-Ito Sky Blue (#56B4E9 family)
-  blue: { hue: 249, chroma: 68, darkTone: 64, lightTone: 38 }, // Okabe-Ito Deep Blue (#0072B2 family)
-  indigo: { hue: 278, chroma: 64, darkTone: 72, lightTone: 34 }, // Deep Tol-compatible indigo
-  purple: { hue: 345, chroma: 56, darkTone: 74, lightTone: 44 }, // Okabe-Ito Reddish Purple (#CC79A7 family)
+  red: { hue: 29, chroma: 78, darkTone: 59, lightTone: 38 }, // Crimson-vermilion
+  orange: { hue: 66, chroma: 76, darkTone: 61, lightTone: 42 }, // Okabe-Ito Orange
+  yellow: { hue: 102, chroma: 64, darkTone: 84, lightTone: 40 }, // Okabe-Ito Yellow (not on ToolsPage)
+  green: { hue: 162, chroma: 66, darkTone: 59, lightTone: 41 }, // Okabe-Ito Bluish Green
+  teal: { hue: 192, chroma: 52, darkTone: 74, lightTone: 24 }, // Strong luminance separation from green/cyan
+  cyan: { hue: 226, chroma: 64, darkTone: 61, lightTone: 43 }, // Okabe-Ito Sky Blue
+  blue: { hue: 252, chroma: 74, darkTone: 57, lightTone: 29 }, // Okabe-Ito Deep Blue (darker than cyan/purple)
+  indigo: { hue: 282, chroma: 64, darkTone: 61, lightTone: 22 }, // Deep indigo
+  purple: { hue: 344, chroma: 64, darkTone: 68, lightTone: 43 }, // Okabe-Ito Reddish Purple (lighter than blue)
 };
+
+// ToolsPage 8 个彩色图标底色承载固定白色图标（yellow 不在 ToolsPage 上）
+const TOOLS_WHITE_ICON_KEYS: ReadonlySet<CategoryKey> = new Set([
+  'blue',
+  'green',
+  'orange',
+  'purple',
+  'red',
+  'cyan',
+  'indigo',
+  'teal',
+]);
+
+// Analytics 策略条与 DNS 饼图的真实相邻顺序（用于相邻最小 ΔE 去重护栏）
+const POLICY_BAR_ORDER: readonly CategoryKey[] = [
+  'blue',
+  'green',
+  'orange',
+  'purple',
+  'red',
+  'cyan',
+  'indigo',
+  'teal',
+  'yellow',
+];
+const DNS_PIE_PAIRS: ReadonlyArray<readonly [CategoryKey, CategoryKey]> = [
+  ['blue', 'green'],
+  ['green', 'orange'],
+  ['orange', 'blue'],
+];
 
 const SLOT_HUE_SPREADS = [0, -14, 14, 0, -14, 14, 0, -14, 14] as const;
 const SLOT_CHROMA_SCALES = [1, 0.92, 0.86, 1.04, 0.9, 1.08, 0.96, 0.88, 1.02] as const;
@@ -172,12 +202,12 @@ const MONO_CONTRAST_STEPS = [0, 1.4, 0.45, 2.2, 0.9, 2.8, 0.2, 1.8, 1.15] as con
 
 // 经典色轮几何（Itten / Matsuda）：三色均衡（120°）与分裂互补（±150°）
 const TRIADIC_LEG_ORDER = [0, 1, 2, 0, 1, 2, 0, 1, 2] as const;
-const TRIADIC_SPREADS = [0, 0, 0, -10, -10, -10, 10, 10, 10] as const;
+const TRIADIC_SPREADS = [0, 0, 0, -12, -12, -12, 12, 12, 12] as const;
 const SPLIT_COMP_LEG_ORDER = [0, 1, 2, 0, 2, 1, 0, 1, 2] as const;
-const SPLIT_COMP_SPREADS = [0, -6, 6, -11, -8, 10, 11, 8, -4] as const;
+const SPLIT_COMP_SPREADS = [0, -8, 8, -14, -10, 14, 14, 10, -6] as const;
 const ANALOGOUS_HUE_SLOTS = [-46, 22, -16, 48, -32, 34, -4, 62, 10] as const;
-const ANALOGOUS_TONE_SLOTS = [0, 8, -5, 11, -2, 6, -6, 9, 3] as const;
-const INDUSTRIAL_TONE_SLOTS = [0, 16, -9, 11, -13, 19, -5, 7, 13] as const;
+const ANALOGOUS_TONE_SLOTS = [0, 3, -2, 4, -1, 2, -2, 3, 1] as const;
+const INDUSTRIAL_TONE_SLOTS = [0, 8, -4, 5, -6, 10, -2, 4, 7] as const;
 const INDUSTRIAL_CHROMA_MULT = [1.1, 0.55, 0.9, 0.45, 0.8, 0.35, 1.0, 0.6, 0.75] as const;
 
 /** Adobe Leonardo 式目标对比度档位映射（WCAG AA / AA+ / AAA）。 */
@@ -215,11 +245,93 @@ function safeArgb(hex: string): number {
   }
 }
 
-function resolveCardBackground(theme: ThemeState, mode: Mode): string {
-  const candidate =
-    theme.colors.secondaryGroupedBackground[mode] ??
-    theme.colors.background[mode];
-  return normalizeHex(candidate ?? '') ?? (mode === 'dark' ? '#1C1C1E' : '#FFFFFF');
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const normalized = normalizeHex(hex) ?? '#000000';
+  const n = Number.parseInt(normalized.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbTupleToHex(r: number, g: number, b: number): string {
+  const toByte = (v: number) =>
+    clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0').toUpperCase();
+  return `#${toByte(r)}${toByte(g)}${toByte(b)}`;
+}
+
+/** 精确 sRGB alpha 混合（与 phone.ts / 浏览器 CSS 混合一致）。 */
+function compositeHex(fgHex: string, alpha: number, bgHex: string): string {
+  const [fr, fg, fb] = hexToRgbTuple(fgHex);
+  const [br, bg, bb] = hexToRgbTuple(bgHex);
+  return rgbTupleToHex(
+    fr * alpha + br * (1 - alpha),
+    fg * alpha + bg * (1 - alpha),
+    fb * alpha + bb * (1 - alpha),
+  );
+}
+
+/** 轻量 CIE76 ΔE，用于防止相邻策略条/饼图切片塌缩成近似色或同色。 */
+function hexToLab(hex: string): [number, number, number] {
+  const [r8, g8, b8] = hexToRgbTuple(hex);
+  const lin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = lin(r8);
+  const g = lin(g8);
+  const b = lin(b8);
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722);
+  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+function labDeltaE76(a: string, b: string): number {
+  const [l1, a1, b1] = hexToLab(a);
+  const [l2, a2, b2] = hexToLab(b);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+/** 连接页胶囊真实文字对比度（`--key` 印在同色 20%/12% alpha 叠 `rootBg` 的 `--key-tag-bg` 上）。 */
+function tagContrastRatio(fgHex: string, rootBgHex: string, mode: Mode): number {
+  const tagBg = compositeHex(fgHex, mode === 'dark' ? 0.2 : 0.12, rootBgHex);
+  return contrastRatio(fgHex, tagBg);
+}
+
+/** Analytics Hostname 进度条真实对比度（91% alpha 色条叠在 `tertiary` 轨道上）。 */
+function chartOnTertiaryRatio(fgHex: string, tertiaryHex: string): number {
+  const bar = compositeHex(fgHex, 0.91, tertiaryHex);
+  return contrastRatio(bar, tertiaryHex);
+}
+
+/** 默认 TabBar 在 phone.css:1176 双层叠加后的真实复合底色。 */
+function compositeDefaultTabBar(pageHex: string, mode: Mode): string {
+  const baseHex = mode === 'dark' ? '#242428' : '#FAFAFE';
+  const alpha = mode === 'dark' ? 0.74 : 0.82;
+  const first = compositeHex(baseHex, alpha, pageHex);
+  return compositeHex(baseHex, alpha, first);
+}
+
+interface SurfaceContext {
+  cardHex: string;
+  rootBgHex: string;
+  tertiaryHex: string;
+}
+
+function resolveSurfaceContext(theme: ThemeState, mode: Mode): SurfaceContext {
+  const defaultCard = mode === 'dark' ? '#1C1C1E' : '#FFFFFF';
+  const defaultRoot = mode === 'dark' ? '#000000' : '#FFFFFF';
+  const defaultTertiary = mode === 'dark' ? '#2C2C2E' : '#E5E5EA';
+
+  const cardHex =
+    normalizeHex(theme.colors.secondaryGroupedBackground[mode] ?? '') ??
+    normalizeHex(theme.colors.groupedBackground[mode] ?? '') ??
+    defaultCard;
+  const rootBgHex =
+    normalizeHex(theme.colors.background[mode] ?? '') ?? cardHex ?? defaultRoot;
+  const tertiaryHex =
+    normalizeHex(theme.colors.tertiaryGroupedBackground[mode] ?? '') ??
+    defaultTertiary;
+  return { cardHex, rootBgHex, tertiaryHex };
 }
 
 function buildMaterialScheme(
@@ -269,11 +381,22 @@ function formatHctHex(hue: number, chroma: number, tone: number): string {
 /**
  * 表面底色专用（grouped / card / tertiary / customBg）：
  * 禁止经由 DislikeAnalyzer 把暗色表面（tone 0–30、hue 90–111、chroma > 16）强行弹回 tone 70，
- * 保证深色模式卡片底色始终维持高白字对比度（≥ 11:1）。
+ * 保证深色模式卡片底色始终维持高白字对比度（≥ 12:1）。
  */
 function formatSurfaceHctHex(hue: number, chroma: number, tone: number): string {
   const hct = Hct.from(normalizeHue(hue), Math.max(0, chroma), clamp(tone, 0, 100));
   return hexFromArgb(hct.toInt()).toUpperCase();
+}
+
+/**
+ * 最终 HEX 级 `red` 色相复核：确保 sRGB 量化后实际 HCT hue 依然稳守 [15.5°, 34.5°]，
+ * 不出现偏橙褐（>35°）或越过下界（<15°）。
+ */
+function clampFinalRedHue(hex: string): string {
+  const hct = Hct.fromInt(safeArgb(hex));
+  if (hct.hue >= 15.5 && hct.hue <= 34.5) return hex;
+  const clampedHue = clamp(hct.hue > 180 ? 17 : hct.hue, 17, 30);
+  return formatHctHex(clampedHue, Math.max(hct.chroma, 42), hct.tone);
 }
 
 /** 黄绿色带在低 tone 时容易因 sRGB 色域截断而出现亮度逃逸，需同步收敛 chroma。 */
@@ -318,8 +441,7 @@ function resolveReachableContrast(
 
 /**
  * 以 HCT 生成候选 hex 后，用真实 WCAG 对比度对最终 hex 复算；
- * 若低于安全阈值，则按精确方向逐级调整 tone（黄绿色带同步收敛 chroma），
- * 直到达标或触达护栏边界（中灰底色不榨干彩度）。
+ * 若低于安全阈值，则按精确方向逐级调整 tone（黄绿色带同步收敛 chroma）。
  */
 function formatHctHexWithContrast(
   hue: number,
@@ -328,13 +450,14 @@ function formatHctHexWithContrast(
   backgroundHex: string,
   minRatio: number,
   preferredMode?: Mode,
+  maxToneOverride = 94,
 ): string {
   const safeHue = normalizeHue(hue);
   const pushDarker = shouldPushDarker(backgroundHex, preferredMode);
   const safeMinRatio = resolveReachableContrast(backgroundHex, minRatio, pushDarker);
   const toneStep = 1.5;
   const minTone = 10;
-  const maxTone = 94;
+  const maxTone = clamp(maxToneOverride, minTone + 4, 94);
   const maxIterations = 80;
 
   let tone = clamp(targetTone, minTone, maxTone);
@@ -347,8 +470,6 @@ function formatHctHexWithContrast(
     if (nextTone < minTone || nextTone > maxTone) break;
     tone = nextTone;
     if (isYellowGreenHue(safeHue) && pushDarker && currentChroma > 15) {
-      // DislikeAnalyzer 会把 hue 90-110、chroma>=15、tone<65 强制拉回 tone 70，
-      // 往暗推进时需同步收敛 chroma 让 tone 真正下降。
       currentChroma *= 0.82;
     }
     candidate = formatHctHex(safeHue, currentChroma, tone);
@@ -358,61 +479,227 @@ function formatHctHexWithContrast(
 }
 
 /**
- * Adobe Leonardo 式目标对比度求解器：
- * 给定色相、彩度、实际背景色与目标 WCAG 对比度（如 4.5 / 6.0 / 7.5），
- * 通过二分搜索直接反推精确 HCT tone，再叠加用户明度微调（toneOffset）。
+ * Egern 多层级分类色求解器（用于池一 / 池二）：
+ * - 浅色模式：同时满足 card ≥ 4.5:1、连接页 tag-bg ≥ 4.5:1、tertiary 进度条 ≥ 3.1:1（且自然满足工具页白图标 ≥ 4.5:1）；
+ * - 深色模式：满足 card ≥ 4.5:1、tertiary 进度条 ≥ 3.1:1，并对 ToolsPage 8 个彩色图标尽量守住白图标 ≥ 3.0:1 甜蜜区（tone ≤ 61.5），同时尽量拉高连接页 tag-bg。
  */
-function formatHctHexAtTargetContrast(
+function formatCategoryHexForHierarchy(
+  key: CategoryKey,
   hue: number,
   chroma: number,
-  backgroundHex: string,
+  targetTone: number,
+  surfaces: SurfaceContext,
+  mode: Mode,
+  enforceStrictRed = false,
+): string {
+  const rawHue = normalizeHue(hue);
+  const pushDarker = shouldPushDarker(surfaces.cardHex, mode);
+  const safeCardRatio = resolveReachableContrast(surfaces.cardHex, 4.5, pushDarker);
+  const safeTagRatio = resolveReachableContrast(surfaces.rootBgHex, 4.5, pushDarker);
+  const needsWhiteIcon = mode === 'dark' && !pushDarker && TOOLS_WHITE_ICON_KEYS.has(key);
+  // 深色工具页白图标色若落入 DislikeAnalyzer 的黄绿弹跳区（89°–112°），会被强行弹到 tone 70 压低白图标对比；
+  // 轻移到干净暖金（84°）或嫩叶绿（116°）即可保持鲜活同时守住 3.0:1 白图标对比。
+  const safeHue =
+    needsWhiteIcon && rawHue >= 89 && rawHue <= 112
+      ? rawHue < 100
+        ? 84
+        : 116
+      : rawHue;
+
+  const minTone = 10;
+  // 深色模式下对工具页 8 个承载白图标的分类色限制上限，保证白图标对比度处于 3.0:1 甜蜜区
+  const whiteIconSafeMaxTone = needsWhiteIcon ? 61.2 : 90;
+  const maxTone = pushDarker ? 90 : whiteIconSafeMaxTone;
+
+  let tone = clamp(targetTone, minTone, maxTone);
+  let currentChroma = Math.max(0, chroma);
+  let candidate = formatHctHex(safeHue, currentChroma, tone);
+
+  const satisfies = (hex: string): boolean => {
+    if (contrastRatio(hex, surfaces.cardHex) < safeCardRatio) return false;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) return false;
+    if (pushDarker) {
+      // 浅色（或暗推）下压深 tone 可无冲突地同时满足连接页 tag-bg ≥ 4.5:1
+      if (tagContrastRatio(hex, surfaces.rootBgHex, mode) < safeTagRatio) {
+        return false;
+      }
+    } else if (!needsWhiteIcon) {
+      // 非工具页色（如 yellow）无白图标约束，直接满足连接页 tag-bg ≥ 4.5:1
+      if (tagContrastRatio(hex, surfaces.rootBgHex, mode) < safeTagRatio) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const step = 1.25;
+  for (let i = 0; i < 80; i += 1) {
+    if (satisfies(candidate)) break;
+    const nextTone = pushDarker ? tone - step : tone + step;
+    if (nextTone < minTone || nextTone > maxTone) {
+      if (pushDarker && isYellowGreenHue(safeHue) && currentChroma > 14) {
+        // 到达 minTone 时若仍受 DislikeAnalyzer 黄绿弹跳影响，继续收敛 chroma 直到脱离弹跳区
+        tone = minTone;
+        currentChroma *= 0.72;
+        candidate = formatHctHex(safeHue, currentChroma, tone);
+        continue;
+      }
+      // 若在白图标上限内仍未满足裸卡片 4.5:1（例如极亮自定义深卡），放宽上限保卡片文字可读
+      if (!pushDarker && contrastRatio(candidate, surfaces.cardHex) < safeCardRatio && nextTone <= 92) {
+        tone = nextTone;
+      } else {
+        break;
+      }
+    } else {
+      tone = nextTone;
+    }
+    if (isYellowGreenHue(safeHue) && pushDarker && currentChroma > 14) {
+      currentChroma *= 0.76;
+    }
+    candidate = formatHctHex(safeHue, currentChroma, tone);
+  }
+
+  // 深色模式下若仍未满足工具页白图标 3.0:1，且向下微调仍能维持 card ≥ 4.5 & tertiary ≥ 3.05，则回落到最佳甜蜜点
+  if (needsWhiteIcon && contrastRatio('#FFFFFF', candidate) < 3.02) {
+    for (let i = 0; i < 16; i += 1) {
+      const lowerTone = tone - 1;
+      if (lowerTone < 50) break;
+      const trial = formatHctHex(safeHue, currentChroma, lowerTone);
+      if (
+        contrastRatio(trial, surfaces.cardHex) >= safeCardRatio &&
+        chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05
+      ) {
+        tone = lowerTone;
+        candidate = trial;
+        if (contrastRatio('#FFFFFF', candidate) >= 3.02) break;
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (enforceStrictRed && key === 'red') {
+    const snapped = clampFinalRedHue(candidate);
+    if (contrastRatio(snapped, surfaces.cardHex) >= safeCardRatio) {
+      return snapped;
+    }
+  }
+
+  return candidate;
+}
+
+/**
+ * 深色 `accent` 三栖求解器（白字按钮 / 深色卡片勾选 / 深色 TabBar 激活图标）：
+ * 在真实 iOS 甜蜜区（tone 54–60，参考 Apple #0A84FF）内寻找使三处同时清晰的平衡解：
+ * - 白字（含 92% 叠 page 按钮）≥ 3.1:1（WCAG 大字/加粗按钮标准）
+ * - 深色卡片前景 ≥ 4.5:1、深色双层 TabBar 前景 ≥ 3.8–4.5:1
+ */
+function solveDarkAccentHex(
+  hue: number,
+  chroma: number,
+  preferredTone: number,
+  pageHex: string,
+  cardHex: string,
+): string {
+  const rawHue = normalizeHue(hue);
+  // 避开 DislikeAnalyzer 的暗黄绿弹跳区（89°–112°），避免深色 accent 被弹至 tone 70 导致按钮白字跌破 3:1
+  const safeHue =
+    rawHue >= 89 && rawHue <= 112 ? (rawHue < 100 ? 84 : 116) : rawHue;
+  const tabBarHex = compositeDefaultTabBar(pageHex, 'dark');
+  let bestHex = formatHctHex(safeHue, chroma, clamp(preferredTone, 54, 60));
+  let bestScore = -Infinity;
+
+  for (let tone = 50; tone <= 61; tone += 0.5) {
+    const hex = formatHctHex(safeHue, chroma, tone);
+    const whiteDirect = contrastRatio('#FFFFFF', hex);
+    const whiteOnBtn = contrastRatio('#FFFFFF', compositeHex(hex, 0.92, pageHex));
+    const onCard = contrastRatio(hex, cardHex);
+    const onTabBar = contrastRatio(hex, tabBarHex);
+
+    const whiteMin = Math.min(whiteDirect, whiteOnBtn);
+    const darkBgMin = Math.min(onCard, onTabBar);
+
+    // 优先保证白字按钮 ≥ 3.15 且深卡/TabBar ≥ 4.0（理想双达标 ≥ 4.5）
+    const hardPass = whiteMin >= 3.15 && darkBgMin >= 3.8;
+    const score =
+      (hardPass ? 100 : 0) +
+      Math.min(whiteMin, 3.8) * 8 +
+      Math.min(darkBgMin, 4.7) * 10 -
+      Math.abs(tone - preferredTone) * 0.25;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestHex = hex;
+    }
+  }
+
+  return bestHex;
+}
+
+/**
+ * Adobe Leonardo 式目标对比度求解器（用于池三「自定义」）：
+ * 给定色相、彩度、实际表面上下文与目标 WCAG 对比度（4.5 / 6.0 / 7.5），
+ * 通过二分搜索直接反推精确 HCT tone，并兼顾 tertiary 进度条（≥ 3.05:1）与浅色 tag-bg 可读性。
+ */
+function formatHctHexAtTargetContrast(
+  key: CategoryKey,
+  hue: number,
+  chroma: number,
+  surfaces: SurfaceContext,
   targetRatio: number,
   preferredMode: Mode,
   toneOffset = 0,
 ): string {
   const safeHue = normalizeHue(hue);
-  const pushDarker = shouldPushDarker(backgroundHex, preferredMode);
-  const safeTarget = resolveReachableContrast(backgroundHex, targetRatio, pushDarker);
-  const bgTone = Hct.fromInt(safeArgb(backgroundHex)).tone;
+  const pushDarker = shouldPushDarker(surfaces.cardHex, preferredMode);
+  const safeTarget = resolveReachableContrast(surfaces.cardHex, targetRatio, pushDarker);
+  const safeTagFloor = resolveReachableContrast(surfaces.rootBgHex, 4.5, pushDarker);
+  const bgTone = Hct.fromInt(safeArgb(surfaces.cardHex)).tone;
   const minTone = 10;
   const maxTone = 94;
 
   let workingChroma = Math.max(0, chroma);
   let solvedTone = pushDarker ? Math.max(minTone, bgTone - 40) : Math.min(maxTone, bgTone + 40);
 
-  // 若黄绿色带在高彩度下因 DislikeAnalyzer 无法触及暗侧目标对比度，逐步收敛彩度后再二分求解。
+  const meetsTarget = (hex: string): boolean => {
+    if (contrastRatio(hex, surfaces.cardHex) < safeTarget) return false;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) {
+      // 仅当在 tertiary 上物理可达 3.05 时才要求
+      const tertCeiling = pushDarker
+        ? contrastRatio('#000000', surfaces.tertiaryHex)
+        : contrastRatio('#FFFFFF', surfaces.tertiaryHex);
+      if (tertCeiling >= 4.0) return false;
+    }
+    if (pushDarker && tagContrastRatio(hex, surfaces.rootBgHex, preferredMode) < safeTagFloor) {
+      return false;
+    }
+    return true;
+  };
+
   for (let pass = 0; pass < 6; pass += 1) {
     let low = pushDarker ? minTone : Math.min(maxTone, bgTone);
     let high = pushDarker ? Math.max(minTone, bgTone) : maxTone;
 
     const extremeTone = pushDarker ? low : high;
-    const extremeRatio = contrastRatio(
-      formatHctHex(safeHue, workingChroma, extremeTone),
-      backgroundHex,
-    );
+    const extremeHex = formatHctHex(safeHue, workingChroma, extremeTone);
 
-    if (extremeRatio < safeTarget && isYellowGreenHue(safeHue) && pushDarker && workingChroma > 14) {
+    if (!meetsTarget(extremeHex) && isYellowGreenHue(safeHue) && pushDarker && workingChroma > 14) {
       workingChroma *= 0.72;
       continue;
     }
 
     for (let iter = 0; iter < 14; iter += 1) {
       const mid = (low + high) / 2;
-      const midRatio = contrastRatio(
-        formatHctHex(safeHue, workingChroma, mid),
-        backgroundHex,
-      );
+      const midHex = formatHctHex(safeHue, workingChroma, mid);
       if (pushDarker) {
-        // tone 越低对比度越高：达标则可尝试更靠近背景（更高 tone）以贴合目标对比度
-        if (midRatio >= safeTarget) {
+        if (meetsTarget(midHex)) {
           solvedTone = mid;
           low = mid;
         } else {
           high = mid;
         }
       } else {
-        // tone 越高对比度越高：达标则可尝试更靠近背景（更低 tone）以贴合目标对比度
-        if (midRatio >= safeTarget) {
+        if (meetsTarget(midHex)) {
           solvedTone = mid;
           high = mid;
         } else {
@@ -426,18 +713,147 @@ function formatHctHexAtTargetContrast(
   const adjustedTone = clamp(solvedTone + toneOffset, minTone, maxTone);
   const candidate = formatHctHex(safeHue, workingChroma, adjustedTone);
 
-  // 未主动压低明度时，确保最终值不低于目标下限；若用户主动拖了明度滑块，尊重用户微调。
-  if (toneOffset === 0 && contrastRatio(candidate, backgroundHex) < safeTarget) {
+  if (toneOffset === 0 && contrastRatio(candidate, surfaces.cardHex) < safeTarget) {
     return formatHctHexWithContrast(
       safeHue,
       workingChroma,
       adjustedTone,
-      backgroundHex,
+      surfaces.cardHex,
       safeTarget,
       preferredMode,
+      preferredMode === 'dark' && targetRatio <= 5.6 && TOOLS_WHITE_ICON_KEYS.has(key) ? 62 : 94,
     );
   }
   return candidate;
+}
+
+/**
+ * 同轮相邻色块最小 ΔE 去重护栏（覆盖策略条相邻对、DNS 饼图三对及全盘防完全同色）：
+ * 当相邻分类色在真实卡片上 91% 混合后 ΔE76 过低时，在保持对比度与语义规则前提下微调色相/明度/彩度拉开差距。
+ */
+function enforcePaletteDistinctness(
+  palette: Record<CategoryKey, string>,
+  surfaces: SurfaceContext,
+  mode: Mode,
+  immutableKeys: ReadonlySet<CategoryKey>,
+  options: {
+    lockRedSemantic: boolean;
+    preserveHueFamily: boolean;
+    minAdjacentDeltaE: number;
+    minPairDeltaE: number;
+    targetContrast?: number;
+  },
+): void {
+  const {
+    lockRedSemantic,
+    preserveHueFamily,
+    minAdjacentDeltaE,
+    minPairDeltaE,
+    targetContrast,
+  } = options;
+
+  const isAdjacent = (a: CategoryKey, b: CategoryKey): boolean => {
+    const ia = POLICY_BAR_ORDER.indexOf(a);
+    const ib = POLICY_BAR_ORDER.indexOf(b);
+    if (Math.abs(ia - ib) === 1) return true;
+    return DNS_PIE_PAIRS.some(
+      ([x, y]) => (x === a && y === b) || (x === b && y === a),
+    );
+  };
+
+  const chartHex = (hex: string) => compositeHex(hex, 0.91, surfaces.cardHex);
+
+  const minGapToPrevious = (key: CategoryKey, candidateHex: string, seen: readonly CategoryKey[]): {
+    minAdj: number;
+    minAll: number;
+  } => {
+    const candChart = chartHex(candidateHex);
+    let minAdj = Infinity;
+    let minAll = Infinity;
+    for (const prev of seen) {
+      const d = labDeltaE76(candChart, chartHex(palette[prev]));
+      if (d < minAll) minAll = d;
+      if (isAdjacent(key, prev) && d < minAdj) minAdj = d;
+    }
+    return { minAdj, minAll };
+  };
+
+  const seen: CategoryKey[] = [];
+  for (const key of POLICY_BAR_ORDER) {
+    if (immutableKeys.has(key) || seen.length === 0) {
+      seen.push(key);
+      continue;
+    }
+
+    const current = palette[key];
+    const initial = minGapToPrevious(key, current, seen);
+    if (initial.minAdj >= minAdjacentDeltaE && initial.minAll >= minPairDeltaE) {
+      seen.push(key);
+      continue;
+    }
+
+    const baseHct = Hct.fromInt(safeArgb(current));
+    const hueSteps =
+      preserveHueFamily || (lockRedSemantic && key === 'red')
+        ? [0, 6, -6, 12, -12]
+        : [0, 32, -32, 64, -64, 96, -96, 135, -135, 175];
+    const toneSteps = mode === 'dark' ? [0, -4, 4, -8, 8, 12] : [0, -6, 6, -12, 12, -18];
+    const chromaSteps = preserveHueFamily ? [0, 12, -10, 22] : [0, 14, -14, 24];
+
+    let bestHex = current;
+    let bestScore = Math.min(initial.minAdj, initial.minAll * 1.25);
+
+    outer: for (const dh of hueSteps) {
+      for (const dt of toneSteps) {
+        for (const dc of chromaSteps) {
+          if (dh === 0 && dt === 0 && dc === 0) continue;
+          const nextHue =
+            lockRedSemantic && key === 'red'
+              ? clamp(baseHct.hue + dh, 17, 30)
+              : normalizeHue(baseHct.hue + dh);
+          const nextChroma = clamp(
+            baseHct.chroma + dc,
+            lockRedSemantic && key === 'red' ? 46 : preserveHueFamily ? 4 : 24,
+            92,
+          );
+          const candidate =
+            targetContrast !== undefined
+              ? formatHctHexAtTargetContrast(
+                  key,
+                  nextHue,
+                  nextChroma,
+                  surfaces,
+                  targetContrast + Math.max(0, dt * 0.14),
+                  mode,
+                  0,
+                )
+              : formatCategoryHexForHierarchy(
+                  key,
+                  nextHue,
+                  nextChroma,
+                  baseHct.tone + dt,
+                  surfaces,
+                  mode,
+                  lockRedSemantic,
+                );
+
+          const gap = minGapToPrevious(key, candidate, seen);
+          const score = Math.min(gap.minAdj, gap.minAll * 1.25);
+          if (score > bestScore) {
+            bestScore = score;
+            bestHex = candidate;
+          }
+          if (gap.minAdj >= minAdjacentDeltaE && gap.minAll >= minPairDeltaE) {
+            bestHex = candidate;
+            break outer;
+          }
+        }
+      }
+    }
+
+    palette[key] = bestHex;
+    seen.push(key);
+  }
 }
 
 /**
@@ -455,14 +871,14 @@ function samplePolineAnchors(
   variationSeed: number,
 ): ReadonlyArray<{ hue: number; chroma: number; toneShift: number }> {
   const dir = variationSeed % 2 === 0 ? 1 : -1;
-  const arcSpan = 125 + (variationSeed % 95); // 125°–219° 优雅弧跨
+  const arcSpan = 135 + (variationSeed % 95); // 135°–229° 弧跨
   const midShift = dir * (arcSpan * 0.48);
   const endShift = dir * arcSpan;
 
   const anchors = [
-    { hue: normalizeHue(seedHue), r: clamp(baseChroma / 95, 0.35, 0.92), z: 0.25 },
-    { hue: normalizeHue(seedHue + midShift), r: clamp((baseChroma * 0.88) / 95, 0.32, 0.86), z: 0.72 },
-    { hue: normalizeHue(seedHue + endShift), r: clamp((baseChroma * 1.04) / 95, 0.38, 0.95), z: 0.48 },
+    { hue: normalizeHue(seedHue), r: clamp(baseChroma / 95, 0.38, 0.92), z: 0.25 },
+    { hue: normalizeHue(seedHue + midShift), r: clamp((baseChroma * 0.88) / 95, 0.34, 0.86), z: 0.72 },
+    { hue: normalizeHue(seedHue + endShift), r: clamp((baseChroma * 1.04) / 95, 0.4, 0.95), z: 0.48 },
   ].map((a) => {
     const rad = (a.hue * Math.PI) / 180;
     return {
@@ -483,7 +899,6 @@ function samplePolineAnchors(
     const p0 = anchors[seg];
     const p1 = anchors[seg + 1];
 
-    // X 使用正弦缓动、Y 略微相位偏移形成 Poline 标志性极坐标弧线，绕开圆心灰区
     const tx = sinusoidalEase(localT);
     const ty = sinusoidalEase(clamp(localT * 0.85 + 0.075, 0, 1));
     const tz = sinusoidalEase(localT);
@@ -496,8 +911,8 @@ function samplePolineAnchors(
     const dy = y - 0.5;
     const hue = normalizeHue((Math.atan2(dy, dx) * 180) / Math.PI);
     const radius = Math.hypot(dx, dy) * 2;
-    const chroma = clamp(radius * 92, Math.max(24, baseChroma * 0.48), 92);
-    const toneShift = (z - 0.5) * 14;
+    const chroma = clamp(radius * 92, Math.max(28, baseChroma * 0.52), 92);
+    const toneShift = (z - 0.5) * 10;
 
     results.push({ hue, chroma, toneShift });
   }
@@ -510,7 +925,7 @@ function generateSemanticColor(
   mode: Mode,
   style: SemanticStyle,
   accentArgb: number | null,
-  cardBackgroundHex: string,
+  surfaces: SurfaceContext,
   familyTilt: number,
   lightnessShift: number,
   chromaShift: number,
@@ -519,29 +934,30 @@ function generateSemanticColor(
   const chromaMult = 1 + chromaShift / 100;
 
   // 色盲友好档：基于 Okabe & Ito (2008) 标准防混淆色相，不经 Blend.harmonize 偏移色相，
-  // 仅结合当前卡片底色做 WCAG 对比度兜底。
+  // 并针对卡片/连接页/轨道/工具页层级求解。
   if (style === 'colorblind') {
     const spec = OKABE_ITO_SPECS[key];
     const toneNoise =
       variation === 0
         ? 0
-        : (pseudoRandom(`cb:t:${key}:${mode}`, variation + 13) - 0.5) * 6;
+        : (pseudoRandom(`cb:t:${key}:${mode}`, variation + 13) - 0.5) * 4;
     const chromaNoise =
       variation === 0
         ? 0
-        : (pseudoRandom(`cb:c:${key}:${mode}`, variation + 29) - 0.5) * 10;
+        : (pseudoRandom(`cb:c:${key}:${mode}`, variation + 29) - 0.5) * 8;
 
     const baseTone = mode === 'dark' ? spec.darkTone : spec.lightTone;
-    const targetTone = clamp(baseTone + lightnessShift + toneNoise, 18, 92);
-    const targetChroma = clamp((spec.chroma + chromaNoise) * chromaMult, 16, 92);
+    const targetTone = clamp(baseTone + lightnessShift + toneNoise, 16, 90);
+    const targetChroma = clamp((spec.chroma + chromaNoise) * chromaMult, 18, 92);
 
-    return formatHctHexWithContrast(
+    return formatCategoryHexForHierarchy(
+      key,
       spec.hue,
       targetChroma,
       targetTone,
-      cardBackgroundHex,
-      4.5,
+      surfaces,
       mode,
+      false,
     );
   }
 
@@ -568,11 +984,10 @@ function generateSemanticColor(
     band.max,
   );
 
-  // 自动向用户当前的 `accent` 轻度色温调和，让 9 个分类色与自选主色/背景融为一体，同时严守各自语义走廊。
   let targetHue = rawHue;
   if (accentArgb !== null) {
     const harmonized = Hct.fromInt(
-      Blend.harmonize(Hct.from(rawHue, config.chroma, 62).toInt(), accentArgb),
+      Blend.harmonize(Hct.from(rawHue, config.chroma, 60).toInt(), accentArgb),
     );
     const hueDiff = ((harmonized.hue - rawHue + 540) % 360) - 180;
     targetHue = clamp(
@@ -586,29 +1001,30 @@ function generateSemanticColor(
   const targetTone = clamp(
     baseTone + band.toneOffset + lightnessShift + toneNoise * config.jitterTone * 2,
     18,
-    92,
+    90,
   );
 
   const targetChroma = Math.max(
-    8,
+    key === 'red' ? 44 : 10,
     (config.chroma * band.chromaScale + chromaNoise * config.jitterChroma * 2) *
       chromaMult,
   );
 
-  return formatHctHexWithContrast(
+  return formatCategoryHexForHierarchy(
+    key,
     targetHue,
     targetChroma,
     targetTone,
-    cardBackgroundHex,
-    4.5,
+    surfaces,
     mode,
+    key === 'red',
   );
 }
 
 /**
  * 池三（生成器 · 自定义）：
  * 以基准色（Anchor / Seed）为源色，按选定正统算法（Material 3 / Triadic / Split-Complementary / Poline）
- * 计算色相与彩度，再由 Adobe Leonardo 式目标对比度求解器针对当前卡片底色精准反推 HCT tone。
+ * 计算色相与彩度，再由 Adobe Leonardo 式目标对比度求解器针对当前真实层级表面精准反推 HCT tone。
  */
 function generateCustomSlotColor(
   key: CategoryKey,
@@ -619,7 +1035,7 @@ function generateCustomSlotColor(
   scheme: DynamicScheme | null,
   analogousSet: readonly Hct[],
   polinePoints: ReadonlyArray<{ hue: number; chroma: number; toneShift: number }>,
-  cardBackgroundHex: string,
+  surfaces: SurfaceContext,
   contrastLevel: MaterialContrastLevel,
   lightnessShift: number,
   chromaShift: number,
@@ -649,18 +1065,18 @@ function generateCustomSlotColor(
     const leg = TRIADIC_LEG_ORDER[slot];
     hue = normalizeHue(sourceHct.hue + leg * 120 + TRIADIC_SPREADS[slot] + hueJitter * 0.6);
     const baseChroma = Math.max(sourceHct.chroma, 46);
-    chroma = clamp((baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult, 20, 92);
+    chroma = clamp((baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult, 24, 92);
   } else if (variant === 'splitComplementary') {
     const leg = SPLIT_COMP_LEG_ORDER[slot];
     const legAngle = leg === 0 ? 0 : leg === 1 ? 150 : 210;
     hue = normalizeHue(sourceHct.hue + legAngle + SPLIT_COMP_SPREADS[slot] + hueJitter * 0.6);
     const baseChroma = Math.max(sourceHct.chroma, 48);
-    chroma = clamp((baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult, 22, 92);
+    chroma = clamp((baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult, 26, 92);
   } else if (variant === 'poline') {
     const pt = polinePoints[slot];
     hue = normalizeHue(pt.hue + hueJitter * 0.5);
-    chroma = clamp((pt.chroma + chromaJitter * 0.6) * chromaMult, 18, 92);
-    slotContrastStep = clamp((pt.toneShift + 7) * 0.08, 0, 1.15);
+    chroma = clamp((pt.chroma + chromaJitter * 0.6) * chromaMult, 24, 92);
+    slotContrastStep = clamp((pt.toneShift + 5) * 0.1, 0, 1.15);
   } else if (variant === 'neutral' && scheme) {
     const palettes = [
       scheme.primaryPalette,
@@ -669,7 +1085,7 @@ function generateCustomSlotColor(
     ];
     const palette = palettes[slot % palettes.length];
     hue = normalizeHue(palette.hue + hueJitter * 0.5);
-    chroma = Math.max(2, (Math.max(palette.chroma, 8) + chromaJitter * 0.4) * chromaMult);
+    chroma = Math.max(4, (Math.max(palette.chroma, 10) + chromaJitter * 0.4) * chromaMult);
     slotContrastStep = MONO_CONTRAST_STEPS[slot];
   } else if (variant === 'content' && scheme) {
     const picked = analogousSet[slot % analogousSet.length] ?? scheme.sourceColorHct;
@@ -678,11 +1094,10 @@ function generateCustomSlotColor(
     const baseChroma = Math.max(
       fidelityBias ? scheme.primaryPalette.chroma : scheme.secondaryPalette.chroma * 1.4,
       picked.chroma * 0.85,
-      28,
+      30,
     );
-    chroma = Math.max(6, (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult);
+    chroma = Math.max(10, (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult);
   } else if (scheme) {
-    // tonalSpot（合并原 vibrant 弹性）、expressive、rainbow（合并原 fruitSalad 弹性）
     const palettes = [
       scheme.primaryPalette,
       scheme.secondaryPalette,
@@ -695,17 +1110,18 @@ function generateCustomSlotColor(
     hue = normalizeHue(
       palette.hue + SLOT_HUE_SPREADS[slot] * spreadScale + hueJitter,
     );
-    const baseChroma = Math.max(palette.chroma, variant === 'tonalSpot' ? 28 : 40);
+    const baseChroma = Math.max(palette.chroma, variant === 'tonalSpot' ? 30 : 40);
     chroma = Math.max(
-      6,
+      12,
       (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult,
     );
   }
 
   return formatHctHexAtTargetContrast(
+    key,
     hue,
     chroma,
-    cardBackgroundHex,
+    surfaces,
     baseTargetRatio + slotContrastStep,
     mode,
     lightnessShift,
@@ -729,7 +1145,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   } = input;
 
   const output: GeneratedPalette = {};
-  const cardBackgroundHex = resolveCardBackground(theme, mode);
+  const surfaces = resolveSurfaceContext(theme, mode);
 
   if (strategy === 'semantic') {
     const familyTilt =
@@ -748,7 +1164,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
           mode,
           semanticStyle,
           accentArgb,
-          cardBackgroundHex,
+          surfaces,
           familyTilt,
           lightnessShift,
           chromaShift,
@@ -761,7 +1177,6 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
 
   const sourceHct = Hct.fromInt(safeArgb(sourceHex));
 
-  // 合并对（tonalSpot↔vibrant、content↔fidelity、rainbow↔fruitSalad）在换一批时自然切换细微风格，不丢丰富度。
   let scheme: DynamicScheme | null = null;
   let analogousSet: readonly Hct[] = [];
 
@@ -796,27 +1211,53 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       ? samplePolineAnchors(sourceHct.hue, Math.max(sourceHct.chroma, 48), variation)
       : [];
 
+  const working = {} as Record<CategoryKey, string>;
+  const immutable = new Set<CategoryKey>();
+
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
-    if (locks[key] || (anchorCategory && key === anchorCategory)) continue;
+    if (locks[key] || (anchorCategory && key === anchorCategory)) {
+      immutable.add(key);
+      working[key] =
+        normalizeHex(theme.colors[key][mode] ?? '') ??
+        normalizeHex(sourceHex) ??
+        '#5956EB';
+      continue;
+    }
 
-    output[key] = {
-      [mode]: generateCustomSlotColor(
-        key,
-        slot,
-        mode,
-        sourceHct,
-        materialVariant,
-        scheme,
-        analogousSet,
-        polinePoints,
-        cardBackgroundHex,
-        contrastLevel,
-        lightnessShift,
-        chromaShift,
-        variation,
-      ),
-    };
+    working[key] = generateCustomSlotColor(
+      key,
+      slot,
+      mode,
+      sourceHct,
+      materialVariant,
+      scheme,
+      analogousSet,
+      polinePoints,
+      surfaces,
+      contrastLevel,
+      lightnessShift,
+      chromaShift,
+      variation,
+    );
+  }
+
+  // 自定义池去重护栏：仅在未手动偏移明度滑块时生效，彻底消除相邻槽位 ΔE=0 同色塌缩
+  if (lightnessShift === 0) {
+    const isMonoLike =
+      materialVariant === 'monochromatic' || materialVariant === 'neutral';
+    enforcePaletteDistinctness(working, surfaces, mode, immutable, {
+      lockRedSemantic: false,
+      preserveHueFamily: isMonoLike,
+      minAdjacentDeltaE: isMonoLike ? 9 : 13,
+      minPairDeltaE: isMonoLike ? 6 : 9,
+      targetContrast: LEONARDO_CONTRAST_TARGETS[contrastLevel],
+    });
+  }
+
+  for (const key of CATEGORY_KEYS) {
+    if (immutable.has(key)) continue;
+    output[key] = { [mode]: working[key] };
   }
 
   return output;
@@ -867,49 +1308,49 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     darkCardGap: [7, 10],
     lightGroupedTone: [94, 96],
     lightCardGap: [4, 6],
-    darkAccentTone: [40, 48],
-    lightAccentTone: [38, 46],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [36, 44],
     accentChroma: [68, 96],
     categoryChroma: [66, 90],
-    darkCategoryTone: [68, 82],
-    lightCategoryTone: [36, 48],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [34, 42],
     harmonizeWeight: 0.35,
   },
   // 2. 雾感莫兰迪 / Nord 低饱和柔和风
   {
     id: 'morandiMist',
     categoryStrategy: 'semantic',
-    darkSurfaceChroma: [8, 16],
-    lightSurfaceChroma: [8, 16],
-    darkGroupedTone: [10, 15],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [88, 92],
+    darkSurfaceChroma: [8, 15],
+    lightSurfaceChroma: [7, 14],
+    darkGroupedTone: [6, 10],
+    darkCardGap: [6, 6],
+    lightGroupedTone: [91, 94],
     lightCardGap: [4, 6],
-    darkAccentTone: [38, 47],
-    lightAccentTone: [32, 43],
-    accentChroma: [28, 46],
-    categoryChroma: [24, 40],
-    darkCategoryTone: [70, 82],
-    lightCategoryTone: [36, 46],
-    harmonizeWeight: 0.75,
+    darkAccentTone: [55, 59],
+    lightAccentTone: [32, 42],
+    accentChroma: [32, 50],
+    categoryChroma: [28, 44],
+    darkCategoryTone: [59, 61],
+    lightCategoryTone: [34, 41],
+    harmonizeWeight: 0.7,
   },
   // 3. 奶油糖果 / Catppuccin 柔和氛围
   {
     id: 'catppuccinPastel',
     categoryStrategy: 'semantic',
-    darkSurfaceChroma: [14, 24],
-    lightSurfaceChroma: [10, 18],
-    darkGroupedTone: [8, 13],
-    darkCardGap: [6, 8],
-    lightGroupedTone: [90, 94],
+    darkSurfaceChroma: [12, 22],
+    lightSurfaceChroma: [9, 16],
+    darkGroupedTone: [6, 10],
+    darkCardGap: [6, 6],
+    lightGroupedTone: [92, 95],
     lightCardGap: [4, 6],
-    darkAccentTone: [40, 48],
-    lightAccentTone: [36, 46],
-    accentChroma: [52, 74],
-    categoryChroma: [40, 60],
-    darkCategoryTone: [76, 88],
-    lightCategoryTone: [38, 48],
-    harmonizeWeight: 0.85,
+    darkAccentTone: [56, 59],
+    lightAccentTone: [35, 44],
+    accentChroma: [54, 76],
+    categoryChroma: [44, 64],
+    darkCategoryTone: [59, 61],
+    lightCategoryTone: [35, 42],
+    harmonizeWeight: 0.8,
   },
   // 4. 暖纸复古 / Gruvbox & Flexoki 温润羊皮纸质感
   {
@@ -918,36 +1359,36 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     seedHueRange: [20, 150],
     darkSurfaceHueRange: [48, 86],
     lightSurfaceHueRange: [62, 92],
-    darkSurfaceChroma: [10, 20],
-    lightSurfaceChroma: [14, 24],
-    darkGroupedTone: [6, 11],
-    darkCardGap: [6, 8],
-    lightGroupedTone: [87, 91],
-    lightCardGap: [5, 7],
-    darkAccentTone: [38, 46],
-    lightAccentTone: [28, 42],
-    accentChroma: [46, 72],
-    categoryChroma: [42, 66],
-    darkCategoryTone: [68, 82],
-    lightCategoryTone: [32, 44],
-    harmonizeWeight: 0.9,
+    darkSurfaceChroma: [10, 18],
+    lightSurfaceChroma: [12, 20],
+    darkGroupedTone: [5, 9],
+    darkCardGap: [6, 7],
+    lightGroupedTone: [91, 94],
+    lightCardGap: [5, 6],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [28, 40],
+    accentChroma: [48, 74],
+    categoryChroma: [44, 66],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [31, 40],
+    harmonizeWeight: 0.85,
   },
   // 5. 深邃宝石 / Midnight & Plum 高对比深主色
   {
     id: 'deepJewel',
     categoryStrategy: 'semantic',
-    darkSurfaceChroma: [18, 30],
-    lightSurfaceChroma: [12, 20],
-    darkGroupedTone: [4, 9],
-    darkCardGap: [7, 9],
-    lightGroupedTone: [90, 94],
-    lightCardGap: [5, 7],
-    darkAccentTone: [38, 46],
+    darkSurfaceChroma: [16, 26],
+    lightSurfaceChroma: [10, 18],
+    darkGroupedTone: [4, 8],
+    darkCardGap: [7, 8],
+    lightGroupedTone: [92, 95],
+    lightCardGap: [4, 6],
+    darkAccentTone: [55, 59],
     lightAccentTone: [24, 36],
-    accentChroma: [52, 82],
+    accentChroma: [54, 84],
     categoryChroma: [52, 78],
-    darkCategoryTone: [68, 84],
-    lightCategoryTone: [28, 42],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [28, 39],
     harmonizeWeight: 0.65,
   },
   // 6. 东京霓虹 / Tokyo Night 深蓝紫靛底 + 霓虹高亮分类色
@@ -957,18 +1398,18 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     seedHueRange: [220, 295],
     darkSurfaceHueRange: [250, 274],
     lightSurfaceHueRange: [228, 252],
-    darkSurfaceChroma: [16, 26],
-    lightSurfaceChroma: [8, 15],
-    darkGroupedTone: [6, 11],
-    darkCardGap: [7, 9],
-    lightGroupedTone: [88, 92],
-    lightCardGap: [5, 7],
-    darkAccentTone: [40, 48],
-    lightAccentTone: [32, 44],
+    darkSurfaceChroma: [16, 24],
+    lightSurfaceChroma: [8, 14],
+    darkGroupedTone: [5, 9],
+    darkCardGap: [7, 7],
+    lightGroupedTone: [91, 94],
+    lightCardGap: [5, 6],
+    darkAccentTone: [56, 59],
+    lightAccentTone: [32, 43],
     accentChroma: [68, 94],
     categoryChroma: [62, 88],
-    darkCategoryTone: [70, 86],
-    lightCategoryTone: [34, 46],
+    darkCategoryTone: [59, 61],
+    lightCategoryTone: [33, 42],
     harmonizeWeight: 0.5,
   },
   // 7. 和风森林 / Everforest 苔藓暗绿/岩灰底 + 低饱和自然矿物色
@@ -978,18 +1419,18 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     seedHueRange: [110, 168],
     darkSurfaceHueRange: [125, 158],
     lightSurfaceHueRange: [78, 118],
-    darkSurfaceChroma: [8, 16],
-    lightSurfaceChroma: [10, 18],
-    darkGroupedTone: [9, 14],
-    darkCardGap: [6, 8],
-    lightGroupedTone: [89, 93],
+    darkSurfaceChroma: [8, 15],
+    lightSurfaceChroma: [9, 16],
+    darkGroupedTone: [6, 10],
+    darkCardGap: [6, 6],
+    lightGroupedTone: [91, 94],
     lightCardGap: [4, 6],
-    darkAccentTone: [38, 46],
-    lightAccentTone: [30, 42],
-    accentChroma: [36, 56],
-    categoryChroma: [30, 50],
-    darkCategoryTone: [70, 82],
-    lightCategoryTone: [34, 45],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 40],
+    accentChroma: [38, 58],
+    categoryChroma: [34, 52],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [33, 41],
     harmonizeWeight: 0.7,
   },
   // 8. 工业机械 / Nothing 信号风：纯无彩碳灰/钛灰底 + 低彩金属分类 + 高纯度信号主色 & 报错红
@@ -998,88 +1439,88 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     categoryStrategy: 'industrial',
     darkSurfaceChroma: [0, 2],
     lightSurfaceChroma: [0, 2],
-    darkGroupedTone: [2, 8],
-    darkCardGap: [7, 9],
-    lightGroupedTone: [91, 95],
+    darkGroupedTone: [2, 7],
+    darkCardGap: [7, 8],
+    lightGroupedTone: [92, 95],
     lightCardGap: [4, 6],
-    darkAccentTone: [40, 48],
-    lightAccentTone: [34, 46],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [34, 44],
     accentChroma: [72, 96],
     categoryChroma: [6, 16],
-    darkCategoryTone: [62, 88],
-    lightCategoryTone: [24, 48],
+    darkCategoryTone: [56, 61],
+    lightCategoryTone: [24, 42],
     harmonizeWeight: 0.3,
   },
   // 9. 邻近色氛围渐变（Itten / Matsuda Analogous，red 锁语义）
   {
     id: 'analogousHarmony',
     categoryStrategy: 'analogous',
-    darkSurfaceChroma: [12, 24],
-    lightSurfaceChroma: [10, 20],
-    darkGroupedTone: [5, 12],
-    darkCardGap: [7, 9],
-    lightGroupedTone: [89, 94],
+    darkSurfaceChroma: [10, 20],
+    lightSurfaceChroma: [9, 16],
+    darkGroupedTone: [5, 9],
+    darkCardGap: [6, 7],
+    lightGroupedTone: [91, 95],
     lightCardGap: [4, 6],
-    darkAccentTone: [39, 48],
-    lightAccentTone: [30, 44],
-    accentChroma: [52, 82],
-    categoryChroma: [42, 72],
-    darkCategoryTone: [66, 86],
-    lightCategoryTone: [30, 48],
-    harmonizeWeight: 0.75,
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
+    accentChroma: [54, 84],
+    categoryChroma: [46, 74],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [30, 42],
+    harmonizeWeight: 0.7,
   },
   // 10. 三色均衡（Itten Triadic 120°，red 锁语义）
   {
     id: 'triadicBalance',
     categoryStrategy: 'triadic',
-    darkSurfaceChroma: [10, 20],
-    lightSurfaceChroma: [6, 14],
-    darkGroupedTone: [4, 10],
-    darkCardGap: [7, 9],
-    lightGroupedTone: [91, 95],
+    darkSurfaceChroma: [10, 18],
+    lightSurfaceChroma: [6, 13],
+    darkGroupedTone: [4, 8],
+    darkCardGap: [7, 8],
+    lightGroupedTone: [92, 95],
     lightCardGap: [4, 6],
-    darkAccentTone: [39, 48],
-    lightAccentTone: [32, 44],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [32, 43],
     accentChroma: [58, 86],
     categoryChroma: [48, 78],
-    darkCategoryTone: [68, 84],
-    lightCategoryTone: [32, 47],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [32, 42],
     harmonizeWeight: 0.65,
   },
   // 11. 分裂互补撞色（Itten Split-Complementary ±150°，red 锁语义）
   {
     id: 'splitComplementPop',
     categoryStrategy: 'splitComplementary',
-    darkSurfaceChroma: [12, 22],
-    lightSurfaceChroma: [6, 14],
+    darkSurfaceChroma: [10, 20],
+    lightSurfaceChroma: [6, 13],
     darkGroupedTone: [3, 8],
-    darkCardGap: [7, 9],
+    darkCardGap: [7, 8],
     lightGroupedTone: [92, 95],
     lightCardGap: [4, 6],
-    darkAccentTone: [38, 48],
-    lightAccentTone: [34, 46],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [34, 44],
     accentChroma: [68, 94],
     categoryChroma: [48, 82],
-    darkCategoryTone: [66, 86],
-    lightCategoryTone: [32, 48],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [32, 42],
     harmonizeWeight: 0.7,
   },
   // 12. 极坐标曲线（Poline 极坐标锚点插值，red 锁语义）
   {
     id: 'polineArc',
     categoryStrategy: 'poline',
-    darkSurfaceChroma: [10, 22],
-    lightSurfaceChroma: [8, 16],
-    darkGroupedTone: [5, 11],
-    darkCardGap: [7, 9],
-    lightGroupedTone: [90, 94],
+    darkSurfaceChroma: [10, 20],
+    lightSurfaceChroma: [7, 15],
+    darkGroupedTone: [5, 9],
+    darkCardGap: [6, 7],
+    lightGroupedTone: [91, 95],
     lightCardGap: [4, 6],
-    darkAccentTone: [39, 48],
-    lightAccentTone: [30, 44],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
     accentChroma: [56, 86],
-    categoryChroma: [46, 78],
-    darkCategoryTone: [66, 86],
-    lightCategoryTone: [30, 48],
+    categoryChroma: [48, 78],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [30, 42],
     harmonizeWeight: 0.7,
   },
 ];
@@ -1106,7 +1547,6 @@ function drawNextMood(): RollMoodProfile {
       moodBag[i] = moodBag[j];
       moodBag[j] = tmp;
     }
-    // 防止新旧两轮首尾撞同一个风格原型
     if (lastMoodId && moodBag.length > 1 && moodBag[moodBag.length - 1].id === lastMoodId) {
       const swapIdx = Math.floor(Math.random() * (moodBag.length - 1));
       const tmp = moodBag[moodBag.length - 1];
@@ -1137,8 +1577,9 @@ function drawDistinctSeedHue(range?: readonly [number, number]): number {
 
 /**
  * Pool 1（「懒人配置」一键配色）：
- * Generates a cohesive, WCAG-readable 15-key Egern theme in one tap across 12 shuffled archetypes.
- * `red` is locked to the semantic error corridor in every archetype.
+ * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
+ * across 12 shuffled archetypes. `red` is strictly locked to the crimson/vermilion semantic
+ * corridor in every archetype.
  */
 export function rollFullTheme(
   theme: ThemeState,
@@ -1173,47 +1614,48 @@ export function rollFullTheme(
     mood.lightSurfaceChroma[1],
   );
 
-  // 深色上限 22（保证纯白字对比度 ≥ 11:1），浅色下限 87（保证纯黑字对比度 ≥ 14:1）
+  // 深色卡片严格控制在 tone 8–16（贴合 iOS 深色卡片基准），确保深色白字/二级灰字、工具页白图标与连接页胶囊同步清晰
   const darkGroupedTone = Math.round(
     randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
   );
   const darkCardTone = clamp(
     darkGroupedTone + Math.round(randomRange(mood.darkCardGap[0], mood.darkCardGap[1])),
     8,
-    22,
+    16,
   );
   const darkTertiaryTone = clamp(
-    darkCardTone + Math.round(randomRange(6, 9)),
-    15,
-    30,
+    darkCardTone + Math.round(randomRange(6, 8)),
+    14,
+    23,
   );
   const darkCustomBgTone = clamp(
-    darkGroupedTone + Math.round(randomRange(1, 4)),
+    darkGroupedTone + Math.round(randomRange(1, 3)),
     2,
-    18,
+    14,
   );
 
+  // 浅色底面守住 tone ≥ 91、卡片 ≥ 96、tertiary ≥ 87，兼顾暖纸/雾灰质感与 iOS 系统二级灰字可读性
   const lightGroupedTone = Math.round(
     randomRange(mood.lightGroupedTone[0], mood.lightGroupedTone[1]),
   );
   const lightCardTone = clamp(
     lightGroupedTone + Math.round(randomRange(mood.lightCardGap[0], mood.lightCardGap[1])),
-    93,
+    96,
     100,
   );
   const lightTertiaryTone = clamp(
-    lightGroupedTone - Math.round(randomRange(3, 5)),
-    83,
+    lightGroupedTone - Math.round(randomRange(3, 4)),
+    87,
     92,
   );
   const lightCustomBgTone = clamp(
     lightCardTone - Math.round(randomRange(1, 3)),
-    91,
+    93,
     99,
   );
 
   const lightCardChromaFactor =
-    mood.id === 'vintagePaper' || mood.id === 'everforestMoss' ? 0.72 : 0.55;
+    mood.id === 'vintagePaper' || mood.id === 'everforestMoss' ? 0.65 : 0.5;
 
   const groupedBackground: ModeColor = {
     light: formatSurfaceHctHex(lightSurfaceHue, lightSurfaceChroma, lightGroupedTone),
@@ -1276,22 +1718,22 @@ export function rollFullTheme(
     lightSurfaceChroma,
   );
 
-  const maxWhiteSafeTone = Math.floor(safeDarker(100, 4.6, 48));
-  // 深色 accent 同时用于白字按钮背景和深色 TabBar 激活图标，因此下限锁定在 38 兼顾两边可读。
-  const darkAccentTone = clamp(
-    Math.round(randomRange(mood.darkAccentTone[0], mood.darkAccentTone[1])),
-    38,
-    Math.min(50, maxWhiteSafeTone),
-  );
+  const maxWhiteSafeTone = Math.floor(safeDarker(100, 4.6, 46));
+  const darkAccentTargetTone = randomRange(mood.darkAccentTone[0], mood.darkAccentTone[1]);
   const lightAccentTone = clamp(
     Math.round(randomRange(mood.lightAccentTone[0], mood.lightAccentTone[1])),
     24,
-    Math.min(48, maxWhiteSafeTone),
+    Math.min(44, maxWhiteSafeTone),
   );
   const darkAccentChroma = randomRange(mood.accentChroma[0], mood.accentChroma[1]);
   const lightAccentChroma = randomRange(mood.accentChroma[0], mood.accentChroma[1]);
 
-  // `accent` 的前景文字恒为白色，因此浅/深两种模式都必须对 #FFFFFF 达到 4.6:1。
+  const darkPageHex = groupedBackground.dark ?? '#000000';
+  const darkCardHex = secondaryGroupedBackground.dark ?? '#1C1C1E';
+  const lightCardHex = secondaryGroupedBackground.light ?? '#FFFFFF';
+
+  // 浅色 accent 对白字 ≥ 4.6:1（同时对浅色卡片 & 浅色 TabBar 自然 ≥ 4.6:1）；
+  // 深色 accent 在真实 iOS 三栖甜蜜区（白字按钮 ≥ 3.15、深卡 ≥ 4.5、深 TabBar ≥ 4.0）求解。
   const accent: ModeColor = {
     light: formatHctHexWithContrast(
       lightScheme.primaryPalette.hue,
@@ -1301,23 +1743,33 @@ export function rollFullTheme(
       4.6,
       'light',
     ),
-    dark: formatHctHexWithContrast(
+    dark: solveDarkAccentHex(
       darkScheme.primaryPalette.hue,
       darkAccentChroma,
-      darkAccentTone,
-      '#FFFFFF',
-      4.6,
-      'light',
+      darkAccentTargetTone,
+      darkPageHex,
+      darkCardHex,
     ),
   };
 
+  const darkSurfaces: SurfaceContext = {
+    cardHex: darkCardHex,
+    rootBgHex: darkBg.hex,
+    tertiaryHex: tertiaryGroupedBackground.dark ?? '#2C2C2E',
+  };
+  const lightSurfaces: SurfaceContext = {
+    cardHex: lightCardHex,
+    rootBgHex: lightBg.hex,
+    tertiaryHex: tertiaryGroupedBackground.light ?? '#E5E5EA',
+  };
+
   const minDarkCategoryTone = Math.max(
-    safeLighter(darkCardTone, 4.6, 66),
-    safeLighter(darkBg.tone, 4.6, 66),
+    safeLighter(darkCardTone, 4.6, 56),
+    safeLighter(darkBg.tone, 4.6, 56),
   );
   const maxLightCategoryTone = Math.min(
-    safeDarker(lightCardTone, 4.6, 52),
-    safeDarker(lightBg.tone, 4.6, 52),
+    safeDarker(lightCardTone, 5.2, 44),
+    safeDarker(lightBg.tone, 5.2, 44),
   );
 
   const nextColors: ThemeState['colors'] = {
@@ -1333,8 +1785,6 @@ export function rollFullTheme(
   };
 
   const baseStyleChroma = randomRange(mood.categoryChroma[0], mood.categoryChroma[1]);
-  const lightCardBackground = secondaryGroupedBackground.light ?? '#FFFFFF';
-  const darkCardBackground = secondaryGroupedBackground.dark ?? '#000000';
   const warmAnchorArgb = Hct.from(54, 62, 58).toInt();
   const polinePoints =
     mood.categoryStrategy === 'poline'
@@ -1345,9 +1795,18 @@ export function rollFullTheme(
         )
       : [];
 
+  const darkWorking = {} as Record<CategoryKey, string>;
+  const lightWorking = {} as Record<CategoryKey, string>;
+  const lockedKeys = new Set<CategoryKey>();
+
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
-    if (locks[key]) continue;
+    if (locks[key]) {
+      lockedKeys.add(key);
+      darkWorking[key] = normalizeHex(theme.colors[key].dark ?? '') ?? '#5956EB';
+      lightWorking[key] = normalizeHex(theme.colors[key].light ?? '') ?? '#5956EB';
+      continue;
+    }
 
     const band = SEMANTIC_BANDS[key];
     let targetHue: number;
@@ -1355,11 +1814,10 @@ export function rollFullTheme(
     let darkBaseTone: number;
     let lightBaseTone: number;
 
-    // `red` 承担失败/报错语义，所有风格（含工业/邻近/三色/分裂互补/Poline）统一锁定在红色语义走廊内。
+    // `red` 承担失败/报错语义，全部 12 种风格统一严格锁定在正红/绯红语义走廊内（17°–30°）。
     const useRelaxedStrategy = key !== 'red';
 
     if (useRelaxedStrategy && mood.categoryStrategy === 'industrial') {
-      // 极克制冷金属灰阶：低彩度 + 强明度阶梯，将视觉焦点完全让给信号色 `accent` 与报错 `red`。
       targetHue = normalizeHue(225 + randomRange(-18, 18));
       catChroma = clamp(
         baseStyleChroma * INDUSTRIAL_CHROMA_MULT[slot] + randomRange(-2, 2),
@@ -1368,7 +1826,7 @@ export function rollFullTheme(
       );
       darkBaseTone =
         (mood.darkCategoryTone[0] + mood.darkCategoryTone[1]) / 2 +
-        INDUSTRIAL_TONE_SLOTS[slot];
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.4;
       lightBaseTone =
         (mood.lightCategoryTone[0] + mood.lightCategoryTone[1]) / 2 -
         INDUSTRIAL_TONE_SLOTS[slot] * 0.7;
@@ -1378,15 +1836,15 @@ export function rollFullTheme(
       );
       catChroma = clamp(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-6, 6),
-        22,
+        26,
         88,
       );
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        ANALOGOUS_TONE_SLOTS[slot];
+        ANALOGOUS_TONE_SLOTS[slot] * 0.5;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-        ANALOGOUS_TONE_SLOTS[slot] * 0.7;
+        ANALOGOUS_TONE_SLOTS[slot] * 0.6;
     } else if (useRelaxedStrategy && mood.categoryStrategy === 'triadic') {
       const leg = TRIADIC_LEG_ORDER[slot];
       targetHue = normalizeHue(
@@ -1394,12 +1852,12 @@ export function rollFullTheme(
       );
       catChroma = clamp(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-7, 7),
-        32,
+        34,
         90,
       );
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        ANALOGOUS_TONE_SLOTS[slot] * 0.7;
+        ANALOGOUS_TONE_SLOTS[slot] * 0.4;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
@@ -1411,50 +1869,54 @@ export function rollFullTheme(
       );
       catChroma = clamp(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-8, 8),
-        34,
+        36,
         92,
       );
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        ANALOGOUS_TONE_SLOTS[slot] * 0.75;
+        ANALOGOUS_TONE_SLOTS[slot] * 0.45;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.55;
     } else if (useRelaxedStrategy && mood.categoryStrategy === 'poline') {
       const pt = polinePoints[slot];
       targetHue = normalizeHue(pt.hue + randomRange(-5, 5));
-      catChroma = clamp(pt.chroma + randomRange(-5, 5), 26, 90);
+      catChroma = clamp(pt.chroma + randomRange(-5, 5), 28, 90);
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        pt.toneShift * 0.65;
+        pt.toneShift * 0.25;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-        pt.toneShift * 0.5;
+        pt.toneShift * 0.45;
     } else {
-      const jitter = (Math.random() - 0.5) * (band.max - band.min) * 0.85;
+      const jitter = (Math.random() - 0.5) * (band.max - band.min) * 0.75;
       const baseHue = clamp(band.center + jitter, band.min, band.max);
       const blendTarget =
         mood.categoryStrategy === 'semanticWarm' ? warmAnchorArgb : sourceArgb;
       const harmonized = Hct.fromInt(
         Blend.harmonize(
-          Hct.from(baseHue, Math.max(baseStyleChroma, 36), 62).toInt(),
+          Hct.from(baseHue, Math.max(baseStyleChroma, 44), 58).toInt(),
           blendTarget,
         ),
       );
       const hueDiff = ((harmonized.hue - baseHue + 540) % 360) - 180;
       const effectiveHarmonizeWeight =
-        key === 'red' ? Math.min(mood.harmonizeWeight, 0.75) : mood.harmonizeWeight;
+        key === 'red' ? Math.min(mood.harmonizeWeight, 0.55) : mood.harmonizeWeight;
       const rawBlendedHue = baseHue + hueDiff * effectiveHarmonizeWeight;
-      const guard = key === 'red' ? 3 : 5;
+      const guard = key === 'red' ? 0 : 4;
       targetHue = normalizeHue(
         clamp(rawBlendedHue, band.min - guard, band.max + guard),
       );
-      // 工业低彩风格下给报错红保留鲜明信号彩度，避免发灰失去警示语义。
+      // 报错红始终保持高辨识彩度（≥ 48），工业风下更高（≥ 56）
       const minChroma =
-        key === 'red' && mood.categoryStrategy === 'industrial' ? 52 : 20;
+        key === 'red'
+          ? mood.categoryStrategy === 'industrial'
+            ? 56
+            : 48
+          : 24;
       catChroma =
         key === 'yellow'
-          ? clamp(baseStyleChroma * band.chromaScale, 32, 62)
+          ? clamp(baseStyleChroma * band.chromaScale, 36, 64)
           : clamp(baseStyleChroma * band.chromaScale, minChroma, 92);
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
@@ -1464,51 +1926,71 @@ export function rollFullTheme(
         band.toneOffset * 0.4;
     }
 
+    // `indigo` 兼顾 Policies 选中胶囊与未选 tertiary 区分度，保留足够彩度
+    if (key === 'indigo' && mood.categoryStrategy !== 'industrial') {
+      catChroma = Math.max(catChroma, 38);
+    }
+
+    const darkToneMax = TOOLS_WHITE_ICON_KEYS.has(key) ? 61.2 : 82;
     const darkTone = clamp(
       Math.max(minDarkCategoryTone, darkBaseTone),
-      Math.max(60, minDarkCategoryTone),
-      key === 'indigo' && mood.categoryStrategy === 'semantic' ? 78 : 88,
+      Math.max(56, minDarkCategoryTone),
+      darkToneMax,
     );
     const lightTone = clamp(
       Math.min(maxLightCategoryTone, lightBaseTone),
-      24,
-      Math.min(54, maxLightCategoryTone),
+      22,
+      Math.min(44, maxLightCategoryTone),
     );
+
+    darkWorking[key] = formatCategoryHexForHierarchy(
+      key,
+      targetHue,
+      catChroma,
+      darkTone,
+      darkSurfaces,
+      'dark',
+      key === 'red',
+    );
+    lightWorking[key] = formatCategoryHexForHierarchy(
+      key,
+      targetHue,
+      catChroma,
+      lightTone,
+      lightSurfaces,
+      'light',
+      key === 'red',
+    );
+  }
+
+  // 同轮相邻色块最小 ΔE 去重护栏（保留 red 语义锁）
+  const isIndustrial = mood.categoryStrategy === 'industrial';
+  enforcePaletteDistinctness(darkWorking, darkSurfaces, 'dark', lockedKeys, {
+    lockRedSemantic: true,
+    preserveHueFamily: isIndustrial,
+    minAdjacentDeltaE: isIndustrial ? 7 : 12,
+    minPairDeltaE: isIndustrial ? 5 : 9,
+  });
+  enforcePaletteDistinctness(lightWorking, lightSurfaces, 'light', lockedKeys, {
+    lockRedSemantic: true,
+    preserveHueFamily: isIndustrial,
+    minAdjacentDeltaE: isIndustrial ? 8 : 13,
+    minPairDeltaE: isIndustrial ? 5 : 9,
+  });
+
+  for (const key of CATEGORY_KEYS) {
+    if (lockedKeys.has(key)) continue;
 
     // 同步键：浅/深两态使用 activeMode 下生成的新色值（见 color-logic.md §8.1）。
     if (syncs?.[key] && activeMode) {
-      const syncedTone = activeMode === 'dark' ? darkTone : lightTone;
-      const syncedBackground =
-        activeMode === 'dark' ? darkCardBackground : lightCardBackground;
-      const synced = formatHctHexWithContrast(
-        targetHue,
-        catChroma,
-        syncedTone,
-        syncedBackground,
-        4.5,
-        activeMode,
-      );
+      const synced = activeMode === 'dark' ? darkWorking[key] : lightWorking[key];
       nextColors[key] = { light: synced, dark: synced };
       continue;
     }
 
     nextColors[key] = {
-      light: formatHctHexWithContrast(
-        targetHue,
-        catChroma,
-        lightTone,
-        lightCardBackground,
-        4.5,
-        'light',
-      ),
-      dark: formatHctHexWithContrast(
-        targetHue,
-        catChroma,
-        darkTone,
-        darkCardBackground,
-        4.5,
-        'dark',
-      ),
+      light: lightWorking[key],
+      dark: darkWorking[key],
     };
   }
 
