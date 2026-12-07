@@ -645,6 +645,49 @@ function solveDarkAccentHex(
 }
 
 /**
+ * 浅色 `accent` 三栖求解器（与 `solveDarkAccentHex` 对称）：
+ * 同时满足直接白字 ≥ 4.6:1、92% 叠浅色 page 的 Stop/FAB 白字 ≥ 4.5:1、
+ * 双层浅色 TabBar 前景 ≥ 4.5:1，以及正常浅色卡片前景 ≥ 4.5:1。
+ */
+function solveLightAccentHex(
+  hue: number,
+  chroma: number,
+  preferredTone: number,
+  pageHex: string,
+  cardHex: string,
+): string {
+  const lightTabBarHex = compositeDefaultTabBar(pageHex, 'light');
+  let candidate = formatHctHexWithContrast(
+    hue,
+    chroma,
+    clamp(preferredTone, 20, 46),
+    '#FFFFFF',
+    4.6,
+    'light',
+  );
+  const cardIsLight = contrastRatio('#000000', cardHex) >= 6;
+  const needsDarkerForBtn =
+    contrastRatio('#FFFFFF', compositeHex(candidate, 0.92, pageHex)) < 4.5;
+  const needsDarkerForTab = contrastRatio(candidate, lightTabBarHex) < 4.5;
+  const needsDarkerForCard = cardIsLight && contrastRatio(candidate, cardHex) < 4.5;
+
+  if (needsDarkerForBtn || needsDarkerForTab || needsDarkerForCard) {
+    const startHct = Hct.fromInt(safeArgb(candidate));
+    for (let t = startHct.tone; t >= 14; t -= 1.5) {
+      const trial = formatHctHex(startHct.hue, startHct.chroma, t);
+      const okBtn =
+        contrastRatio('#FFFFFF', trial) >= 4.6 &&
+        contrastRatio('#FFFFFF', compositeHex(trial, 0.92, pageHex)) >= 4.5;
+      const okTab = contrastRatio(trial, lightTabBarHex) >= 4.5;
+      const okCard = !cardIsLight || contrastRatio(trial, cardHex) >= 4.5;
+      candidate = trial;
+      if (okBtn && okTab && okCard) break;
+    }
+  }
+  return candidate;
+}
+
+/**
  * Adobe Leonardo 式目标对比度求解器（用于池三「自定义」）：
  * 给定色相、彩度、实际表面上下文与目标 WCAG 对比度（4.5 / 6.0 / 7.5），
  * 通过二分搜索直接反推精确 HCT tone，并兼顾 tertiary 进度条（≥ 3.05:1）与浅色 tag-bg 可读性。
@@ -1217,36 +1260,13 @@ function generateCustomAccentColor(
     );
   }
 
-  const lightTabBarHex = compositeDefaultTabBar(pageHex, 'light');
-  let lightCandidate = formatHctHexWithContrast(
+  return solveLightAccentHex(
     hue,
     chroma,
     clamp(38 + lightnessShift * 0.45, 20, 46),
-    '#FFFFFF',
-    4.6,
-    'light',
+    pageHex,
+    cardHex,
   );
-  // 浅色卡片在正常浅色区间内（黑字对比 ≥ 6:1）且较暖/偏灰时，进一步压深 accent 兼顾卡片、92% 叠底按钮与浅色 TabBar；
-  // 若用户强行在浅色模式钉死极暗卡片（如 #0000F2），严禁反推成淡粉蓝毁掉白字按钮与浅色 TabBar。
-  const cardIsLight = contrastRatio('#000000', cardHex) >= 6;
-  const needsDarkerForBtn =
-    contrastRatio('#FFFFFF', compositeHex(lightCandidate, 0.92, pageHex)) < 4.5;
-  const needsDarkerForTab = contrastRatio(lightCandidate, lightTabBarHex) < 4.5;
-  const needsDarkerForCard = cardIsLight && contrastRatio(lightCandidate, cardHex) < 4.5;
-  if (needsDarkerForBtn || needsDarkerForTab || needsDarkerForCard) {
-    const startHct = Hct.fromInt(safeArgb(lightCandidate));
-    for (let t = startHct.tone; t >= 14; t -= 1.5) {
-      const trial = formatHctHex(startHct.hue, startHct.chroma, t);
-      const okBtn =
-        contrastRatio('#FFFFFF', trial) >= 4.6 &&
-        contrastRatio('#FFFFFF', compositeHex(trial, 0.92, pageHex)) >= 4.5;
-      const okTab = contrastRatio(trial, lightTabBarHex) >= 4.5;
-      const okCard = !cardIsLight || contrastRatio(trial, cardHex) >= 4.5;
-      lightCandidate = trial;
-      if (okBtn && okTab && okCard) break;
-    }
-  }
-  return lightCandidate;
 }
 
 /**
@@ -1476,29 +1496,66 @@ function deriveSurfacesFromAnchor(
     };
   }
   if (anchorKey === 'secondaryGroupedBackground') {
+    // 浅色卡片为偏暗或高饱和色时，派生出的 page 与 tertiary 走白玻璃保黑字可读，不再压成暗灰
+    if (t < 82 || hct.chroma > 36) {
+      if (t > 94) {
+        const pageAlpha = clamp(0.76 + r1 * 0.1 + shiftBias * 0.015, 0.7, 0.88);
+        const tertAlpha = clamp(pageAlpha - (0.2 + r2 * 0.08), 0.44, pageAlpha - 0.16);
+        return {
+          pageHex: compositeHex('#FFFFFF', pageAlpha, normalized),
+          cardHex: normalized,
+          tertiaryHex: compositeHex('#FFFFFF', tertAlpha, normalized),
+        };
+      }
+      const pageMin = Math.max(90.5, Math.min(94.5, t + 5.5));
+      const pageTargetTone = clamp(pageMin + r1 * (97 - pageMin) + shiftBias * 0.3, pageMin, 97.5);
+      const tertMin = Math.max(84, Math.min(pageTargetTone - 3.5, t + 2));
+      const tertTargetTone = clamp(pageTargetTone - (4 + r2 * 2.5), tertMin, Math.max(tertMin, pageTargetTone - 3.5));
+      return {
+        pageHex: solveGlassHex(normalized, '#FFFFFF', pageTargetTone),
+        cardHex: normalized,
+        tertiaryHex: solveGlassHex(normalized, '#FFFFFF', tertTargetTone),
+      };
+    }
     const drop1 = 4 + r1 * 2.5;
     const drop2 = 3.5 + r2 * 2.5;
-    const pageTone = t >= 88 ? clamp(t - drop1, 84, t - 3.5) : clamp(t - (5 + r1 * 3), 18, t - 4);
-    const tertiaryTone =
-      t >= 88 ? clamp(pageTone - drop2, 80, pageTone - 3.5) : clamp(pageTone - (4 + r2 * 3), 12, pageTone - 3.5);
+    const pageTone = clamp(t - drop1, 84, t - 3.5);
+    const tertiaryTone = clamp(pageTone - drop2, 80, pageTone - 3.5);
     return {
       pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
       cardHex: normalized,
       tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
     };
   }
-  // tertiaryGroupedBackground：严守 tertiary < page < card（极亮时反向分离）
+  // tertiaryGroupedBackground：严守 tertiary < page < card（偏暗/高饱和走白玻璃，极亮时反向分离）
+  if (t < 82 || hct.chroma > 36) {
+    if (t > 94) {
+      const cardAlpha = clamp(0.84 + r1 * 0.08 + shiftBias * 0.015, 0.78, 0.94);
+      const pageAlpha = clamp(cardAlpha - (0.2 + r2 * 0.08), 0.5, cardAlpha - 0.16);
+      return {
+        pageHex: compositeHex('#FFFFFF', pageAlpha, normalized),
+        cardHex: compositeHex('#FFFFFF', cardAlpha, normalized),
+        tertiaryHex: normalized,
+      };
+    }
+    const cardMin = Math.max(92, Math.min(95.5, t + 6.5));
+    const cardTargetTone = clamp(cardMin + r1 * (98 - cardMin) + shiftBias * 0.3, cardMin, 98.5);
+    const pageMin = Math.max(85.5, Math.min(cardTargetTone - 3.5, t + 2.5));
+    const pageTargetTone = clamp(cardTargetTone - (4 + r2 * 2.5), pageMin, Math.max(pageMin, cardTargetTone - 3.5));
+    return {
+      pageHex: solveGlassHex(normalized, '#FFFFFF', pageTargetTone),
+      cardHex: solveGlassHex(normalized, '#FFFFFF', cardTargetTone),
+      tertiaryHex: normalized,
+    };
+  }
   let pageTone: number;
   let cardTone: number;
   if (t > 94) {
     pageTone = clamp(t - (3.5 + r1 * 2), 88, t - 3);
     cardTone = t < 97.5 ? 100 : clamp(pageTone - (4 + r2 * 2), 83, pageTone - 3.5);
-  } else if (t >= 80) {
+  } else {
     pageTone = clamp(t + 3.5 + r1 * 2, Math.min(96, t + 3), 96);
     cardTone = clamp(pageTone + 3.5 + r2 * 2.5, Math.min(100, pageTone + 3), 100);
-  } else {
-    pageTone = clamp(t + 5 + r1 * 3, Math.min(96, t + 4), 96);
-    cardTone = clamp(pageTone + 5 + r2 * 3, Math.min(100, pageTone + 4), 100);
   }
   return {
     pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
@@ -2203,18 +2260,17 @@ export function rollFullTheme(
 
   const darkPageHex = groupedBackground.dark ?? '#000000';
   const darkCardHex = secondaryGroupedBackground.dark ?? '#1C1C1E';
+  const lightPageHex = groupedBackground.light ?? '#F2F2F7';
   const lightCardHex = secondaryGroupedBackground.light ?? '#FFFFFF';
 
-  // 浅色 accent 对白字 ≥ 4.6:1（同时对浅色卡片 & 浅色 TabBar 自然 ≥ 4.6:1）；
-  // 深色 accent 在真实 iOS 三栖甜蜜区（白字按钮 ≥ 3.15、深卡 ≥ 4.5、深 TabBar ≥ 4.0）求解。
+  // 浅色与深色 accent 均走各自的三栖求解器，同时兼顾白字按钮（含 92% 叠底）、卡片前景与双层 TabBar。
   const accent: ModeColor = {
-    light: formatHctHexWithContrast(
+    light: solveLightAccentHex(
       lightScheme.primaryPalette.hue,
       lightAccentChroma,
       lightAccentTone,
-      '#FFFFFF',
-      4.6,
-      'light',
+      lightPageHex,
+      lightCardHex,
     ),
     dark: solveDarkAccentHex(
       darkScheme.primaryPalette.hue,

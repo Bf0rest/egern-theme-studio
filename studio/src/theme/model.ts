@@ -142,15 +142,20 @@ export function createPresetBackgroundModes(): BackgroundModes {
 }
 
 export function inferBackgroundModes(theme: ThemeState): BackgroundModes {
+  const inferOne = (mode: Mode): BackgroundMode => {
+    const bg = theme.colors.background[mode];
+    if (bg !== null && bg === theme.colors.secondaryGroupedBackground[mode]) {
+      return 'secondaryGroupedBackground';
+    }
+    if (bg === DEFAULT_BACKGROUND[mode]) return 'default';
+    if (bg !== null && bg === theme.colors.groupedBackground[mode]) {
+      return 'groupedBackground';
+    }
+    return 'custom';
+  };
   return {
-    light:
-      theme.colors.background.light === DEFAULT_BACKGROUND.light
-        ? 'default'
-        : 'custom',
-    dark:
-      theme.colors.background.dark === DEFAULT_BACKGROUND.dark
-        ? 'default'
-        : 'custom',
+    light: inferOne('light'),
+    dark: inferOne('dark'),
   };
 }
 
