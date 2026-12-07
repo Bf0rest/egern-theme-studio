@@ -6,15 +6,6 @@ Egern Theme Studio 是一个纯前端、可离线运行的 Egern 主题配色工
 
 ![Egern Theme Studio 界面预览](docs/assets/studio-preview.png)
 
-## 功能
-
-- **15 键三层编辑**：按结构层（5）、控件层（1）、分类层（9）分组管理全部颜色键，支持逐键编辑、键名悬停提示与深浅同步。
-- **结构跟随与深浅同步**：`background`（连接页底色）按深/浅分别提供「默认 / 同背景 / 同卡片 / 自定义」四态，`tabBarBackground`（底部导航栏）提供「跟随系统 / 自定义」二态；控件层 `accent` 与分类层 9 色支持开关或逐项深浅同步，另一档自动跟随。
-- **像素校准 iPhone 多页预览**：内置 Analytics、Policies、Tools、Settings（含 Settings → Appearance）4 个主标签页，以及可从 Analytics 的 All / Active / Rule 卡片进入的 Connections 二级页；调整连接页底色 `background`（切换模式或取色）时也会自动联动打开该页，DNS 饼图扇区分隔线同样跟随 `background`。整体按 `402 × 874 pt` 逻辑画布等比缩放，支持三栏工作台与移动端单舞台浮层自适应切换。
-- **HCT 配色生成器**：基于 `@material/material-color-utilities`，提供「按语义」（不设基准色，保持红/绿等 9 个分类色语义，支持 4 种风格）与「自定义」（以基准色为源色，提供 8 种 Material 3 动态方案 + 同色系及对比度等级）两套模式，配合明度/饱和度微调与 3×3 分类色块锁定，生成与还原默认均严格遵循颜色编辑器的深浅同步状态。
-- **粘贴导入与导出 JSON**：严格校验 15 键结构、HEX 格式与 `null` 规则；一键复制可直接粘贴回 Egern 的主题 JSON。
-- **撤销 / 重做与本地自动保存**：最多 80 步历史，主题自动保存在浏览器 `localStorage`。
-
 ## 使用方式
 
 构建产物是单个自包含 HTML 文件：
