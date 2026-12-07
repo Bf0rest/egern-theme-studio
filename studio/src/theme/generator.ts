@@ -616,7 +616,7 @@ function solveDarkAccentHex(
   let bestHex = formatHctHex(safeHue, chroma, clamp(preferredTone, 54, 60));
   let bestScore = -Infinity;
 
-  for (let tone = 50; tone <= 61; tone += 0.5) {
+  for (let tone = 42; tone <= 61; tone += 0.5) {
     const hex = formatHctHex(safeHue, chroma, tone);
     const whiteDirect = contrastRatio('#FFFFFF', hex);
     const whiteOnBtn = contrastRatio('#FFFFFF', compositeHex(hex, 0.92, pageHex));
@@ -626,10 +626,11 @@ function solveDarkAccentHex(
     const whiteMin = Math.min(whiteDirect, whiteOnBtn);
     const darkBgMin = Math.min(onCard, onTabBar);
 
-    // 优先保证白字按钮 ≥ 3.15 且深卡/TabBar ≥ 4.0（理想双达标 ≥ 4.5）
+    // 优先保证白字按钮 ≥ 3.15 且深卡/TabBar ≥ 3.8（理想双达标 ≥ 4.5）
     const hardPass = whiteMin >= 3.15 && darkBgMin >= 3.8;
     const score =
       (hardPass ? 100 : 0) +
+      (whiteMin >= 3.15 ? 25 : 0) +
       Math.min(whiteMin, 3.8) * 8 +
       Math.min(darkBgMin, 4.7) * 10 -
       Math.abs(tone - preferredTone) * 0.25;
@@ -1216,53 +1217,69 @@ function generateCustomAccentColor(
     );
   }
 
-  const lightCandidate = formatHctHexWithContrast(
+  const lightTabBarHex = compositeDefaultTabBar(pageHex, 'light');
+  let lightCandidate = formatHctHexWithContrast(
     hue,
     chroma,
-    clamp(38 + lightnessShift * 0.45, 22, 46),
+    clamp(38 + lightnessShift * 0.45, 20, 46),
     '#FFFFFF',
     4.6,
     'light',
   );
-  // 若浅色卡片偏暗（如米纸/雾灰），额外确保 accent 在卡片上也 ≥ 4.5:1
-  if (contrastRatio(lightCandidate, cardHex) < 4.5) {
-    return formatHctHexWithContrast(
-      hue,
-      chroma,
-      clamp(34 + lightnessShift * 0.45, 18, 42),
-      cardHex,
-      4.5,
-      'light',
-    );
+  // 浅色卡片在正常浅色区间内（黑字对比 ≥ 6:1）且较暖/偏灰时，进一步压深 accent 兼顾卡片、92% 叠底按钮与浅色 TabBar；
+  // 若用户强行在浅色模式钉死极暗卡片（如 #0000F2），严禁反推成淡粉蓝毁掉白字按钮与浅色 TabBar。
+  const cardIsLight = contrastRatio('#000000', cardHex) >= 6;
+  const needsDarkerForBtn =
+    contrastRatio('#FFFFFF', compositeHex(lightCandidate, 0.92, pageHex)) < 4.5;
+  const needsDarkerForTab = contrastRatio(lightCandidate, lightTabBarHex) < 4.5;
+  const needsDarkerForCard = cardIsLight && contrastRatio(lightCandidate, cardHex) < 4.5;
+  if (needsDarkerForBtn || needsDarkerForTab || needsDarkerForCard) {
+    const startHct = Hct.fromInt(safeArgb(lightCandidate));
+    for (let t = startHct.tone; t >= 14; t -= 1.5) {
+      const trial = formatHctHex(startHct.hue, startHct.chroma, t);
+      const okBtn =
+        contrastRatio('#FFFFFF', trial) >= 4.6 &&
+        contrastRatio('#FFFFFF', compositeHex(trial, 0.92, pageHex)) >= 4.5;
+      const okTab = contrastRatio(trial, lightTabBarHex) >= 4.5;
+      const okCard = !cardIsLight || contrastRatio(trial, cardHex) >= 4.5;
+      lightCandidate = trial;
+      if (okBtn && okTab && okCard) break;
+    }
   }
   return lightCandidate;
 }
 
 /**
- * Porter-Duff 物理黑玻璃混合 + HCT 目标明度反解遮罩 α：
- * 保持高饱和彩色背景的原生 RGB 比例不发灰（如 #0000F2 → #000068 → #000036），
- * 同时将感知明度精确收敛到深色卡片/轨道的舒适可读区间。
+ * Porter-Duff 物理黑/白玻璃混合 + HCT 目标明度反解遮罩 α：
+ * - 深色模式叠纯黑 `#000000`（如 #0000F2 → #000074 → #00004D），保留高饱和色相不发灰、白字 ≥ 15:1；
+ * - 浅色模式叠纯白 `#FFFFFF`（如 #0000F2 → #E6E6FE → #CECEFC），保留清透白玻璃质感、黑字 ≥ 12:1。
  */
-function solveBlackGlassHex(baseHex: string, targetTone: number): string {
+function solveGlassHex(
+  baseHex: string,
+  scrimHex: '#000000' | '#FFFFFF',
+  targetTone: number,
+): string {
+  const pushDarker = scrimHex === '#000000';
   let low = 0.12;
   let high = 0.96;
-  let bestHex = compositeHex('#000000', 0.58, baseHex);
+  let bestHex = compositeHex(scrimHex, 0.6, baseHex);
   let bestDiff = Infinity;
 
   for (let i = 0; i < 14; i += 1) {
     const mid = (low + high) / 2;
-    const candidate = compositeHex('#000000', mid, baseHex);
+    const candidate = compositeHex(scrimHex, mid, baseHex);
     const tone = Hct.fromInt(safeArgb(candidate)).tone;
     const diff = Math.abs(tone - targetTone);
     if (diff < bestDiff) {
       bestDiff = diff;
       bestHex = candidate;
     }
-    // α 越大越暗（tone 越低）
-    if (tone > targetTone) {
-      low = mid;
+    if (pushDarker) {
+      if (tone > targetTone) low = mid;
+      else high = mid;
     } else {
-      high = mid;
+      if (tone < targetTone) low = mid;
+      else high = mid;
     }
   }
   return bestHex;
@@ -1360,8 +1377,8 @@ function deriveSurfacesFromAnchor(
         const tertiaryTargetTone = clamp(cardTargetTone - gap, 2.5, Math.max(3, cardTargetTone - 4));
         return {
           pageHex: normalized,
-          cardHex: solveBlackGlassHex(normalized, cardTargetTone),
-          tertiaryHex: solveBlackGlassHex(normalized, tertiaryTargetTone),
+          cardHex: solveGlassHex(normalized, '#000000', cardTargetTone),
+          tertiaryHex: solveGlassHex(normalized, '#000000', tertiaryTargetTone),
         };
       }
       // 常规暗底：严守 page < card < tertiary，Roll 时在 6–10 / 5.5–8.5 阶梯间自然浮动
@@ -1382,7 +1399,7 @@ function deriveSurfacesFromAnchor(
       const tertiaryTone =
         t < 6
           ? clamp(pageTone + 5.5 + r2 * 2.5, pageTone + 5, 22)
-          : clamp(t + stepUp, t + 5, Math.min(44, t + 11));
+          : clamp(t + stepUp, t + 5, Math.min(88, Math.max(44, t + 11)));
       return {
         pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
         cardHex: normalized,
@@ -1406,6 +1423,37 @@ function deriveSurfacesFromAnchor(
 
   // Light mode
   if (anchorKey === 'groupedBackground') {
+    // 浅色系统文字恒为纯黑：遇到偏暗或高饱和彩色背景（如 #0000F2 / #FF2244 / #00FF66 / #FFD000）时，
+    // 走 Porter-Duff 白玻璃逐层提亮（card > tertiary > page），保证黑字 ≥ 12:1 且不发灰。
+    if (t < 82 || hct.chroma > 36) {
+      if (t > 94) {
+        // 极亮高饱和底（如纯黄 #FFFF00）：直接通过白玻璃不透明度拉开饱和度分层
+        const cardAlpha = clamp(0.84 + r1 * 0.08 + shiftBias * 0.015, 0.78, 0.94);
+        const tertAlpha = clamp(cardAlpha - (0.24 + r2 * 0.08), 0.48, cardAlpha - 0.18);
+        return {
+          pageHex: normalized,
+          cardHex: compositeHex('#FFFFFF', cardAlpha, normalized),
+          tertiaryHex: compositeHex('#FFFFFF', tertAlpha, normalized),
+        };
+      }
+      const cardMin = Math.max(91.5, Math.min(95, t + 6.5));
+      const cardMax = 98;
+      const cardTargetTone = clamp(
+        cardMin + r1 * (cardMax - cardMin) + shiftBias * 0.35,
+        cardMin,
+        98.5,
+      );
+      const tertMin = Math.max(84.5, Math.min(cardTargetTone - 3.5, t + 2.5));
+      const tertMax = Math.max(tertMin, cardTargetTone - 3.5);
+      const gap = 4.2 + r2 * 2.4;
+      const tertiaryTargetTone = clamp(cardTargetTone - gap, tertMin, tertMax);
+      return {
+        pageHex: normalized,
+        cardHex: solveGlassHex(normalized, '#FFFFFF', cardTargetTone),
+        tertiaryHex: solveGlassHex(normalized, '#FFFFFF', tertiaryTargetTone),
+      };
+    }
+
     let cardTone: number;
     let tertiaryTone: number;
     if (t > 96.5) {
@@ -1414,15 +1462,12 @@ function deriveSurfacesFromAnchor(
       const drop2 = 4.5 + r2 * 2.5;
       cardTone = clamp(t - drop1, 91, t - 3);
       tertiaryTone = clamp(cardTone - drop2, 85, cardTone - 4);
-    } else if (t >= 80) {
-      // 常规浅色：严守 tertiary < page < card
+    } else {
+      // 常规浅色（t ∈ [82, 96.5] 且低彩）：严守 tertiary < page < card
       const rise = 3.5 + r1 * 3 + shiftBias * 0.4;
       const drop = 3.5 + r2 * 2.5;
       cardTone = clamp(t + rise, Math.min(100, t + 3), 100);
       tertiaryTone = clamp(t - drop, 84, t - 3);
-    } else {
-      cardTone = clamp(t + 6 + r1 * 4, Math.min(100, t + 5), 100);
-      tertiaryTone = clamp(t - (5 + r2 * 3), 18, Math.max(18, t - 4));
     }
     return {
       pageHex: normalized,
