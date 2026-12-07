@@ -15,6 +15,7 @@ import {
   SURFACE_ANCHOR_KEYS,
 } from '../theme/model';
 import type {
+  CustomSemanticLockKey,
   GeneratorAnchor,
   GeneratorStrategy,
   MaterialContrastLevel,
@@ -25,6 +26,7 @@ import { generatePalette } from '../theme/generator';
 import { ColorPickerPopover } from './ColorPickerPopover';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 import { Label } from './ui/label';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { ScrollArea } from './ui/scroll-area';
@@ -146,6 +148,8 @@ export function GeneratorPanel({
   const [contrastLevel, setContrastLevel] = useState<MaterialContrastLevel>(0);
   const [lightnessShift, setLightnessShift] = useState(0);
   const [chromaShift, setChromaShift] = useState(0);
+  const [lockRedSemantic, setLockRedSemantic] = useState(true);
+  const [lockGreenSemantic, setLockGreenSemantic] = useState(true);
   const [customSeed, setCustomSeed] = useState<string | null>(null);
   const [variation, setVariation] = useState(0);
 
@@ -168,6 +172,8 @@ export function GeneratorPanel({
       contrastLevel?: MaterialContrastLevel;
       lightnessShift?: number;
       chromaShift?: number;
+      lockRedSemantic?: boolean;
+      lockGreenSemantic?: boolean;
       variation?: number;
     },
     options?: { toastLabel?: string },
@@ -198,6 +204,13 @@ export function GeneratorPanel({
         : null;
     const includeAccent =
       resolvedStrategy === 'custom' && resolvedAnchor !== 'accent';
+    const resolvedLockRed = overrides.lockRedSemantic ?? lockRedSemantic;
+    const resolvedLockGreen = overrides.lockGreenSemantic ?? lockGreenSemantic;
+    const semanticLockKeys: CustomSemanticLockKey[] = [];
+    if (resolvedStrategy === 'custom') {
+      if (resolvedLockRed) semanticLockKeys.push('red');
+      if (resolvedLockGreen) semanticLockKeys.push('green');
+    }
 
     const updates = generatePalette({
       theme,
@@ -207,6 +220,7 @@ export function GeneratorPanel({
       anchorCategory,
       anchorSurface,
       includeAccent,
+      semanticLockKeys,
       semanticStyle: overrides.semanticStyle ?? semanticStyle,
       materialVariant: resolvedVariant ?? 'tonalSpot',
       contrastLevel: overrides.contrastLevel ?? contrastLevel,
@@ -569,6 +583,68 @@ export function GeneratorPanel({
               </div>
             </div>
           </section>
+
+          {strategy === 'custom' ? (
+            <section className="gen-section">
+              <div className="gen-row-between">
+                <span className="gen-label">语义锁定</span>
+                <div className="flex items-center gap-3.5">
+                  <div className="flex items-center gap-1.5">
+                    <Checkbox
+                      id="custom-semantic-lock-red"
+                      checked={lockRedSemantic}
+                      onCheckedChange={(checked) => {
+                        const next = checked === true;
+                        setLockRedSemantic(next);
+                        if (materialVariant) {
+                          applyPalette({
+                            strategy: 'custom',
+                            lockRedSemantic: next,
+                          });
+                        }
+                      }}
+                    />
+                    <Label
+                      htmlFor="custom-semantic-lock-red"
+                      className="flex cursor-pointer items-center gap-1 text-xs font-normal text-zinc-300"
+                    >
+                      <span
+                        className="size-2 rounded-full bg-[#FF453A]"
+                        aria-hidden="true"
+                      />
+                      <span>红</span>
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Checkbox
+                      id="custom-semantic-lock-green"
+                      checked={lockGreenSemantic}
+                      onCheckedChange={(checked) => {
+                        const next = checked === true;
+                        setLockGreenSemantic(next);
+                        if (materialVariant) {
+                          applyPalette({
+                            strategy: 'custom',
+                            lockGreenSemantic: next,
+                          });
+                        }
+                      }}
+                    />
+                    <Label
+                      htmlFor="custom-semantic-lock-green"
+                      className="flex cursor-pointer items-center gap-1 text-xs font-normal text-zinc-300"
+                    >
+                      <span
+                        className="size-2 rounded-full bg-[#30D158]"
+                        aria-hidden="true"
+                      />
+                      <span>绿</span>
+                    </Label>
+                  </div>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           <section className="gen-section">
             <div className="gen-row-between">

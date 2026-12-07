@@ -56,6 +56,8 @@ type InternalMaterialScheme =
   | 'rainbow'
   | 'neutral';
 
+export type CustomSemanticLockKey = 'red' | 'green';
+
 export interface GenerateInput {
   theme: ThemeState;
   mode: Mode;
@@ -64,6 +66,7 @@ export interface GenerateInput {
   anchorCategory?: CategoryKey | null;
   anchorSurface?: SurfaceAnchorKey | null;
   includeAccent?: boolean;
+  semanticLockKeys?: ReadonlyArray<CustomSemanticLockKey>;
   semanticStyle: SemanticStyle;
   materialVariant: MaterialSchemeVariant;
   contrastLevel: MaterialContrastLevel;
@@ -741,7 +744,7 @@ function enforcePaletteDistinctness(
   mode: Mode,
   immutableKeys: ReadonlySet<CategoryKey>,
   options: {
-    lockRedSemantic: boolean;
+    lockedSemanticKeys: ReadonlySet<CategoryKey>;
     preserveHueFamily: boolean;
     minAdjacentDeltaE: number;
     minPairDeltaE: number;
@@ -749,7 +752,7 @@ function enforcePaletteDistinctness(
   },
 ): void {
   const {
-    lockRedSemantic,
+    lockedSemanticKeys,
     preserveHueFamily,
     minAdjacentDeltaE,
     minPairDeltaE,
@@ -796,9 +799,11 @@ function enforcePaletteDistinctness(
       continue;
     }
 
+    const isSemanticLocked = lockedSemanticKeys.has(key);
+    const semanticBand = SEMANTIC_BANDS[key];
     const baseHct = Hct.fromInt(safeArgb(current));
     const hueSteps =
-      preserveHueFamily || (lockRedSemantic && key === 'red')
+      preserveHueFamily || isSemanticLocked
         ? [0, 6, -6, 12, -12]
         : [0, 32, -32, 64, -64, 96, -96, 135, -135, 175];
     const toneSteps = mode === 'dark' ? [0, -4, 4, -8, 8, 12] : [0, -6, 6, -12, 12, -18];
@@ -811,16 +816,16 @@ function enforcePaletteDistinctness(
       for (const dt of toneSteps) {
         for (const dc of chromaSteps) {
           if (dh === 0 && dt === 0 && dc === 0) continue;
-          const nextHue =
-            lockRedSemantic && key === 'red'
-              ? clamp(baseHct.hue + dh, 17, 30)
-              : normalizeHue(baseHct.hue + dh);
+          const nextHue = isSemanticLocked
+            ? clamp(baseHct.hue + dh, semanticBand.min, semanticBand.max)
+            : normalizeHue(baseHct.hue + dh);
+          const minLockedChroma = key === 'red' ? 42 : 32;
           const nextChroma = clamp(
             baseHct.chroma + dc,
-            lockRedSemantic && key === 'red' ? 46 : preserveHueFamily ? 4 : 24,
+            isSemanticLocked ? minLockedChroma : preserveHueFamily ? 4 : 24,
             92,
           );
-          const candidate =
+          let candidate =
             targetContrast !== undefined
               ? formatHctHexAtTargetContrast(
                   key,
@@ -838,8 +843,11 @@ function enforcePaletteDistinctness(
                   baseHct.tone + dt,
                   surfaces,
                   mode,
-                  lockRedSemantic,
+                  isSemanticLocked && key === 'red',
                 );
+          if (isSemanticLocked && key === 'red') {
+            candidate = clampFinalRedHue(candidate);
+          }
 
           const gap = minGapToPrevious(key, candidate, seen);
           const score = Math.min(gap.minAdj, gap.minAll * 1.25);
@@ -1231,8 +1239,93 @@ function generateCustomAccentColor(
 }
 
 /**
+ * Porter-Duff 物理黑玻璃混合 + HCT 目标明度反解遮罩 α：
+ * 保持高饱和彩色背景的原生 RGB 比例不发灰（如 #0000F2 → #000068 → #000036），
+ * 同时将感知明度精确收敛到深色卡片/轨道的舒适可读区间。
+ */
+function solveBlackGlassHex(baseHex: string, targetTone: number): string {
+  let low = 0.12;
+  let high = 0.96;
+  let bestHex = compositeHex('#000000', 0.58, baseHex);
+  let bestDiff = Infinity;
+
+  for (let i = 0; i < 14; i += 1) {
+    const mid = (low + high) / 2;
+    const candidate = compositeHex('#000000', mid, baseHex);
+    const tone = Hct.fromInt(safeArgb(candidate)).tone;
+    const diff = Math.abs(tone - targetTone);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestHex = candidate;
+    }
+    // α 越大越暗（tone 越低）
+    if (tone > targetTone) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return bestHex;
+}
+
+/**
+ * 自定义模式下开启「红 / 绿语义锁」时的槽位求解：
+ * 严守各自语义走廊，按当前基准色轻度色温调和、按方案自适应彩度，并走同一套 Leonardo 目标对比度求解器。
+ */
+function generateCustomSemanticLockedSlot(
+  key: CustomSemanticLockKey,
+  slot: number,
+  mode: Mode,
+  sourceHct: Hct,
+  variant: MaterialSchemeVariant,
+  surfaces: SurfaceContext,
+  contrastLevel: MaterialContrastLevel,
+  lightnessShift: number,
+  chromaShift: number,
+  variation: number,
+): string {
+  const band = SEMANTIC_BANDS[key];
+  const chromaMult = 1 + chromaShift / 100;
+  const hueNoise =
+    variation === 0
+      ? 0
+      : (pseudoRandom(`cust:semlock:h:${key}:${mode}:${variant}`, variation + 19) - 0.5) *
+        (band.max - band.min) *
+        0.7;
+  const rawHue = clamp(band.center + hueNoise, band.min, band.max);
+  const harmonized = Hct.fromInt(
+    Blend.harmonize(Hct.from(rawHue, 58, 58).toInt(), sourceHct.toInt()),
+  );
+  const hueDiff = ((harmonized.hue - rawHue + 540) % 360) - 180;
+  const targetHue = clamp(rawHue + hueDiff * 0.45, band.min, band.max);
+
+  const isMutedVariant = variant === 'neutral' || variant === 'monochromatic';
+  const baseChroma =
+    key === 'red'
+      ? isMutedVariant
+        ? 44
+        : Math.max(sourceHct.chroma, 58)
+      : isMutedVariant
+        ? 38
+        : Math.max(sourceHct.chroma * 0.92, 52);
+  const minChroma = key === 'red' ? 38 : 32;
+  const chroma = clamp(baseChroma * chromaMult, minChroma, 90);
+
+  const hex = formatHctHexAtTargetContrast(
+    key,
+    targetHue,
+    chroma,
+    surfaces,
+    LEONARDO_CONTRAST_TARGETS[contrastLevel] + MULTI_HUE_CONTRAST_STEPS[slot],
+    mode,
+    lightnessShift,
+  );
+  return key === 'red' ? clampFinalRedHue(hex) : hex;
+}
+
+/**
  * 以任一结构层基准键（背景 / 卡片 / 轨道）为锚点，按 Egern 深/浅 UI 递进层级反推其余结构层；
- * 锚点键保持原值不动，且保证三层明度清晰分离（含纯黑 OLED / 纯白浅底边界兜底）。
+ * 锚点键保持原值不动，且保证三层明度清晰分离（含纯黑 OLED / 高饱和黑玻璃 / 纯白浅底边界兜底）。
  */
 function deriveSurfacesFromAnchor(
   anchorKey: SurfaceAnchorKey,
@@ -1248,8 +1341,19 @@ function deriveSurfacesFromAnchor(
 
   if (mode === 'dark') {
     if (anchorKey === 'groupedBackground') {
-      const cardTone = t <= 2 ? 10 : t <= 22 ? clamp(t + 7, 9, 28) : clamp(t - 8, 12, 88);
-      const tertiaryTone = t <= 22 ? clamp(cardTone + 7, 16, 35) : clamp(cardTone - 7, 6, 80);
+      // 高亮或高饱和彩色深色背景（如 #0000F2 / #FF2244 / #00FF66）：
+      // 走 Porter-Duff 黑玻璃逐层压暗，保留原生高纯度色相不发灰，同时确保白字 ≥ 15:1。
+      if (t > 22 || hct.chroma > 36) {
+        const cardTargetTone = clamp(Math.min(t * 0.36, 12), 7.5, 12.5);
+        const tertiaryTargetTone = clamp(cardTargetTone * 0.44, 3, 5.5);
+        return {
+          pageHex: normalized,
+          cardHex: solveBlackGlassHex(normalized, cardTargetTone),
+          tertiaryHex: solveBlackGlassHex(normalized, tertiaryTargetTone),
+        };
+      }
+      const cardTone = t <= 2 ? 10 : clamp(t + 7, 9, 28);
+      const tertiaryTone = clamp(cardTone + 7, 16, 35);
       return {
         pageHex: normalized,
         cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
@@ -1334,6 +1438,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     anchorCategory = null,
     anchorSurface = null,
     includeAccent = false,
+    semanticLockKeys = [],
     semanticStyle,
     materialVariant,
     contrastLevel,
@@ -1462,6 +1567,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
 
   const working = {} as Record<CategoryKey, string>;
   const immutable = new Set<CategoryKey>();
+  const lockedSemanticSet = new Set<CategoryKey>(semanticLockKeys);
 
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
@@ -1471,6 +1577,22 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         normalizeHex(theme.colors[key][mode] ?? '') ??
         normalizeHex(sourceHex) ??
         '#5956EB';
+      continue;
+    }
+
+    if (lockedSemanticSet.has(key) && (key === 'red' || key === 'green')) {
+      working[key] = generateCustomSemanticLockedSlot(
+        key,
+        slot,
+        mode,
+        sourceHct,
+        materialVariant,
+        surfaces,
+        contrastLevel,
+        lightnessShift,
+        chromaShift,
+        variation,
+      );
       continue;
     }
 
@@ -1491,12 +1613,12 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     );
   }
 
-  // 自定义池去重护栏：仅在未手动偏移明度滑块时生效，彻底消除相邻槽位 ΔE=0 同色塌缩
+  // 自定义池去重护栏：仅在未手动偏移明度滑块时生效，彻底消除相邻槽位 ΔE=0 同色塌缩并尊重红/绿语义锁
   if (lightnessShift === 0) {
     const isMonoLike =
       materialVariant === 'monochromatic' || materialVariant === 'neutral';
     enforcePaletteDistinctness(working, surfaces, mode, immutable, {
-      lockRedSemantic: false,
+      lockedSemanticKeys: lockedSemanticSet,
       preserveHueFamily: isMonoLike,
       minAdjacentDeltaE: isMonoLike ? 9 : 13,
       minPairDeltaE: isMonoLike ? 6 : 9,
@@ -2232,14 +2354,15 @@ export function rollFullTheme(
 
   // 同轮相邻色块最小 ΔE 去重护栏（保留 red 语义锁）
   const isIndustrial = mood.categoryStrategy === 'industrial';
+  const rollSemanticLocks = new Set<CategoryKey>(['red']);
   enforcePaletteDistinctness(darkWorking, darkSurfaces, 'dark', lockedKeys, {
-    lockRedSemantic: true,
+    lockedSemanticKeys: rollSemanticLocks,
     preserveHueFamily: isIndustrial,
     minAdjacentDeltaE: isIndustrial ? 7 : 12,
     minPairDeltaE: isIndustrial ? 5 : 9,
   });
   enforcePaletteDistinctness(lightWorking, lightSurfaces, 'light', lockedKeys, {
-    lockRedSemantic: true,
+    lockedSemanticKeys: rollSemanticLocks,
     preserveHueFamily: isIndustrial,
     minAdjacentDeltaE: isIndustrial ? 8 : 13,
     minPairDeltaE: isIndustrial ? 5 : 9,
