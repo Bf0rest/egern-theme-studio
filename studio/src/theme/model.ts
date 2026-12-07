@@ -1,3 +1,9 @@
+export const SURFACE_ANCHOR_KEYS = [
+  'groupedBackground',
+  'secondaryGroupedBackground',
+  'tertiaryGroupedBackground',
+] as const;
+
 export const STRUCTURE_KEYS = [
   'groupedBackground',
   'background',
@@ -31,6 +37,7 @@ export const ALL_KEYS = [
   ...CATEGORY_KEYS,
 ] as const;
 
+export type SurfaceAnchorKey = (typeof SURFACE_ANCHOR_KEYS)[number];
 export type CategoryKey = (typeof CATEGORY_KEYS)[number];
 export type NonStructureKey = (typeof NON_STRUCTURE_KEYS)[number];
 export type TokenKey = (typeof ALL_KEYS)[number];
@@ -213,21 +220,26 @@ export function withKeysSyncedToMode(
   return changed ? { ...theme, colors } : theme;
 }
 
+const NON_STRUCTURE_KEY_SET: ReadonlySet<TokenKey> = new Set(NON_STRUCTURE_KEYS);
+
 export function applyCategoryUpdates(
   theme: ThemeState,
-  updates: Partial<Record<NonStructureKey, Partial<ModeColor>>>,
+  updates: Partial<Record<TokenKey, Partial<ModeColor>>>,
   options?: { syncs?: ThemeSyncs; mode?: Mode },
 ): ThemeState {
   let colors = theme.colors;
   let changed = false;
-  for (const key of NON_STRUCTURE_KEYS) {
+  for (const key of ALL_KEYS) {
     const update = updates[key];
     if (!update) continue;
     const previous = colors[key];
     let next: ModeColor;
-    if (options?.syncs?.[key]) {
+    const isSyncedNonStructure =
+      NON_STRUCTURE_KEY_SET.has(key) &&
+      Boolean(options?.syncs?.[key as NonStructureKey]);
+    if (isSyncedNonStructure) {
       const synced =
-        (options.mode ? update[options.mode] : undefined) ??
+        (options?.mode ? update[options.mode] : undefined) ??
         update.light ??
         update.dark;
       if (synced === undefined) continue;

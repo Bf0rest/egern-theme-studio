@@ -2,8 +2,18 @@ import { useState } from 'react';
 import { Lock, RotateCcw, Shuffle } from 'lucide-react';
 import { contrastInk } from '../lib/color';
 import { cn } from '../lib/utils';
-import type { CategoryKey, Mode, ThemeLocks, ThemeState } from '../theme/model';
-import { CATEGORY_KEYS, NON_STRUCTURE_KEYS } from '../theme/model';
+import type {
+  CategoryKey,
+  Mode,
+  SurfaceAnchorKey,
+  ThemeLocks,
+  ThemeState,
+} from '../theme/model';
+import {
+  CATEGORY_KEYS,
+  NON_STRUCTURE_KEYS,
+  SURFACE_ANCHOR_KEYS,
+} from '../theme/model';
 import type {
   GeneratorAnchor,
   GeneratorStrategy,
@@ -92,6 +102,9 @@ const CONTRAST_OPTIONS: ReadonlyArray<{
 const MODE_TEXT: Record<Mode, string> = { light: '浅色', dark: '深色' };
 
 const ANCHOR_LABELS: Record<string, string> = {
+  groupedBackground: '背景颜色',
+  secondaryGroupedBackground: '卡片底色',
+  tertiaryGroupedBackground: '轨道与内格',
   seed: '自定义主色',
   accent: 'accent（按钮强调）',
   blue: 'blue 蓝色',
@@ -104,6 +117,12 @@ const ANCHOR_LABELS: Record<string, string> = {
   teal: 'teal 青绿',
   yellow: 'yellow 黄色',
 };
+
+const SURFACE_ANCHOR_SET: ReadonlySet<string> = new Set(SURFACE_ANCHOR_KEYS);
+
+function isSurfaceAnchor(value: GeneratorAnchor): value is SurfaceAnchorKey {
+  return SURFACE_ANCHOR_SET.has(value);
+}
 
 function anchorLabel(value: string): string {
   return ANCHOR_LABELS[value] ?? value;
@@ -166,8 +185,13 @@ export function GeneratorPanel({
       resolvedAnchor === 'seed'
         ? resolvedSeed
         : theme.colors[resolvedAnchor][mode] ?? indigoHex;
+    const anchorSurface =
+      resolvedStrategy === 'custom' && isSurfaceAnchor(resolvedAnchor)
+        ? resolvedAnchor
+        : null;
     const anchorCategory =
       resolvedStrategy === 'custom' &&
+      !isSurfaceAnchor(resolvedAnchor) &&
       resolvedAnchor !== 'seed' &&
       resolvedAnchor !== 'accent'
         ? resolvedAnchor
@@ -181,6 +205,7 @@ export function GeneratorPanel({
       strategy: resolvedStrategy,
       sourceHex,
       anchorCategory,
+      anchorSurface,
       includeAccent,
       semanticStyle: overrides.semanticStyle ?? semanticStyle,
       materialVariant: resolvedVariant ?? 'tonalSpot',
@@ -200,13 +225,12 @@ export function GeneratorPanel({
     if (options?.toastLabel) {
       const categoryCount = CATEGORY_KEYS.filter((k) => Boolean(updates[k])).length;
       const accentUpdated = Boolean(updates.accent);
-      const detail =
-        accentUpdated && categoryCount > 0
-          ? `主色与 ${categoryCount} 个分类色更新`
-          : accentUpdated
-            ? '主色更新'
-            : `${categoryCount} 个分类色更新`;
-      onToast(`${options.toastLabel} · ${detail}`);
+      const surfaceUpdated = Boolean(updates.background);
+      const parts: string[] = [];
+      if (surfaceUpdated) parts.push('表面层级');
+      if (accentUpdated) parts.push('主色');
+      if (categoryCount > 0) parts.push(`${categoryCount} 个分类色`);
+      onToast(`${options.toastLabel} · 已更新${parts.join('、')}`);
     }
   };
 
@@ -312,7 +336,11 @@ export function GeneratorPanel({
                 <div className="gen-row-between">
                   <span className="gen-label">基准色</span>
                   <span className="gen-sub-hint">
-                    {anchor === 'accent' ? '保留当前 accent' : '同步生成 accent'}
+                    {isSurfaceAnchor(anchor)
+                      ? '派生表面与主色'
+                      : anchor === 'accent'
+                        ? '保留当前 accent'
+                        : '同步生成 accent'}
                   </span>
                 </div>
                 <Select
@@ -327,6 +355,27 @@ export function GeneratorPanel({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    {SURFACE_ANCHOR_KEYS.map((key) => {
+                      const hex =
+                        theme.colors[key][mode] ??
+                        (mode === 'dark' ? '#1C1C1E' : '#F2F2F7');
+                      return (
+                        <SelectItem key={key} value={key}>
+                          <span className="anchor-option">
+                            <span
+                              className="anchor-dot"
+                              style={{ background: hex }}
+                              aria-hidden="true"
+                            />
+                            <span>{anchorLabel(key)}</span>
+                            <span className="anchor-opt-hex tabular">
+                              {hex}
+                            </span>
+                          </span>
+                        </SelectItem>
+                      );
+                    })}
+                    <SelectSeparator />
                     {NON_STRUCTURE_KEYS.map((key) => {
                       const hex = theme.colors[key][mode] ?? indigoHex;
                       return (

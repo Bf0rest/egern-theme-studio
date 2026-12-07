@@ -22,9 +22,11 @@ import type {
   Mode,
   ModeColor,
   NonStructureKey,
+  SurfaceAnchorKey,
   ThemeLocks,
   ThemeState,
   ThemeSyncs,
+  TokenKey,
 } from './model';
 import { CATEGORY_KEYS, DEFAULT_BACKGROUND, normalizeHex } from './model';
 import { contrastRatio } from '../lib/color';
@@ -42,7 +44,7 @@ export type MaterialSchemeVariant =
   | 'splitComplementary'
   | 'poline';
 export type MaterialContrastLevel = 0 | 0.5 | 1;
-export type GeneratorAnchor = 'seed' | NonStructureKey;
+export type GeneratorAnchor = 'seed' | SurfaceAnchorKey | NonStructureKey;
 
 type InternalMaterialScheme =
   | 'tonalSpot'
@@ -60,6 +62,7 @@ export interface GenerateInput {
   strategy: GeneratorStrategy;
   sourceHex: string;
   anchorCategory?: CategoryKey | null;
+  anchorSurface?: SurfaceAnchorKey | null;
   includeAccent?: boolean;
   semanticStyle: SemanticStyle;
   materialVariant: MaterialSchemeVariant;
@@ -71,7 +74,7 @@ export interface GenerateInput {
 }
 
 export type GeneratedPalette = Partial<
-  Record<NonStructureKey, Partial<ModeColor>>
+  Record<Exclude<TokenKey, 'tabBarBackground'>, Partial<ModeColor>>
 >;
 
 interface SemanticStyleConfig {
@@ -1227,6 +1230,101 @@ function generateCustomAccentColor(
   return lightCandidate;
 }
 
+/**
+ * 以任一结构层基准键（背景 / 卡片 / 轨道）为锚点，按 Egern 深/浅 UI 递进层级反推其余结构层；
+ * 锚点键保持原值不动，且保证三层明度清晰分离（含纯黑 OLED / 纯白浅底边界兜底）。
+ */
+function deriveSurfacesFromAnchor(
+  anchorKey: SurfaceAnchorKey,
+  anchorHex: string,
+  mode: Mode,
+): { pageHex: string; cardHex: string; tertiaryHex: string } {
+  const normalized = normalizeHex(anchorHex) ?? (mode === 'dark' ? '#1C1C1E' : '#F2F2F7');
+  const hct = Hct.fromInt(safeArgb(normalized));
+  const h = hct.hue;
+  const t = hct.tone;
+  const derivedChroma = Math.min(hct.chroma, 24);
+  const lightCardChroma = derivedChroma * 0.55;
+
+  if (mode === 'dark') {
+    if (anchorKey === 'groupedBackground') {
+      const cardTone = t <= 2 ? 10 : t <= 22 ? clamp(t + 7, 9, 28) : clamp(t - 8, 12, 88);
+      const tertiaryTone = t <= 22 ? clamp(cardTone + 7, 16, 35) : clamp(cardTone - 7, 6, 80);
+      return {
+        pageHex: normalized,
+        cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
+        tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
+      };
+    }
+    if (anchorKey === 'secondaryGroupedBackground') {
+      const pageTone = t < 6 ? t + 7 : Math.max(0, t - 7);
+      const tertiaryTone = t < 6 ? t + 13 : Math.min(44, t + 7);
+      return {
+        pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
+        cardHex: normalized,
+        tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
+      };
+    }
+    // tertiaryGroupedBackground
+    const cardTone = t < 12 ? Math.max(4, Math.round(t * 0.55)) : Math.max(6, t - 7);
+    const pageTone = t < 12 ? 0 : Math.max(0, cardTone - 7);
+    return {
+      pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
+      cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
+      tertiaryHex: normalized,
+    };
+  }
+
+  // Light mode
+  if (anchorKey === 'groupedBackground') {
+    let cardTone: number;
+    let tertiaryTone: number;
+    if (t > 96.5) {
+      // 纯白/近纯白背景无法再更亮，改为温和下沉阶梯避免卡片融成一片白
+      cardTone = clamp(t - 4.5, 92, 96);
+      tertiaryTone = clamp(t - 9.5, 86, 91);
+    } else if (t >= 80) {
+      cardTone = Math.min(100, t + 5);
+      tertiaryTone = Math.max(84, t - 4);
+    } else {
+      cardTone = Math.min(100, t + 8);
+      tertiaryTone = Math.max(20, t - 6);
+    }
+    return {
+      pageHex: normalized,
+      cardHex: formatSurfaceHctHex(h, lightCardChroma, cardTone),
+      tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
+    };
+  }
+  if (anchorKey === 'secondaryGroupedBackground') {
+    const pageTone = t >= 88 ? clamp(t - 5, 84, 95) : Math.max(20, t - 6);
+    const tertiaryTone = t >= 88 ? clamp(pageTone - 4, 80, 91) : Math.max(14, pageTone - 5);
+    return {
+      pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
+      cardHex: normalized,
+      tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
+    };
+  }
+  // tertiaryGroupedBackground
+  let pageTone: number;
+  let cardTone: number;
+  if (t > 94) {
+    pageTone = clamp(t - 4, 88, 94);
+    cardTone = t < 97.5 ? 100 : clamp(t - 8, 84, 90);
+  } else if (t >= 80) {
+    pageTone = Math.min(96, t + 4);
+    cardTone = Math.min(100, pageTone + 5);
+  } else {
+    pageTone = Math.min(96, t + 6);
+    cardTone = Math.min(100, pageTone + 6);
+  }
+  return {
+    pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
+    cardHex: formatSurfaceHctHex(h, lightCardChroma, cardTone),
+    tertiaryHex: normalized,
+  };
+}
+
 export function generatePalette(input: GenerateInput): GeneratedPalette {
   const {
     theme,
@@ -1234,6 +1332,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     strategy,
     sourceHex,
     anchorCategory = null,
+    anchorSurface = null,
     includeAccent = false,
     semanticStyle,
     materialVariant,
@@ -1245,7 +1344,10 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   } = input;
 
   const output: GeneratedPalette = {};
-  const surfaces = resolveSurfaceContext(theme, mode);
+  let surfaces = resolveSurfaceContext(theme, mode);
+  let activePageHex =
+    normalizeHex(theme.colors.groupedBackground[mode] ?? '') ??
+    (mode === 'dark' ? '#000000' : '#F2F2F7');
 
   if (strategy === 'semantic') {
     const familyTilt =
@@ -1275,7 +1377,54 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     return output;
   }
 
-  const sourceHct = Hct.fromInt(safeArgb(sourceHex));
+  // 若用户以结构层（背景 / 卡片 / 轨道）为基准色，先按 UI 层级派生其余表面并同步 background = card，
+  // 再基于新表面实底求解 accent 与 9 个分类色。
+  if (anchorSurface) {
+    const derived = deriveSurfacesFromAnchor(anchorSurface, sourceHex, mode);
+    activePageHex = derived.pageHex;
+    surfaces = {
+      cardHex: derived.cardHex,
+      rootBgHex: derived.cardHex,
+      tertiaryHex: derived.tertiaryHex,
+    };
+    if (anchorSurface !== 'groupedBackground') {
+      output.groupedBackground = { [mode]: derived.pageHex };
+    }
+    if (anchorSurface !== 'secondaryGroupedBackground') {
+      output.secondaryGroupedBackground = { [mode]: derived.cardHex };
+    }
+    if (anchorSurface !== 'tertiaryGroupedBackground') {
+      output.tertiaryGroupedBackground = { [mode]: derived.tertiaryHex };
+    }
+    // 非 background 基准下，连接页底色始终与卡片底色保持同步
+    output.background = { [mode]: derived.cardHex };
+  }
+
+  const rawSourceHct = Hct.fromInt(safeArgb(sourceHex));
+  let sourceHct = rawSourceHct;
+  if (anchorSurface) {
+    if (rawSourceHct.chroma >= 6) {
+      // 低彩氛围背景（如深海军蓝、暖米纸）适度放大彩度作为主色/分类色源色，避免全套灰暗
+      sourceHct = Hct.from(
+        rawSourceHct.hue,
+        clamp(rawSourceHct.chroma * 2.2, 46, 76),
+        55,
+      );
+    } else {
+      // 纯黑/纯白/中性灰背景没有色相：首次取当前主色（或默认靛蓝），换一批时随机展开清晰色相
+      const fallbackAccentHex = normalizeHex(theme.colors.accent[mode] ?? '');
+      const fallbackAccentHct = fallbackAccentHex
+        ? Hct.fromInt(safeArgb(fallbackAccentHex))
+        : null;
+      const baseHue =
+        variation === 0
+          ? fallbackAccentHct && fallbackAccentHct.chroma >= 12
+            ? fallbackAccentHct.hue
+            : 262
+          : pseudoRandom(`surf:hue:${mode}:${materialVariant}`, variation) * 360;
+      sourceHct = Hct.from(baseHue, 58, 55);
+    }
+  }
 
   let scheme: DynamicScheme | null = null;
   let analogousSet: readonly Hct[] = [];
@@ -1361,9 +1510,6 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   }
 
   if (includeAccent) {
-    const pageHex =
-      normalizeHex(theme.colors.groupedBackground[mode] ?? '') ??
-      (mode === 'dark' ? '#000000' : '#F2F2F7');
     output.accent = {
       [mode]: generateCustomAccentColor(
         mode,
@@ -1372,7 +1518,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         scheme,
         analogousSet,
         polinePoints,
-        pageHex,
+        activePageHex,
         surfaces.cardHex,
         lightnessShift,
         chromaShift,

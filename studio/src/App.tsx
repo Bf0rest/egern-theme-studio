@@ -575,9 +575,20 @@ export default function App() {
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
-      commit(applyCategoryUpdates(theme, updates, { syncs, mode }));
+      const nextTheme = applyCategoryUpdates(theme, updates, { syncs, mode });
+      if (updates.background?.[mode]) {
+        commitSnapshot({
+          theme: nextTheme,
+          backgroundModes: {
+            ...backgroundModes,
+            [mode]: 'secondaryGroupedBackground',
+          },
+        });
+        return;
+      }
+      commit(nextTheme);
     },
-    [commit, mode, syncs, theme],
+    [backgroundModes, commit, commitSnapshot, mode, syncs, theme],
   );
 
   const handleRestoreDefaults = useCallback(() => {
