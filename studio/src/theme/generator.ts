@@ -1016,7 +1016,10 @@ export function rollFullTheme(
     let darkBaseTone: number;
     let lightBaseTone: number;
 
-    if (mood.categoryStrategy === 'analogous') {
+    // `red` 承担失败/报错语义，所有风格（含邻近色/极简单色/双色撞色）统一锁定在红色语义走廊内。
+    const useRelaxedStrategy = key !== 'red';
+
+    if (useRelaxedStrategy && mood.categoryStrategy === 'analogous') {
       targetHue = normalizeHue(
         seedHue + ANALOGOUS_HUE_SLOTS[slot] + randomRange(-8, 8),
       );
@@ -1031,7 +1034,7 @@ export function rollFullTheme(
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.7;
-    } else if (mood.categoryStrategy === 'monochrome') {
+    } else if (useRelaxedStrategy && mood.categoryStrategy === 'monochrome') {
       targetHue = normalizeHue(
         seedHue + MONO_ROLL_HUE_SLOTS[slot] + randomRange(-5, 5),
       );
@@ -1046,7 +1049,7 @@ export function rollFullTheme(
       lightBaseTone =
         (mood.lightCategoryTone[0] + mood.lightCategoryTone[1]) / 2 -
         MONO_ROLL_TONE_SLOTS[slot] * 0.7;
-    } else if (mood.categoryStrategy === 'duotone') {
+    } else if (useRelaxedStrategy && mood.categoryStrategy === 'duotone') {
       const anchorHue =
         DUOTONE_COMPLEMENT_MASK[slot] === 1
           ? normalizeHue(seedHue + duotonePartnerShift)
@@ -1072,18 +1075,26 @@ export function rollFullTheme(
         mood.categoryStrategy === 'semanticWarm' ? warmAnchorArgb : sourceArgb;
       const harmonized = Hct.fromInt(
         Blend.harmonize(
-          Hct.from(baseHue, baseStyleChroma, 62).toInt(),
+          Hct.from(baseHue, Math.max(baseStyleChroma, 36), 62).toInt(),
           blendTarget,
         ),
       );
       const hueDiff =
         ((harmonized.hue - baseHue + 540) % 360) - 180;
-      const blendedHue = normalizeHue(baseHue + hueDiff * mood.harmonizeWeight);
-      targetHue = clamp(blendedHue, band.min - 5, band.max + 5);
+      const effectiveHarmonizeWeight =
+        key === 'red' ? Math.min(mood.harmonizeWeight, 0.75) : mood.harmonizeWeight;
+      const rawBlendedHue = baseHue + hueDiff * effectiveHarmonizeWeight;
+      const guard = key === 'red' ? 3 : 5;
+      targetHue = normalizeHue(
+        clamp(rawBlendedHue, band.min - guard, band.max + guard),
+      );
+      // 极简低彩风格下给报错红保留最低彩度，避免发灰发褐丧失警示语义。
+      const minChroma =
+        key === 'red' && mood.categoryStrategy === 'monochrome' ? 38 : 20;
       catChroma =
         key === 'yellow'
           ? clamp(baseStyleChroma * band.chromaScale, 32, 62)
-          : clamp(baseStyleChroma * band.chromaScale, 20, 92);
+          : clamp(baseStyleChroma * band.chromaScale, minChroma, 92);
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
         band.toneOffset * 0.6;
