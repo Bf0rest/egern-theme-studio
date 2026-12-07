@@ -1325,12 +1325,15 @@ function generateCustomSemanticLockedSlot(
 
 /**
  * 以任一结构层基准键（背景 / 卡片 / 轨道）为锚点，按 Egern 深/浅 UI 递进层级反推其余结构层；
- * 锚点键保持原值不动，且保证三层明度清晰分离（含纯黑 OLED / 高饱和黑玻璃 / 纯白浅底边界兜底）。
+ * 锚点键保持原值不动，Roll（variation > 0）与明度滑块均会在安全范围内带来深浅变化，
+ * 并严格保证三层单调深浅顺序与清晰分层（含纯黑 OLED / 高饱和黑玻璃 / 纯白浅底边界兜底）。
  */
 function deriveSurfacesFromAnchor(
   anchorKey: SurfaceAnchorKey,
   anchorHex: string,
   mode: Mode,
+  variation = 0,
+  lightnessShift = 0,
 ): { pageHex: string; cardHex: string; tertiaryHex: string } {
   const normalized = normalizeHex(anchorHex) ?? (mode === 'dark' ? '#1C1C1E' : '#F2F2F7');
   const hct = Hct.fromInt(safeArgb(normalized));
@@ -1339,21 +1342,33 @@ function deriveSurfacesFromAnchor(
   const derivedChroma = Math.min(hct.chroma, 24);
   const lightCardChroma = derivedChroma * 0.55;
 
+  // 基于 variation 的确定性深浅浮动（0..1），variation=0 时落在居中均衡值 0.5
+  const r1 = variation === 0 ? 0.5 : pseudoRandom(`surf:d1:${anchorKey}:${mode}`, variation);
+  const r2 = variation === 0 ? 0.5 : pseudoRandom(`surf:d2:${anchorKey}:${mode}`, variation + 31);
+  const shiftBias = lightnessShift * 0.28;
+
   if (mode === 'dark') {
     if (anchorKey === 'groupedBackground') {
       // 高亮或高饱和彩色深色背景（如 #0000F2 / #FF2244 / #00FF66）：
-      // 走 Porter-Duff 黑玻璃逐层压暗，保留原生高纯度色相不发灰，同时确保白字 ≥ 15:1。
+      // 走 Porter-Duff 黑玻璃逐层压暗，Roll 时在 [7, 18] 安全区间内浮动浓度，严守 page > card > tertiary。
       if (t > 22 || hct.chroma > 36) {
-        const cardTargetTone = clamp(Math.min(t * 0.36, 12), 7.5, 12.5);
-        const tertiaryTargetTone = clamp(cardTargetTone * 0.44, 3, 5.5);
+        const cardMax = Math.max(9.5, Math.min(18.5, t - 7.5));
+        const cardMin = Math.min(7.5, cardMax - 2);
+        const rawCardTone = cardMin + r1 * (cardMax - cardMin) + shiftBias;
+        const cardTargetTone = clamp(rawCardTone, 6.5, cardMax);
+        const gap = 4.5 + r2 * 2.5;
+        const tertiaryTargetTone = clamp(cardTargetTone - gap, 2.5, Math.max(3, cardTargetTone - 4));
         return {
           pageHex: normalized,
           cardHex: solveBlackGlassHex(normalized, cardTargetTone),
           tertiaryHex: solveBlackGlassHex(normalized, tertiaryTargetTone),
         };
       }
-      const cardTone = t <= 2 ? 10 : clamp(t + 7, 9, 28);
-      const tertiaryTone = clamp(cardTone + 7, 16, 35);
+      // 常规暗底：严守 page < card < tertiary，Roll 时在 6–10 / 5.5–8.5 阶梯间自然浮动
+      const step1 = (t <= 2 ? 8 + r1 * 5 : 6 + r1 * 4) + shiftBias * 0.6;
+      const step2 = 5.5 + r2 * 3;
+      const cardTone = clamp(t + step1, t + 5.5, Math.min(26, t + 13));
+      const tertiaryTone = clamp(cardTone + step2, cardTone + 5, Math.min(35, cardTone + 10));
       return {
         pageHex: normalized,
         cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
@@ -1361,17 +1376,27 @@ function deriveSurfacesFromAnchor(
       };
     }
     if (anchorKey === 'secondaryGroupedBackground') {
-      const pageTone = t < 6 ? t + 7 : Math.max(0, t - 7);
-      const tertiaryTone = t < 6 ? t + 13 : Math.min(44, t + 7);
+      const stepDown = 5.5 + r1 * 3.5;
+      const stepUp = 5.5 + r2 * 3.5 + shiftBias * 0.4;
+      const pageTone = t < 6 ? clamp(t + 6 + r1 * 3, t + 5, 13) : clamp(t - stepDown, 0, t - 5);
+      const tertiaryTone =
+        t < 6
+          ? clamp(pageTone + 5.5 + r2 * 2.5, pageTone + 5, 22)
+          : clamp(t + stepUp, t + 5, Math.min(44, t + 11));
       return {
         pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
         cardHex: normalized,
         tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
       };
     }
-    // tertiaryGroupedBackground
-    const cardTone = t < 12 ? Math.max(4, Math.round(t * 0.55)) : Math.max(6, t - 7);
-    const pageTone = t < 12 ? 0 : Math.max(0, cardTone - 7);
+    // tertiaryGroupedBackground：严守 page < card < tertiary
+    const step1 = 5.5 + r1 * 3.5;
+    const step2 = 5.5 + r2 * 3.5;
+    const cardTone =
+      t < 12
+        ? clamp(Math.round(t * (0.45 + r1 * 0.2)), 3, Math.max(3, t - 3))
+        : clamp(t - step1, 5, t - 5);
+    const pageTone = t < 12 ? 0 : clamp(cardTone - step2, 0, Math.max(0, cardTone - 5));
     return {
       pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
       cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
@@ -1384,15 +1409,20 @@ function deriveSurfacesFromAnchor(
     let cardTone: number;
     let tertiaryTone: number;
     if (t > 96.5) {
-      // 纯白/近纯白背景无法再更亮，改为温和下沉阶梯避免卡片融成一片白
-      cardTone = clamp(t - 4.5, 92, 96);
-      tertiaryTone = clamp(t - 9.5, 86, 91);
+      // 纯白/近纯白背景无法再更亮：严守 page > card > tertiary 温和下沉
+      const drop1 = 3.5 + r1 * 2.5 - shiftBias * 0.4;
+      const drop2 = 4.5 + r2 * 2.5;
+      cardTone = clamp(t - drop1, 91, t - 3);
+      tertiaryTone = clamp(cardTone - drop2, 85, cardTone - 4);
     } else if (t >= 80) {
-      cardTone = Math.min(100, t + 5);
-      tertiaryTone = Math.max(84, t - 4);
+      // 常规浅色：严守 tertiary < page < card
+      const rise = 3.5 + r1 * 3 + shiftBias * 0.4;
+      const drop = 3.5 + r2 * 2.5;
+      cardTone = clamp(t + rise, Math.min(100, t + 3), 100);
+      tertiaryTone = clamp(t - drop, 84, t - 3);
     } else {
-      cardTone = Math.min(100, t + 8);
-      tertiaryTone = Math.max(20, t - 6);
+      cardTone = clamp(t + 6 + r1 * 4, Math.min(100, t + 5), 100);
+      tertiaryTone = clamp(t - (5 + r2 * 3), 18, Math.max(18, t - 4));
     }
     return {
       pageHex: normalized,
@@ -1401,26 +1431,29 @@ function deriveSurfacesFromAnchor(
     };
   }
   if (anchorKey === 'secondaryGroupedBackground') {
-    const pageTone = t >= 88 ? clamp(t - 5, 84, 95) : Math.max(20, t - 6);
-    const tertiaryTone = t >= 88 ? clamp(pageTone - 4, 80, 91) : Math.max(14, pageTone - 5);
+    const drop1 = 4 + r1 * 2.5;
+    const drop2 = 3.5 + r2 * 2.5;
+    const pageTone = t >= 88 ? clamp(t - drop1, 84, t - 3.5) : clamp(t - (5 + r1 * 3), 18, t - 4);
+    const tertiaryTone =
+      t >= 88 ? clamp(pageTone - drop2, 80, pageTone - 3.5) : clamp(pageTone - (4 + r2 * 3), 12, pageTone - 3.5);
     return {
       pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
       cardHex: normalized,
       tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
     };
   }
-  // tertiaryGroupedBackground
+  // tertiaryGroupedBackground：严守 tertiary < page < card（极亮时反向分离）
   let pageTone: number;
   let cardTone: number;
   if (t > 94) {
-    pageTone = clamp(t - 4, 88, 94);
-    cardTone = t < 97.5 ? 100 : clamp(t - 8, 84, 90);
+    pageTone = clamp(t - (3.5 + r1 * 2), 88, t - 3);
+    cardTone = t < 97.5 ? 100 : clamp(pageTone - (4 + r2 * 2), 83, pageTone - 3.5);
   } else if (t >= 80) {
-    pageTone = Math.min(96, t + 4);
-    cardTone = Math.min(100, pageTone + 5);
+    pageTone = clamp(t + 3.5 + r1 * 2, Math.min(96, t + 3), 96);
+    cardTone = clamp(pageTone + 3.5 + r2 * 2.5, Math.min(100, pageTone + 3), 100);
   } else {
-    pageTone = Math.min(96, t + 6);
-    cardTone = Math.min(100, pageTone + 6);
+    pageTone = clamp(t + 5 + r1 * 3, Math.min(96, t + 4), 96);
+    cardTone = clamp(pageTone + 5 + r2 * 3, Math.min(100, pageTone + 4), 100);
   }
   return {
     pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
@@ -1485,7 +1518,13 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   // 若用户以结构层（背景 / 卡片 / 轨道）为基准色，先按 UI 层级派生其余表面并同步 background = card，
   // 再基于新表面实底求解 accent 与 9 个分类色。
   if (anchorSurface) {
-    const derived = deriveSurfacesFromAnchor(anchorSurface, sourceHex, mode);
+    const derived = deriveSurfacesFromAnchor(
+      anchorSurface,
+      sourceHex,
+      mode,
+      variation,
+      lightnessShift,
+    );
     activePageHex = derived.pageHex;
     surfaces = {
       cardHex: derived.cardHex,

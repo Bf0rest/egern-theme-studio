@@ -606,13 +606,9 @@ export function GeneratorPanel({
                     />
                     <Label
                       htmlFor="custom-semantic-lock-red"
-                      className="flex cursor-pointer items-center gap-1 text-xs font-normal text-zinc-300"
+                      className="cursor-pointer font-mono text-xs font-normal text-zinc-300"
                     >
-                      <span
-                        className="size-2 rounded-full bg-[#FF453A]"
-                        aria-hidden="true"
-                      />
-                      <span>红</span>
+                      red
                     </Label>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -632,13 +628,9 @@ export function GeneratorPanel({
                     />
                     <Label
                       htmlFor="custom-semantic-lock-green"
-                      className="flex cursor-pointer items-center gap-1 text-xs font-normal text-zinc-300"
+                      className="cursor-pointer font-mono text-xs font-normal text-zinc-300"
                     >
-                      <span
-                        className="size-2 rounded-full bg-[#30D158]"
-                        aria-hidden="true"
-                      />
-                      <span>绿</span>
+                      green
                     </Label>
                   </div>
                 </div>
