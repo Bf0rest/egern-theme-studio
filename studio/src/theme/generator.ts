@@ -2191,6 +2191,68 @@ const WARM_COOL_OFFSETS = [0, -10, 18, -16, 0, 14, 28, -20, -26] as const;
 let moodBag: RollMoodProfile[] = [];
 let lastMoodId: string | null = null;
 let lastSeedHue: number | null = null;
+const recentRollNames: string[] = [];
+
+// 12 个 HCT 色相区间的英文色彩词（名如其色，零与氛围词重名）
+const HUE_COLOR_WORDS: ReadonlyArray<{ maxHue: number; words: readonly string[] }> = [
+  { maxHue: 18, words: ['Crimson', 'Ruby', 'Garnet', 'Scarlet', 'Carmine'] },
+  { maxHue: 38, words: ['Vermilion', 'Coral', 'Cinnabar', 'Terracotta', 'Ember'] },
+  { maxHue: 62, words: ['Amber', 'Ochre', 'Copper', 'Saffron', 'Marigold'] },
+  { maxHue: 92, words: ['Gold', 'Honey', 'Citrine', 'Sandstone', 'Brass'] },
+  { maxHue: 125, words: ['Moss', 'Olive', 'Lichen', 'Bamboo', 'Sage'] },
+  { maxHue: 160, words: ['Emerald', 'Jade', 'Pine', 'Fern', 'Viridian'] },
+  { maxHue: 195, words: ['Teal', 'Celadon', 'Lagoon', 'Malachite', 'Beryl'] },
+  { maxHue: 225, words: ['Cerulean', 'Glacier', 'Azure', 'Arctic', 'Marine'] },
+  { maxHue: 258, words: ['Cobalt', 'Sapphire', 'Ocean', 'Slate', 'Steel'] },
+  { maxHue: 288, words: ['Indigo', 'Iris', 'Periwinkle', 'Ultramarine', 'Midnight'] },
+  { maxHue: 322, words: ['Violet', 'Amethyst', 'Orchid', 'Plum', 'Mulberry'] },
+  { maxHue: 360, words: ['Rose', 'Berry', 'Peony', 'Blush', 'Hibiscus'] },
+];
+
+// 18 套风格原型对应的英文材质/氛围词
+const MOOD_ATMOSPHERE_WORDS: Record<string, readonly string[]> = {
+  oledVivid: ['Obsidian', 'Carbon', 'Onyx', 'Void', 'Eclipse', 'Noir'],
+  morandiMist: ['Mist', 'Haze', 'Fog', 'Cloud', 'Ash', 'Linen'],
+  catppuccinPastel: ['Cream', 'Velvet', 'Latte', 'Mocha', 'Silk', 'Sorbet'],
+  vintagePaper: ['Paper', 'Parchment', 'Folio', 'Sepia', 'Vellum', 'Grain'],
+  deepJewel: ['Velvet', 'Nocturne', 'Crown', 'Vault', 'Depths', 'Prism'],
+  tokyoNeon: ['Neon', 'Pulse', 'Night', 'Cyber', 'Spark', 'Horizon'],
+  everforestMoss: ['Forest', 'Canopy', 'Grove', 'Timber', 'Meadow', 'Dew'],
+  industrialSignal: ['Signal', 'Graphite', 'Alloy', 'Chassis', 'Titanium', 'Mono'],
+  analogousHarmony: ['Drift', 'Tide', 'Breeze', 'Flow', 'Wave', 'Aura'],
+  triadicBalance: ['Triad', 'Chord', 'Facet', 'Mosaic', 'Spectrum', 'Balance'],
+  splitComplementPop: ['Contrast', 'Pop', 'Flare', 'Clash', 'Edge', 'Vivid'],
+  polineArc: ['Arc', 'Curve', 'Orbit', 'Gradient', 'Ribbon', 'Sweep'],
+  vividGlass: ['Glass', 'Crystal', 'Lens', 'Glaze', 'Quartz', 'Sheen'],
+  warmCoolSplit: ['Cinema', 'Dusk', 'Solstice', 'Horizon', 'Mirage', 'Split'],
+  rosePine: ['Dawn', 'Petal', 'Bloom', 'Twilight', 'Dust', 'Whisper'],
+  paperBlueprint: ['Blueprint', 'Draft', 'Grid', 'Ink', 'Canvas', 'Studio'],
+  chromaticMono: ['Tone', 'Shade', 'Study', 'Tint', 'Monolith', 'Wash'],
+  tetradicHarmony: ['Quartet', 'Matrix', 'Weave', 'Tile', 'Harmony', 'Prism'],
+};
+
+function generateRollThemeName(hue: number, moodId: string): string {
+  const safeHue = normalizeHue(hue);
+  const colorBucket =
+    HUE_COLOR_WORDS.find((b) => safeHue < b.maxHue) ??
+    HUE_COLOR_WORDS[HUE_COLOR_WORDS.length - 1];
+  const moodWords = MOOD_ATMOSPHERE_WORDS[moodId] ?? ['Studio', 'Theme', 'Palette'];
+
+  let picked = `${colorBucket.words[0]} ${moodWords[0]}`;
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const colorWord =
+      colorBucket.words[Math.floor(Math.random() * colorBucket.words.length)];
+    const moodWord = moodWords[Math.floor(Math.random() * moodWords.length)];
+    if (colorWord.toLowerCase() === moodWord.toLowerCase()) continue;
+    const candidate = `${colorWord} ${moodWord}`;
+    picked = candidate;
+    if (!recentRollNames.includes(candidate)) break;
+  }
+
+  recentRollNames.push(picked);
+  if (recentRollNames.length > 16) recentRollNames.shift();
+  return picked;
+}
 
 function randomRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -2802,8 +2864,10 @@ export function rollFullTheme(
     };
   }
 
+  const nameHue = Hct.fromInt(safeArgb(accent.dark ?? '#5956EB')).hue;
+
   return {
-    name: theme.name,
+    name: generateRollThemeName(nameHue, mood.id),
     colors: nextColors,
   };
 }
