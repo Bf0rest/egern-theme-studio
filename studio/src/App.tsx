@@ -491,21 +491,15 @@ export default function App() {
       const nextSyncs: ThemeSyncs = { ...syncs, [key]: nextSynced };
       if (nextSynced) {
         const currentVal = theme.colors[key][mode];
-        const hadDiff = theme.colors[key].light !== theme.colors[key].dark;
         commitSnapshot({
           theme: withSyncedColor(theme, key, currentVal),
           syncs: nextSyncs,
         });
-        showToast(
-          hadDiff
-            ? `${key} 已开启深浅同步（另一档已同步）`
-            : `${key} 已开启深浅同步`,
-        );
       } else {
         commitSnapshot({ syncs: nextSyncs });
       }
     },
-    [commitSnapshot, mode, showToast, syncs, theme],
+    [commitSnapshot, mode, syncs, theme],
   );
 
   const handleChangeBackgroundMode = useCallback(
@@ -562,16 +556,10 @@ export default function App() {
         theme: withKeysSyncedToMode(theme, CATEGORY_KEYS, mode),
         syncs: nextSyncs,
       });
-      showToast(
-        mode === 'dark'
-          ? '已全同步：9 个分类色的浅色已同步为当前深色'
-          : '已全同步：9 个分类色的深色已同步为当前浅色',
-      );
     } else {
       commitSnapshot({ syncs: nextSyncs });
-      showToast('已取消 9 个分类色的深浅同步');
     }
-  }, [commitSnapshot, mode, showToast, syncs, theme]);
+  }, [commitSnapshot, mode, syncs, theme]);
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
@@ -615,8 +603,7 @@ export default function App() {
       syncs: createPresetSyncs(false),
       backgroundModes: createPresetBackgroundModes(),
     });
-    showToast('已还原默认主题');
-  }, [commitSnapshot, showToast]);
+  }, [commitSnapshot]);
 
   const handleImport = useCallback(
     (imported: ThemeState) => {
@@ -635,7 +622,7 @@ export default function App() {
     const done = (success: boolean) => {
       showToast(
         success
-          ? '已复制主题 JSON（可在 name 字段或 Egern 内改名）'
+          ? '已复制主题 JSON'
           : '复制失败，请检查浏览器剪贴板权限',
       );
     };

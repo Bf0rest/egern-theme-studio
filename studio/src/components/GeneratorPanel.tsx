@@ -176,7 +176,6 @@ export function GeneratorPanel({
       lockGreenSemantic?: boolean;
       variation?: number;
     },
-    options?: { toastLabel?: string },
   ) => {
     const resolvedStrategy = overrides.strategy ?? strategy;
     const resolvedVariant = overrides.materialVariant ?? materialVariant;
@@ -236,16 +235,6 @@ export function GeneratorPanel({
     }
 
     onApply(updates);
-    if (options?.toastLabel) {
-      const categoryCount = CATEGORY_KEYS.filter((k) => Boolean(updates[k])).length;
-      const accentUpdated = Boolean(updates.accent);
-      const surfaceUpdated = Boolean(updates.background);
-      const parts: string[] = [];
-      if (surfaceUpdated) parts.push('表面层级');
-      if (accentUpdated) parts.push('主色');
-      if (categoryCount > 0) parts.push(`${categoryCount} 个分类色`);
-      onToast(`${options.toastLabel} · 已更新${parts.join('、')}`);
-    }
   };
 
   const handleRoll = () => {
@@ -270,7 +259,6 @@ export function GeneratorPanel({
     setLightnessShift(0);
     setChromaShift(0);
     onRestoreDefaults();
-    onToast('9 个分类色已还原');
   };
 
   return (
@@ -319,15 +307,7 @@ export function GeneratorPanel({
                 onValueChange={(value) => {
                   const next = value as SemanticStyle;
                   setSemanticStyle(next);
-                  applyPalette(
-                    { strategy: 'semantic', semanticStyle: next },
-                    {
-                      toastLabel: `已应用「按语义 · ${
-                        SEMANTIC_STYLE_OPTIONS.find((o) => o.value === next)
-                          ?.label ?? next
-                      }」`,
-                    },
-                  );
+                  applyPalette({ strategy: 'semantic', semanticStyle: next });
                 }}
                 className="gap-0"
               >
@@ -449,16 +429,7 @@ export function GeneratorPanel({
                   onValueChange={(value) => {
                     const next = value as MaterialSchemeVariant;
                     setMaterialVariant(next);
-                    applyPalette(
-                      { strategy: 'custom', materialVariant: next },
-                      {
-                        toastLabel: `已应用「${
-                          MATERIAL_SCHEME_OPTIONS.find(
-                            (o) => o.value === next,
-                          )?.label ?? next
-                        }」方案`,
-                      },
-                    );
+                    applyPalette({ strategy: 'custom', materialVariant: next });
                   }}
                   className="grid grid-cols-3 gap-2"
                 >
