@@ -221,20 +221,23 @@ export default function App() {
     const layout = mobileLayoutRef.current;
     const stage = mobileStageRef.current;
     if (!layout || !stage) return 'translate3d(0px, 0px, 0px) scale(1)';
-    const layoutRect = layout.getBoundingClientRect();
-    const stageRect = stage.getBoundingClientRect();
-    if (stageRect.width <= 0 || stageRect.height <= 0) {
+    const layoutHeight = layout.clientHeight;
+    const stageWidth = stage.clientWidth;
+    const stageHeight = stage.clientHeight;
+    if (layoutHeight <= 0 || stageWidth <= 0 || stageHeight <= 0) {
       return 'translate3d(0px, 0px, 0px) scale(1)';
     }
-    const drawerHeight = window.innerHeight * 0.58;
-    const availHeight = Math.max(140, layoutRect.height - drawerHeight);
+    const viewportHeight =
+      window.innerHeight || window.visualViewport?.height || layoutHeight;
+    const drawerHeight = viewportHeight * 0.58;
+    const availHeight = Math.max(140, layoutHeight - drawerHeight);
     const closedPhoneHeight =
-      computeFitScale(stageRect.width, stageRect.height) * PHONE_LOGICAL_HEIGHT;
+      computeFitScale(stageWidth, stageHeight) * PHONE_LOGICAL_HEIGHT;
     const openScale = Math.min(
       1,
       Math.max(0.26, (availHeight - 24) / closedPhoneHeight),
     );
-    const openTy = availHeight / 2 - (stageRect.height / 2) * openScale;
+    const openTy = availHeight / 2 - (stageHeight / 2) * openScale;
     const scale = 1 - (1 - openScale) * p;
     const ty = openTy * p;
     return `translate3d(0px, ${ty.toFixed(2)}px, 0px) scale(${scale.toFixed(4)})`;
@@ -263,9 +266,39 @@ export default function App() {
 
   useEffect(() => {
     if (tier !== 'mobile' || !mobileSheetOpen) return;
-    const handleResize = () => applyMobileSheetTransform(1, true);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    let rafId: number | null = null;
+    let orientationTimer: number | null = null;
+    const syncTransform = () => {
+      applyMobileSheetTransform(1, true);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applyMobileSheetTransform(1, true);
+      });
+    };
+    const handleOrientationChange = () => {
+      syncTransform();
+      if (orientationTimer !== null) window.clearTimeout(orientationTimer);
+      orientationTimer = window.setTimeout(() => {
+        orientationTimer = null;
+        applyMobileSheetTransform(1, true);
+      }, 160);
+    };
+    window.addEventListener('resize', syncTransform);
+    window.addEventListener('orientationchange', handleOrientationChange);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncTransform);
+    const layout = mobileLayoutRef.current;
+    const observer = layout ? new ResizeObserver(syncTransform) : null;
+    if (layout && observer) observer.observe(layout);
+    return () => {
+      window.removeEventListener('resize', syncTransform);
+      window.removeEventListener('orientationchange', handleOrientationChange);
+      vv?.removeEventListener('resize', syncTransform);
+      observer?.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (orientationTimer !== null) window.clearTimeout(orientationTimer);
+    };
   }, [tier, mobileSheetOpen, applyMobileSheetTransform]);
 
   const handleMobileDrawerDrag = useCallback(
@@ -868,10 +901,10 @@ export default function App() {
                     className="mobile-dock-btn rounded-full text-primary hover:text-primary"
                     tabIndex={mobileSheetOpen ? -1 : 0}
                     onClick={() => setMobileSheetOpen(true)}
-                    aria-label="打开调色与生成工具"
+                    aria-label="打开自定义调色与生成工具"
                   >
                     <Palette size={20} strokeWidth={2} aria-hidden="true" />
-                    <span>画板</span>
+                    <span>自定义</span>
                   </Button>
                 </nav>
               </div>

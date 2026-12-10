@@ -152,57 +152,99 @@ export function PhonePreview({
     }
   };
 
+  const readRenderedScale = (fallback: number): number => {
+    const rendered = zoomRef.current?.state?.scale;
+    return typeof rendered === 'number' && Number.isFinite(rendered) && rendered > 0
+      ? rendered
+      : fallback;
+  };
+
+  const measureFitScale = (): number | null => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const width = stage.clientWidth;
+    const height = stage.clientHeight;
+    if (width <= 0 || height <= 0) return null;
+    const nextFit = computeFitScale(width, height);
+    fitScaleRef.current = nextFit;
+    setFitScale((prev) => (prev === nextFit ? prev : nextFit));
+    return nextFit;
+  };
+
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    let hudRafId: number | null = null;
+    let orientationRafId: number | null = null;
     const measure = () => {
-      const rect = stage.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const nextFit = computeFitScale(rect.width, rect.height);
+      const prevFit = fitScaleRef.current;
+      const nextFit = measureFitScale();
+      if (nextFit === null) return;
       const zoom = zoomRef.current;
       const activeScale =
         zoom && Number.isFinite(zoom.state?.scale)
           ? zoom.state.scale
           : scaleRef.current;
-      const wasAtFit = Math.abs(activeScale - fitScaleRef.current) <= 0.04;
+      const wasAtFit = Math.abs(activeScale - prevFit) <= 0.04;
       const isFirstMeasure = !hasMeasuredRef.current;
 
-      fitScaleRef.current = nextFit;
-      setFitScale((prev) => (prev === nextFit ? prev : nextFit));
-
       // 仅在首次测量或用户仍停在适配比例时重置视图；手动缩放时保留当前状态。
-      if (!zoom || (!isFirstMeasure && !wasAtFit)) return;
+      if (!zoom || (!isFirstMeasure && !wasAtFit)) {
+        if (zoom) syncScaleUi(activeScale, nextFit);
+        return;
+      }
 
       hasMeasuredRef.current = true;
       suppressHudRef.current = true;
       zoom.centerView(nextFit, 0);
-      const rendered =
-        Number.isFinite(zoom.state?.scale) && zoom.state.scale > 0
-          ? zoom.state.scale
-          : nextFit;
+      const rendered = readRenderedScale(nextFit);
       syncScaleUi(rendered, nextFit);
-      window.requestAnimationFrame(() => {
+      if (hudRafId !== null) window.cancelAnimationFrame(hudRafId);
+      hudRafId = window.requestAnimationFrame(() => {
+        hudRafId = null;
         suppressHudRef.current = false;
+      });
+    };
+    const handleOrientationChange = () => {
+      if (orientationRafId !== null) window.cancelAnimationFrame(orientationRafId);
+      orientationRafId = window.requestAnimationFrame(() => {
+        orientationRafId = null;
+        measure();
       });
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
-    return () => observer.disconnect();
+    window.addEventListener('orientationchange', handleOrientationChange);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('orientationchange', handleOrientationChange);
+      if (hudRafId !== null) window.cancelAnimationFrame(hudRafId);
+      if (orientationRafId !== null) window.cancelAnimationFrame(orientationRafId);
+    };
   }, []);
 
   useLayoutEffect(() => {
     if (lastAutoResetKeyRef.current === autoResetKey) return;
     lastAutoResetKeyRef.current = autoResetKey;
-    // 抽屉开关本身由外层纯 CSS GPU 合成线程驱动；仅当用户此前手动放大过预览时静默复位回适配比例。
-    if (isAtFitRef.current) return;
+    const nextFit = measureFitScale() ?? fitScaleRef.current;
+    const activeScale = readRenderedScale(scaleRef.current);
+    const isClosing = autoResetKey === false;
+    // 抽屉开关本身由外层纯 CSS GPU 合成线程驱动；收起时或用户此前手动放大过预览时静默复位回最新适配比例。
+    if (
+      !isClosing &&
+      isAtFitRef.current &&
+      Math.abs(activeScale - nextFit) <= 0.04
+    ) {
+      return;
+    }
     const zoom = zoomRef.current;
     if (!zoom) return;
-    const nextFit = fitScaleRef.current;
     suppressHudRef.current = true;
     setZoomHudVisible(false);
     zoom.centerView(nextFit, 0);
-    syncScaleUi(nextFit, nextFit);
+    const rendered = readRenderedScale(nextFit);
+    syncScaleUi(rendered, nextFit);
     const rafId = window.requestAnimationFrame(() => {
       suppressHudRef.current = false;
     });
@@ -366,15 +408,8 @@ export function PhonePreview({
     }, 1400);
   };
 
-  const readRenderedScale = (fallback: number): number => {
-    const rendered = zoomRef.current?.state?.scale;
-    return typeof rendered === 'number' && Number.isFinite(rendered) && rendered > 0
-      ? rendered
-      : fallback;
-  };
-
   const resetZoom = () => {
-    const nextFit = fitScaleRef.current;
+    const nextFit = measureFitScale() ?? fitScaleRef.current;
     const instance = zoomRef.current;
     if (!instance) return;
     const duration = prefersReducedMotion() ? 0 : 200;
@@ -503,14 +538,15 @@ export function PhonePreview({
         wheel={wheelConfig}
         panning={panningConfig}
         onInit={(ctx) => {
+          const nextFit = measureFitScale() ?? fitScaleRef.current;
           suppressHudRef.current = true;
-          ctx.centerView(fitScaleRef.current, 0);
+          ctx.centerView(nextFit, 0);
           const rendered =
             Number.isFinite(ctx.state?.scale) && ctx.state.scale > 0
               ? ctx.state.scale
-              : fitScaleRef.current;
+              : nextFit;
           hasMeasuredRef.current = true;
-          syncScaleUi(rendered, fitScaleRef.current);
+          syncScaleUi(rendered, nextFit);
           window.requestAnimationFrame(() => {
             suppressHudRef.current = false;
           });
