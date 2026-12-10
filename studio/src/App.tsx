@@ -194,6 +194,7 @@ export default function App() {
   }, []);
   const [mode, setMode] = useState<Mode>('dark');
   const [locks, setLocks] = useState<ThemeLocks>(() => createPresetLocks(false));
+  const [generatorResetNonce, setGeneratorResetNonce] = useState(0);
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
   const [editingToken, setEditingToken] = useState<TokenKey | null>(null);
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
@@ -579,34 +580,24 @@ export default function App() {
     [backgroundModes, commit, commitSnapshot, mode, syncs, theme],
   );
 
-  const handleRestoreDefaults = useCallback(() => {
-    const defaults = createPresetTheme();
-    let colors = theme.colors;
-    for (const key of CATEGORY_KEYS) {
-      if (syncs[key]) {
-        const synced = defaults.colors[key][mode];
-        colors = { ...colors, [key]: { light: synced, dark: synced } };
-      } else {
-        colors = {
-          ...colors,
-          [key]: { ...colors[key], [mode]: defaults.colors[key][mode] },
-        };
-      }
-    }
+  const handleUnlockAll = useCallback(() => {
     setLocks(createPresetLocks(false));
-    commit({ ...theme, colors });
-  }, [commit, mode, syncs, theme]);
+  }, []);
 
   const handleReset = useCallback(() => {
+    setLocks(createPresetLocks(false));
+    setGeneratorResetNonce((n) => n + 1);
     commitSnapshot({
       theme: createPresetTheme(),
       syncs: createPresetSyncs(false),
       backgroundModes: createPresetBackgroundModes(),
     });
-  }, [commitSnapshot]);
+    showToast('已还原默认主题');
+  }, [commitSnapshot, showToast]);
 
   const handleImport = useCallback(
     (imported: ThemeState) => {
+      setLocks(createPresetLocks(false));
       commitSnapshot({
         theme: imported,
         syncs: createPresetSyncs(false),
@@ -703,10 +694,15 @@ export default function App() {
       theme={theme}
       mode={mode}
       locks={locks}
+      canUndo={history.past.length > 0}
+      canRedo={history.future.length > 0}
+      resetNonce={generatorResetNonce}
       hideHeader={hideHeader}
       onApply={handleApplyGenerated}
       onToggleLock={handleToggleLock}
-      onRestoreDefaults={handleRestoreDefaults}
+      onUnlockAll={handleUnlockAll}
+      onUndo={handleUndo}
+      onRedo={handleRedo}
       onToast={showToast}
     />
   );
@@ -928,7 +924,7 @@ export default function App() {
                       </div>
 
                       <div
-                        className="grid grid-cols-3 gap-2"
+                        className="grid grid-cols-2 gap-2"
                         role="group"
                         aria-label="页面快捷操作"
                       >
@@ -955,25 +951,6 @@ export default function App() {
                         >
                           <Redo2 size={15} aria-hidden="true" />
                           <span>重做</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="w-full"
-                          onClick={handleTogglePreviewMode}
-                          aria-label={
-                            mode === 'dark'
-                              ? '当前深色模式，切换浅色模式'
-                              : '当前浅色模式，切换深色模式'
-                          }
-                        >
-                          {mode === 'dark' ? (
-                            <Moon size={15} aria-hidden="true" />
-                          ) : (
-                            <Sun size={15} aria-hidden="true" />
-                          )}
-                          <span>{mode === 'dark' ? '深色' : '浅色'}</span>
                         </Button>
                       </div>
                     </div>

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Lock, RotateCcw, Shuffle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Lock, Redo2, Shuffle, Undo2 } from 'lucide-react';
 import { contrastInk } from '../lib/color';
 import { cn } from '../lib/utils';
 import type {
@@ -50,10 +50,15 @@ interface GeneratorPanelProps {
   theme: ThemeState;
   mode: Mode;
   locks: ThemeLocks;
+  canUndo: boolean;
+  canRedo: boolean;
+  resetNonce: number;
   hideHeader?: boolean;
   onApply: (updates: ReturnType<typeof generatePalette>) => void;
   onToggleLock: (key: CategoryKey) => void;
-  onRestoreDefaults: () => void;
+  onUnlockAll: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onToast: (message: string) => void;
 }
 
@@ -134,10 +139,15 @@ export function GeneratorPanel({
   theme,
   mode,
   locks,
+  canUndo,
+  canRedo,
+  resetNonce,
   hideHeader = false,
   onApply,
   onToggleLock,
-  onRestoreDefaults,
+  onUnlockAll,
+  onUndo,
+  onRedo,
   onToast,
 }: GeneratorPanelProps) {
   const [strategy, setStrategy] = useState<GeneratorStrategy>('semantic');
@@ -152,6 +162,15 @@ export function GeneratorPanel({
   const [lockGreenSemantic, setLockGreenSemantic] = useState(true);
   const [customSeed, setCustomSeed] = useState<string | null>(null);
   const [variation, setVariation] = useState(0);
+
+  useEffect(() => {
+    if (resetNonce === 0) return;
+    setMaterialVariant(null);
+    setContrastLevel(0);
+    setLightnessShift(0);
+    setChromaShift(0);
+    setCustomSeed(null);
+  }, [resetNonce]);
 
   const seed =
     customSeed ?? theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB';
@@ -251,14 +270,6 @@ export function GeneratorPanel({
     } else {
       applyPalette({ strategy: 'semantic', variation: nextVariation });
     }
-  };
-
-  const handleRestore = () => {
-    setMaterialVariant(null);
-    setContrastLevel(0);
-    setLightnessShift(0);
-    setChromaShift(0);
-    onRestoreDefaults();
   };
 
   return (
@@ -509,6 +520,7 @@ export function GeneratorPanel({
                   </span>
                 </span>
                 <Slider
+                  thumbOnly
                   min={-15}
                   max={15}
                   step={1}
@@ -535,6 +547,7 @@ export function GeneratorPanel({
                   </span>
                 </span>
                 <Slider
+                  thumbOnly
                   min={-40}
                   max={40}
                   step={5}
@@ -614,7 +627,17 @@ export function GeneratorPanel({
               <span className="gen-label">
                 分类色卡 · 已锁 <span className="tabular">{lockedCount}/9</span>
               </span>
-              <span className="gen-sub-hint">点击色块锁定</span>
+              {lockedCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={onUnlockAll}
+                  className="cursor-pointer text-xs font-medium text-indigo-300 transition-colors hover:text-indigo-200 active:opacity-75"
+                >
+                  全部解锁
+                </button>
+              ) : (
+                <span className="gen-sub-hint">点击色块锁定</span>
+              )}
             </div>
             <div
               className="palette-strip"
@@ -663,47 +686,80 @@ export function GeneratorPanel({
             </div>
           </section>
 
-          <div className="grid grid-cols-2 gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-9 w-full"
-                  title={
-                    strategy === 'semantic'
-                      ? '在各自语义色域内随机换一组配色'
-                      : '在当前算法方案内随机换一组配色'
-                  }
-                  onClick={handleRoll}
-                >
-                  <Shuffle aria-hidden="true" />
-                  <span>换一批</span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {strategy === 'semantic'
+          {hideHeader ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 w-full"
+              title={
+                strategy === 'semantic'
                   ? '在各自语义色域内随机换一组配色'
-                  : '在当前算法方案内随机换一组配色'}
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-9 w-full"
-                  title="解锁并将 9 个分类色还原为默认值"
-                  onClick={handleRestore}
-                >
-                  <RotateCcw aria-hidden="true" />
-                  <span>还原默认</span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>解锁并将 9 个分类色还原为默认值</TooltipContent>
-            </Tooltip>
-          </div>
+                  : '在当前算法方案内随机换一组配色'
+              }
+              onClick={handleRoll}
+            >
+              <Shuffle aria-hidden="true" />
+              <span>换一批</span>
+            </Button>
+          ) : (
+            <div className="grid grid-cols-[36px_minmax(0,1fr)_36px] gap-2">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    disabled={!canUndo}
+                    onClick={onUndo}
+                    aria-label="撤销"
+                  >
+                    <Undo2 size={16} aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>撤销 · Ctrl/Cmd + Z</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-9 w-full"
+                    title={
+                      strategy === 'semantic'
+                        ? '在各自语义色域内随机换一组配色'
+                        : '在当前算法方案内随机换一组配色'
+                    }
+                    onClick={handleRoll}
+                  >
+                    <Shuffle aria-hidden="true" />
+                    <span>换一批</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {strategy === 'semantic'
+                    ? '在各自语义色域内随机换一组配色'
+                    : '在当前算法方案内随机换一组配色'}
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    disabled={!canRedo}
+                    onClick={onRedo}
+                    aria-label="重做"
+                  >
+                    <Redo2 size={16} aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>重做 · Ctrl/Cmd + Shift + Z</TooltipContent>
+              </Tooltip>
+            </div>
+          )}
         </div>
       </ScrollArea>
     </section>

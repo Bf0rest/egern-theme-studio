@@ -1,4 +1,5 @@
-import { ClipboardPaste, Copy, Github, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ClipboardPaste, Copy, Github, RotateCcw } from 'lucide-react';
 import type { ThemeState } from '../theme/model';
 import { ImportDialog } from './ImportDialog';
 import { Button } from './ui/button';
@@ -17,9 +18,50 @@ interface TopBarProps {
 }
 
 const actionButtonClass =
-  'h-[34px] w-full min-w-0 px-2 text-xs max-[720px]:gap-1 max-[720px]:rounded-full max-[720px]:px-2';
+  'h-[34px] w-full min-w-0 px-2 text-xs active:scale-[0.96] max-[720px]:gap-1 max-[720px]:rounded-full max-[720px]:px-2';
+
+const neutralActionClass =
+  'border-white/12 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.11] active:bg-white/[0.18]';
+
+const copyActionClass =
+  'border-indigo-400/35 bg-indigo-500/18 text-indigo-100 hover:bg-indigo-500/28 active:bg-indigo-500/38';
+
+const confirmedActionClass =
+  'border-emerald-400/40 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/24 active:bg-emerald-500/30';
 
 export function TopBar({ onReset, onImport, onCopy }: TopBarProps) {
+  const [justReset, setJustReset] = useState(false);
+  const [justCopied, setJustCopied] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleResetClick = () => {
+    onReset();
+    setJustReset(true);
+    if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = window.setTimeout(() => {
+      setJustReset(false);
+      resetTimerRef.current = null;
+    }, 1000);
+  };
+
+  const handleCopyClick = () => {
+    onCopy();
+    setJustCopied(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setJustCopied(false);
+      copyTimerRef.current = null;
+    }, 1000);
+  };
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -37,13 +79,17 @@ export function TopBar({ onReset, onImport, onCopy }: TopBarProps) {
               <TooltipTrigger asChild>
                 <Button
                   type="button"
-                  variant="secondary"
-                  className={`${actionButtonClass} max-[720px]:bg-transparent max-[720px]:hover:bg-white/[0.07]`}
-                  onClick={onReset}
+                  variant="outline"
+                  className={`${actionButtonClass} ${justReset ? confirmedActionClass : neutralActionClass}`}
+                  onClick={handleResetClick}
                   aria-label="还原默认主题"
                 >
-                  <RotateCcw aria-hidden="true" />
-                  <span>还原</span>
+                  {justReset ? (
+                    <Check aria-hidden="true" />
+                  ) : (
+                    <RotateCcw aria-hidden="true" />
+                  )}
+                  <span>{justReset ? '已还原' : '还原'}</span>
                 </Button>
               </TooltipTrigger>
               <TooltipContent>还原默认主题</TooltipContent>
@@ -57,7 +103,7 @@ export function TopBar({ onReset, onImport, onCopy }: TopBarProps) {
                     <Button
                       type="button"
                       variant="outline"
-                      className={`${actionButtonClass} max-[720px]:border-transparent max-[720px]:bg-transparent max-[720px]:hover:bg-white/[0.07]`}
+                      className={`${actionButtonClass} ${neutralActionClass}`}
                       onClick={onClick}
                       aria-label="粘贴导入主题 JSON"
                     >
@@ -74,12 +120,17 @@ export function TopBar({ onReset, onImport, onCopy }: TopBarProps) {
               <TooltipTrigger asChild>
                 <Button
                   type="button"
-                  className={actionButtonClass}
-                  onClick={onCopy}
+                  variant="outline"
+                  className={`${actionButtonClass} ${justCopied ? confirmedActionClass : copyActionClass}`}
+                  onClick={handleCopyClick}
                   aria-label="一键复制主题 JSON"
                 >
-                  <Copy aria-hidden="true" />
-                  <span>复制 JSON</span>
+                  {justCopied ? (
+                    <Check aria-hidden="true" />
+                  ) : (
+                    <Copy aria-hidden="true" />
+                  )}
+                  <span>{justCopied ? '已复制' : '复制 JSON'}</span>
                 </Button>
               </TooltipTrigger>
               <TooltipContent>一键复制主题 JSON</TooltipContent>
@@ -93,7 +144,7 @@ export function TopBar({ onReset, onImport, onCopy }: TopBarProps) {
               <Button
                 asChild
                 variant="outline"
-                className="h-[34px] gap-1.5 px-3 text-xs max-[720px]:size-[34px] max-[720px]:gap-0 max-[720px]:rounded-full max-[720px]:border-transparent max-[720px]:bg-transparent max-[720px]:px-0 max-[720px]:hover:bg-white/[0.07]"
+                className="h-[34px] gap-1.5 border-white/12 bg-white/[0.05] px-3 text-xs text-zinc-200 hover:bg-white/[0.11] active:scale-[0.96] active:bg-white/[0.16] max-[720px]:size-[34px] max-[720px]:gap-0 max-[720px]:rounded-full max-[720px]:px-0"
               >
                 <a
                   href={REPO_URL}
