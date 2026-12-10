@@ -574,9 +574,7 @@ export function PhonePreview({
                 role="region"
                 aria-label="Egern iPhone 实机预览"
               >
-                <div className="phone-dynamic-island" aria-hidden="true">
-                  <span className="phone-dynamic-island-lens" />
-                </div>
+                <div className="phone-dynamic-island" aria-hidden="true" />
                 <div
                   className={`phone-screen${scrolled ? ' is-scrolled' : ''}${isConnections ? ' is-root-bg' : ''}`}
                   ref={screenRef}

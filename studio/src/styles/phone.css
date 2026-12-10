@@ -35,7 +35,7 @@
   height: 904px;
   flex: none;
   box-sizing: border-box;
-  border-radius: 67px;
+  border-radius: 77px;
   padding: 4px;
   background: linear-gradient(
     145deg,
@@ -63,22 +63,22 @@
 
 .phone-antenna--tl {
   left: 0;
-  top: 82px;
+  top: 86px;
 }
 
 .phone-antenna--tr {
   right: 0;
-  top: 82px;
+  top: 86px;
 }
 
 .phone-antenna--bl {
   left: 0;
-  bottom: 82px;
+  bottom: 86px;
 }
 
 .phone-antenna--br {
   right: 0;
-  bottom: 82px;
+  bottom: 86px;
 }
 
 .phone-shell-bezel {
@@ -86,10 +86,21 @@
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  border-radius: 63px;
+  border-radius: 73px;
   padding: 11px;
   background: #08080a;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.phone-shell-bezel::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 72px;
+  border: 11px solid #08080a;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 60;
 }
 
 .phone-earpiece {
@@ -103,57 +114,31 @@
   background: #1c1c21;
   box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.9);
   pointer-events: none;
+  z-index: 65;
 }
 
 .phone-viewport {
   position: relative;
   width: 402px;
   height: 874px;
-  border-radius: 52px;
+  border-radius: 56px;
   overflow: hidden;
   background: var(--page-bg);
 }
 
-.phone-viewport::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: 53px;
-  box-shadow: inset 0 0 0 1.5px #08080a;
-  pointer-events: none;
-  z-index: 60;
-}
-
 .phone-dynamic-island {
   position: absolute;
-  top: 12px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  width: 120px;
-  height: 35px;
+  width: 125px;
+  height: 37px;
   box-sizing: border-box;
-  border-radius: 18px;
+  border-radius: 18.5px;
   background: #000000;
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 11px;
   z-index: 50;
   pointer-events: none;
-}
-
-.phone-dynamic-island-lens {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: radial-gradient(
-    circle at 35% 35%,
-    #3b4b7a 0%,
-    #101628 55%,
-    #05070e 100%
-  );
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 @media (prefers-color-scheme: light) {
@@ -252,7 +237,9 @@
   right: -2px;
   z-index: 20;
   height: calc(var(--chrome-h) + 2px);
-  background: color-mix(in srgb, var(--page-bg) 94%, transparent);
+  background: color-mix(in srgb, var(--page-bg) 76%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   opacity: 0;
   transform: translate3d(0, 0, 0);
   transition: opacity 0.16s ease;
