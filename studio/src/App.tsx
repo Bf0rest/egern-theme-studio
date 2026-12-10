@@ -6,7 +6,18 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Dices, Moon, Palette, Redo2, Sun, Undo2, X } from 'lucide-react';
+import {
+  Dice5,
+  Dices,
+  Menu,
+  Moon,
+  Palette,
+  Redo2,
+  Sparkles,
+  Sun,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
 import {
@@ -17,8 +28,26 @@ import {
 import type { ConnectionFilter } from './components/phone/ConnectionsPage';
 import { TokenInspector } from './components/TokenInspector';
 import { GeneratorPanel } from './components/GeneratorPanel';
+import { OnboardingTour } from './components/OnboardingTour';
 import { TopBar } from './components/TopBar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './components/ui/alert-dialog';
 import { Button } from './components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from './components/ui/dropdown-menu';
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import {
   Tooltip,
@@ -59,6 +88,7 @@ import {
   isNonStructureKey,
   loadStoredBackgroundModes,
   loadStoredTheme,
+  modeColorsEqual,
   serializeTheme,
   THEME_STORAGE_KEY,
   themeEquals,
@@ -67,13 +97,16 @@ import {
   withSyncedColor,
   applyCategoryUpdates,
 } from './theme/model';
-import type { GeneratedPalette } from './theme/generator';
+import type { GeneratedPalette, RollScope } from './theme/generator';
 import { rollFullTheme } from './theme/generator';
+
+type RollMode = 'dual' | 'single';
 
 interface HistorySnapshot {
   theme: ThemeState;
   syncs: ThemeSyncs;
   backgroundModes: BackgroundModes;
+  baselineTheme: ThemeState;
 }
 
 interface HistoryState {
@@ -91,6 +124,7 @@ const HISTORY_LIMIT = 80;
 
 function snapshotEquals(a: HistorySnapshot, b: HistorySnapshot): boolean {
   if (!themeEquals(a.theme, b.theme)) return false;
+  if (!themeEquals(a.baselineTheme, b.baselineTheme)) return false;
   if (
     a.backgroundModes.light !== b.backgroundModes.light ||
     a.backgroundModes.dark !== b.backgroundModes.dark
@@ -137,6 +171,7 @@ function createInitialHistory(): HistoryState {
       theme,
       syncs: createPresetSyncs(false),
       backgroundModes: loadStoredBackgroundModes(theme),
+      baselineTheme: theme,
     },
     past: [],
     future: [],
@@ -210,6 +245,13 @@ export default function App() {
     useState<ConnectionFilter | null>(null);
   const [mobileTab, setMobileTab] = useState<'colors' | 'generator'>('colors');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [rollMode, setRollMode] = useState<RollMode>('dual');
+  const [mobileCustom, setMobileCustom] = useState(false);
+  const [exportWarningOpen, setExportWarningOpen] = useState(false);
+  const [exportWarningMissingMode, setExportWarningMissingMode] =
+    useState<Mode>('light');
+  const [justCopied, setJustCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const mobileLayoutRef = useRef<HTMLDivElement>(null);
   const mobileStageRef = useRef<HTMLElement>(null);
   const mobileCanvasRef = useRef<HTMLDivElement>(null);
@@ -219,12 +261,12 @@ export default function App() {
     const p = Math.max(0, Math.min(1, openProgress));
     if (p <= 0.001) return 'translate3d(0px, 0px, 0px) scale(1)';
     const layout = mobileLayoutRef.current;
-    const stage = mobileStageRef.current;
-    if (!layout || !stage) return 'translate3d(0px, 0px, 0px) scale(1)';
+    const canvas = mobileCanvasRef.current;
+    if (!layout || !canvas) return 'translate3d(0px, 0px, 0px) scale(1)';
     const layoutHeight = layout.clientHeight;
-    const stageWidth = stage.clientWidth;
-    const stageHeight = stage.clientHeight;
-    if (layoutHeight <= 0 || stageWidth <= 0 || stageHeight <= 0) {
+    const canvasWidth = canvas.clientWidth;
+    const canvasHeight = canvas.clientHeight;
+    if (layoutHeight <= 0 || canvasWidth <= 0 || canvasHeight <= 0) {
       return 'translate3d(0px, 0px, 0px) scale(1)';
     }
     const viewportHeight =
@@ -232,12 +274,13 @@ export default function App() {
     const drawerHeight = viewportHeight * 0.58;
     const availHeight = Math.max(140, layoutHeight - drawerHeight);
     const closedPhoneHeight =
-      computeFitScale(stageWidth, stageHeight) * PHONE_LOGICAL_HEIGHT;
+      computeFitScale(canvasWidth, canvasHeight) * PHONE_LOGICAL_HEIGHT;
     const openScale = Math.min(
       1,
       Math.max(0.26, (availHeight - 24) / closedPhoneHeight),
     );
-    const openTy = availHeight / 2 - (stageHeight / 2) * openScale;
+    const openTy =
+      availHeight / 2 - canvas.offsetTop - (canvasHeight / 2) * openScale;
     const scale = 1 - (1 - openScale) * p;
     const ty = openTy * p;
     return `translate3d(0px, ${ty.toFixed(2)}px, 0px) scale(${scale.toFixed(4)})`;
@@ -310,7 +353,7 @@ export default function App() {
       if (dock) {
         dock.style.transition = 'none';
         dock.style.opacity = drag.toFixed(3);
-        dock.style.transform = `translate3d(0px, ${((1 - drag) * 18).toFixed(2)}px, 0px)`;
+        dock.style.transform = `translate3d(0px, ${((1 - drag) * 28).toFixed(2)}px, 0px)`;
       }
     },
     [applyMobileSheetTransform],
@@ -361,7 +404,7 @@ export default function App() {
     };
   }, [mobileSheetOpen]);
 
-  const { theme, syncs, backgroundModes } = history.present;
+  const { theme, syncs, backgroundModes, baselineTheme } = history.present;
 
   const showToast = useCallback((message: string) => {
     toast(message);
@@ -391,10 +434,11 @@ export default function App() {
           theme: patch.theme ?? theme,
           syncs: patch.syncs ?? syncs,
           backgroundModes: patch.backgroundModes ?? backgroundModes,
+          baselineTheme: patch.baselineTheme ?? baselineTheme,
         },
       });
     },
-    [backgroundModes, dispatch, syncs, theme],
+    [backgroundModes, baselineTheme, dispatch, syncs, theme],
   );
 
   const commit = useCallback(
@@ -618,12 +662,14 @@ export default function App() {
   }, []);
 
   const handleReset = useCallback(() => {
+    const preset = createPresetTheme();
     setLocks(createPresetLocks(false));
     setGeneratorResetNonce((n) => n + 1);
     commitSnapshot({
-      theme: createPresetTheme(),
+      theme: preset,
       syncs: createPresetSyncs(false),
       backgroundModes: createPresetBackgroundModes(),
+      baselineTheme: preset,
     });
     showToast('已还原默认主题');
   }, [commitSnapshot, showToast]);
@@ -635,15 +681,34 @@ export default function App() {
         theme: imported,
         syncs: createPresetSyncs(false),
         backgroundModes: inferBackgroundModes(imported),
+        baselineTheme: imported,
       });
       showToast(`已导入「${imported.name}」`);
     },
     [commitSnapshot, showToast],
   );
 
-  const handleCopy = useCallback(() => {
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const executeCopy = useCallback(() => {
     const text = serializeTheme(theme);
     const done = (success: boolean) => {
+      if (success) {
+        setJustCopied(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setJustCopied(false);
+          copyTimerRef.current = null;
+        }, 1000);
+      }
       showToast(
         success
           ? '已复制主题 JSON'
@@ -665,8 +730,24 @@ export default function App() {
     done(copyFallback(text));
   }, [showToast, theme]);
 
+  const handleCopy = useCallback(() => {
+    const isSingleRollActive =
+      rollMode === 'single' && (tier === 'wide' || !mobileCustom);
+    if (isSingleRollActive) {
+      const darkChanged = !modeColorsEqual(theme, baselineTheme, 'dark');
+      const lightChanged = !modeColorsEqual(theme, baselineTheme, 'light');
+      if (darkChanged !== lightChanged) {
+        setExportWarningMissingMode(darkChanged ? 'light' : 'dark');
+        setExportWarningOpen(true);
+        return;
+      }
+    }
+    executeCopy();
+  }, [baselineTheme, executeCopy, mobileCustom, rollMode, theme, tier]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-tour-dialog="true"]')) return;
       if (!(event.metaKey || event.ctrlKey)) return;
       if (event.key.toLowerCase() !== 'z') return;
       const target = event.target;
@@ -745,22 +826,88 @@ export default function App() {
   }, [handleModeChange, mode]);
 
   const handleRollFullTheme = useCallback(() => {
-    const nextBackgroundModes: BackgroundModes = {
-      light: 'secondaryGroupedBackground',
-      dark: 'secondaryGroupedBackground',
-    };
+    const rollScope: RollScope = rollMode === 'dual' ? 'both' : mode;
+    const nextBackgroundModes: BackgroundModes =
+      rollScope === 'both'
+        ? {
+            light: 'secondaryGroupedBackground',
+            dark: 'secondaryGroupedBackground',
+          }
+        : {
+            ...backgroundModes,
+            [rollScope]: 'secondaryGroupedBackground',
+          };
+    const unlockedLocks = createPresetLocks(false);
+    const clearedSyncs = createPresetSyncs(false);
+    setLocks(unlockedLocks);
     const nextTheme = rollFullTheme(
       theme,
-      createPresetLocks(false),
+      unlockedLocks,
       nextBackgroundModes,
-      syncs,
+      clearedSyncs,
       mode,
+      rollScope,
     );
     commitSnapshot({
       theme: nextTheme,
+      syncs: clearedSyncs,
       backgroundModes: nextBackgroundModes,
     });
-  }, [commitSnapshot, mode, syncs, theme]);
+  }, [backgroundModes, commitSnapshot, mode, rollMode, theme]);
+
+  const RollIcon = rollMode === 'dual' ? Dices : Dice5;
+
+  const mobileModeMenu =
+    tier === 'mobile' ? (
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-tour="mobile-mode-menu"
+            className="size-10 rounded-lg text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-100 active:opacity-55"
+            aria-label="切换工作模式"
+          >
+            <Menu className="size-4" aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          className="min-w-[144px]"
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
+          <DropdownMenuRadioGroup
+            value={mobileCustom ? 'custom' : rollMode}
+            onValueChange={(value) => {
+              if (value === 'dual' || value === 'single') {
+                setRollMode(value);
+                setMobileCustom(false);
+                setMobileSheetOpen(false);
+                setEditingToken(null);
+              } else if (value === 'custom') {
+                setMobileCustom(true);
+              }
+            }}
+          >
+            <DropdownMenuRadioItem value="dual">
+              <Dices className="size-4 text-zinc-400" aria-hidden="true" />
+              <span>双模配色</span>
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="single">
+              <Dice5 className="size-4 text-zinc-400" aria-hidden="true" />
+              <span>单模配色</span>
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="custom">
+              <Palette className="size-4 text-zinc-400" aria-hidden="true" />
+              <span>自定义</span>
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : undefined;
 
   const stageContent = (
     <>
@@ -773,7 +920,10 @@ export default function App() {
           className="gap-0"
           aria-label="预览与编辑同步模式"
         >
-          <TabsList className="grid h-8 w-[148px] grid-cols-2">
+          <TabsList
+            data-tour="pc-mode-tabs"
+            className="grid h-8 w-[148px] grid-cols-2"
+          >
             <TabsTrigger value="dark">深色</TabsTrigger>
             <TabsTrigger value="light">浅色</TabsTrigger>
           </TabsList>
@@ -802,6 +952,8 @@ export default function App() {
           onReset={handleReset}
           onImport={handleImport}
           onCopy={handleCopy}
+          justCopied={justCopied}
+          mobileModeMenu={mobileModeMenu}
         />
 
         <main className="studio-main">
@@ -835,6 +987,7 @@ export default function App() {
                   type="button"
                   variant="outline"
                   size="icon"
+                  data-tour="mobile-mode-fab"
                   className="mobile-mode-fab rounded-full bg-card/95 shadow-md"
                   onClick={handleTogglePreviewMode}
                   aria-label={
@@ -856,57 +1009,83 @@ export default function App() {
                 className={`mobile-bottom-dock${mobileSheetOpen ? ' is-hidden' : ''}`}
                 aria-hidden={mobileSheetOpen}
               >
-                <nav
-                  className="mobile-dock-pill rounded-full border border-border bg-card/95 p-1 shadow-lg"
-                  aria-label="快捷工具栏"
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mobile-dock-btn rounded-full"
-                    tabIndex={mobileSheetOpen ? -1 : 0}
-                    onClick={handleRollFullTheme}
-                    aria-label="一键生成整套可读配色"
+                {mobileCustom ? (
+                  <nav
+                    className="mobile-dock-bar mobile-dock-bar--2"
+                    aria-label="自定义工具栏"
                   >
-                    <Dices size={20} strokeWidth={1.9} aria-hidden="true" />
-                    <span>随机</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mobile-dock-btn rounded-full"
-                    tabIndex={mobileSheetOpen ? -1 : 0}
-                    disabled={history.past.length === 0}
-                    onClick={handleUndo}
-                    aria-label="撤销"
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      tabIndex={mobileSheetOpen ? -1 : 0}
+                      onClick={() => {
+                        setMobileTab('colors');
+                        setMobileSheetOpen(true);
+                      }}
+                      aria-label="打开调色器"
+                    >
+                      <Palette size={20} strokeWidth={2} aria-hidden="true" />
+                      <span>调色器</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      tabIndex={mobileSheetOpen ? -1 : 0}
+                      onClick={() => {
+                        setMobileTab('generator');
+                        setMobileSheetOpen(true);
+                      }}
+                      aria-label="打开配色生成"
+                    >
+                      <Sparkles size={20} strokeWidth={2} aria-hidden="true" />
+                      <span>配色生成</span>
+                    </Button>
+                  </nav>
+                ) : (
+                  <nav
+                    className="mobile-dock-bar mobile-dock-bar--3"
+                    aria-label="快捷工具栏"
                   >
-                    <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
-                    <span>撤销</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mobile-dock-btn rounded-full"
-                    tabIndex={mobileSheetOpen ? -1 : 0}
-                    disabled={history.future.length === 0}
-                    onClick={handleRedo}
-                    aria-label="重做"
-                  >
-                    <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
-                    <span>重做</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mobile-dock-btn rounded-full text-primary hover:text-primary"
-                    tabIndex={mobileSheetOpen ? -1 : 0}
-                    onClick={() => setMobileSheetOpen(true)}
-                    aria-label="打开自定义调色与生成工具"
-                  >
-                    <Palette size={20} strokeWidth={2} aria-hidden="true" />
-                    <span>自定义</span>
-                  </Button>
-                </nav>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      tabIndex={mobileSheetOpen ? -1 : 0}
+                      disabled={history.past.length === 0}
+                      onClick={handleUndo}
+                      aria-label="撤销"
+                    >
+                      <Undo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                      <span>撤销</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      data-tour="mobile-roll"
+                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      tabIndex={mobileSheetOpen ? -1 : 0}
+                      onClick={handleRollFullTheme}
+                      aria-label="一键配色"
+                    >
+                      <RollIcon size={20} strokeWidth={2} aria-hidden="true" />
+                      <span>一键配色</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      tabIndex={mobileSheetOpen ? -1 : 0}
+                      disabled={history.future.length === 0}
+                      onClick={handleRedo}
+                      aria-label="重做"
+                    >
+                      <Redo2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                      <span>重做</span>
+                    </Button>
+                  </nav>
+                )}
               </div>
 
               <Drawer
@@ -939,8 +1118,8 @@ export default function App() {
                           aria-label="工具页面切换"
                         >
                           <TabsList className="grid h-10 w-full grid-cols-2">
-                            <TabsTrigger value="colors">调色</TabsTrigger>
-                            <TabsTrigger value="generator">生成器</TabsTrigger>
+                            <TabsTrigger value="colors">调色器</TabsTrigger>
+                            <TabsTrigger value="generator">配色生成</TabsTrigger>
                           </TabsList>
                         </Tabs>
                         <DrawerClose asChild>
@@ -999,7 +1178,7 @@ export default function App() {
             </div>
           ) : (
             <div className="studio-layout">
-              <aside className="left-panel" aria-label="颜色侧边栏">
+              <aside className="left-panel" aria-label="调色器侧边栏">
                 {renderInspector(false)}
               </aside>
 
@@ -1008,7 +1187,7 @@ export default function App() {
 
                 <div className="stage-bottom-bar">
                   <div
-                    className="grid w-[360px] max-w-[calc(100vw-32px)] grid-cols-3 gap-2.5"
+                    className="grid w-[396px] max-w-[calc(100vw-32px)] grid-cols-[1fr_1.45fr_1fr] gap-2.5"
                     role="group"
                     aria-label="历史与一键配色操作"
                   >
@@ -1030,26 +1209,83 @@ export default function App() {
                       <TooltipContent>撤销 · Ctrl/Cmd + Z</TooltipContent>
                     </Tooltip>
 
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="lg"
-                          className="w-full px-3"
-                          onClick={handleRollFullTheme}
-                          aria-label="一键生成整套配色"
+                    <div
+                      className="inline-flex w-full items-stretch rounded-md shadow-sm"
+                      role="group"
+                      aria-label="一键配色与模式切换"
+                    >
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="default"
+                            size="lg"
+                            data-tour="pc-roll"
+                            className="flex-1 rounded-r-none px-3"
+                            onClick={handleRollFullTheme}
+                            aria-label="一键配色"
+                          >
+                            <RollIcon
+                              size={17}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                            />
+                            <span>一键配色</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {rollMode === 'dual'
+                            ? '一键配色（双模）'
+                            : '一键配色（单模）'}
+                        </TooltipContent>
+                      </Tooltip>
+
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="default"
+                            size="lg"
+                            data-tour="pc-roll-menu"
+                            className="w-10 shrink-0 rounded-l-none border-l border-white/20 px-0"
+                            aria-label="切换一键配色模式"
+                          >
+                            <Menu size={16} aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          side="top"
+                          align="end"
+                          sideOffset={8}
+                          className="min-w-[138px]"
+                          onCloseAutoFocus={(event) => event.preventDefault()}
                         >
-                          <Dices
-                            size={17}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                          <span>一键配色</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>一键生成整套可读配色</TooltipContent>
-                    </Tooltip>
+                          <DropdownMenuRadioGroup
+                            value={rollMode}
+                            onValueChange={(value) => {
+                              if (value === 'dual' || value === 'single') {
+                                setRollMode(value);
+                              }
+                            }}
+                          >
+                            <DropdownMenuRadioItem value="dual">
+                              <Dices
+                                className="size-4 text-zinc-400"
+                                aria-hidden="true"
+                              />
+                              <span>双模配色</span>
+                            </DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="single">
+                              <Dice5
+                                className="size-4 text-zinc-400"
+                                aria-hidden="true"
+                              />
+                              <span>单模配色</span>
+                            </DropdownMenuRadioItem>
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
 
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -1087,6 +1323,46 @@ export default function App() {
           offset={{ top: 64 }}
           mobileOffset={{ top: 62 }}
         />
+
+        <AlertDialog
+          open={exportWarningOpen}
+          onOpenChange={setExportWarningOpen}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {exportWarningMissingMode === 'light'
+                  ? '当前只修改了深色配色，确认导出？'
+                  : '当前只修改了浅色配色，确认导出？'}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="sr-only">
+                另一模式的配色尚未调整，你可以先切换过去修改或直接导出。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                onClick={() => {
+                  setExportWarningOpen(false);
+                  handleModeChange(exportWarningMissingMode);
+                }}
+              >
+                {exportWarningMissingMode === 'light'
+                  ? '修改浅色配色'
+                  : '修改深色配色'}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setExportWarningOpen(false);
+                  executeCopy();
+                }}
+              >
+                确定
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <OnboardingTour tier={tier} />
       </div>
     </TooltipProvider>
   );

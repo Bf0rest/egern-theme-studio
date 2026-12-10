@@ -5,6 +5,14 @@ import './styles/shell.css';
 import './styles/phone.css';
 import App from './App';
 
+const isStandalone =
+  (window.navigator as Navigator & { standalone?: boolean }).standalone ===
+    true ||
+  window.matchMedia('(display-mode: standalone)').matches ||
+  window.matchMedia('(display-mode: minimal-ui)').matches ||
+  window.matchMedia('(display-mode: fullscreen)').matches;
+document.documentElement.classList.toggle('is-standalone', isStandalone);
+
 const container = document.getElementById('root');
 if (!container) {
   throw new Error('Root container #root is missing');

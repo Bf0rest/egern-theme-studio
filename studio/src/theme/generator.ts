@@ -28,8 +28,10 @@ import type {
   ThemeSyncs,
   TokenKey,
 } from './model';
-import { CATEGORY_KEYS, DEFAULT_BACKGROUND, normalizeHex } from './model';
+import { ALL_KEYS, CATEGORY_KEYS, DEFAULT_BACKGROUND, normalizeHex } from './model';
 import { contrastRatio } from '../lib/color';
+
+export type RollScope = 'both' | 'dark' | 'light';
 
 export type GeneratorStrategy = 'semantic' | 'custom';
 export type SemanticStyle = 'balanced' | 'soft' | 'vivid' | 'colorblind';
@@ -2817,6 +2819,7 @@ export function rollFullTheme(
   backgroundModes: BackgroundModes,
   syncs?: ThemeSyncs,
   activeMode?: Mode,
+  rollScope: RollScope = 'both',
 ): ThemeState {
   const mood = drawNextMood();
   // 冷暖对冲：随机决定「冷底暖前景」或「暖底冷前景」
@@ -3432,6 +3435,24 @@ export function rollFullTheme(
     nextColors[key] = {
       light: lightWorking[key],
       dark: darkWorking[key],
+    };
+  }
+
+  if (rollScope !== 'both') {
+    const mergedColors: ThemeState['colors'] = { ...theme.colors };
+    for (const key of ALL_KEYS) {
+      if (key === 'tabBarBackground') continue;
+      mergedColors[key] = {
+        ...theme.colors[key],
+        [rollScope]: nextColors[key][rollScope],
+      };
+    }
+    const scopedHue = Hct.fromInt(
+      safeArgb(mergedColors.accent[rollScope] ?? '#5956EB'),
+    ).hue;
+    return {
+      name: generateRollThemeName(scopedHue, mood.id),
+      colors: mergedColors,
     };
   }
 

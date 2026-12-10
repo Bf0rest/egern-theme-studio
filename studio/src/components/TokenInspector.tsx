@@ -212,11 +212,11 @@ export function TokenInspector({
   };
 
   return (
-    <section className="side-panel inspector-panel" aria-label="颜色配置面板">
+    <section className="side-panel inspector-panel" aria-label="调色器面板">
       {!compact ? (
         <header className="panel-head">
           <div className="panel-head-left">
-            <h2 className="panel-title">颜色</h2>
+            <h2 className="panel-title">调色器</h2>
             <Badge variant="secondary">{MODE_LABEL[mode]}</Badge>
           </div>
         </header>

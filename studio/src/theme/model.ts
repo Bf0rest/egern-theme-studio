@@ -168,6 +168,14 @@ export function themeEquals(a: ThemeState, b: ThemeState): boolean {
   );
 }
 
+export function modeColorsEqual(
+  a: ThemeState,
+  b: ThemeState,
+  mode: Mode,
+): boolean {
+  return ALL_KEYS.every((key) => a.colors[key][mode] === b.colors[key][mode]);
+}
+
 export function withModeColor(
   theme: ThemeState,
   key: TokenKey,
