@@ -694,14 +694,14 @@ export function GeneratorPanel({
                   variant="secondary"
                   size="sm"
                   className="h-9 w-full"
-                  title="将 9 个分类色还原为默认值"
+                  title="解锁并将 9 个分类色还原为默认值"
                   onClick={handleRestore}
                 >
                   <RotateCcw aria-hidden="true" />
                   <span>还原默认</span>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>将 9 个分类色还原为默认值</TooltipContent>
+              <TooltipContent>解锁并将 9 个分类色还原为默认值</TooltipContent>
             </Tooltip>
           </div>
         </div>

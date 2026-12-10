@@ -583,7 +583,6 @@ export default function App() {
     const defaults = createPresetTheme();
     let colors = theme.colors;
     for (const key of CATEGORY_KEYS) {
-      if (locks[key]) continue;
       if (syncs[key]) {
         const synced = defaults.colors[key][mode];
         colors = { ...colors, [key]: { light: synced, dark: synced } };
@@ -594,8 +593,9 @@ export default function App() {
         };
       }
     }
+    setLocks(createPresetLocks(false));
     commit({ ...theme, colors });
-  }, [commit, locks, mode, syncs, theme]);
+  }, [commit, mode, syncs, theme]);
 
   const handleReset = useCallback(() => {
     commitSnapshot({
