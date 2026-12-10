@@ -722,7 +722,7 @@ export default function App() {
     };
     const nextTheme = rollFullTheme(
       theme,
-      locks,
+      createPresetLocks(false),
       nextBackgroundModes,
       syncs,
       mode,
@@ -731,7 +731,7 @@ export default function App() {
       theme: nextTheme,
       backgroundModes: nextBackgroundModes,
     });
-  }, [commitSnapshot, locks, mode, syncs, theme]);
+  }, [commitSnapshot, mode, syncs, theme]);
 
   const stageContent = (
     <>
