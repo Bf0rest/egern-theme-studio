@@ -338,9 +338,9 @@ export function GeneratorPanel({
               <section className="gen-section">
                 <div className="gen-row-between">
                   <span className="gen-label">基准色</span>
-                  <span className="gen-sub-hint">
-                    {isSurfaceAnchor(anchor) ? '派生其余表面层级' : '保留当前 accent'}
-                  </span>
+                  {isSurfaceAnchor(anchor) ? (
+                    <span className="gen-sub-hint">派生其余表面层级</span>
+                  ) : null}
                 </div>
                 <Select
                   value={anchor}
