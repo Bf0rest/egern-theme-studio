@@ -220,8 +220,6 @@ export function GeneratorPanel({
       resolvedAnchor !== 'accent'
         ? resolvedAnchor
         : null;
-    const includeAccent =
-      resolvedStrategy === 'custom' && resolvedAnchor !== 'accent';
     const resolvedLockRed = overrides.lockRedSemantic ?? lockRedSemantic;
     const resolvedLockGreen = overrides.lockGreenSemantic ?? lockGreenSemantic;
     const semanticLockKeys: CustomSemanticLockKey[] = [];
@@ -237,7 +235,7 @@ export function GeneratorPanel({
       sourceHex,
       anchorCategory,
       anchorSurface,
-      includeAccent,
+      includeAccent: false,
       semanticLockKeys,
       semanticStyle: overrides.semanticStyle ?? semanticStyle,
       materialVariant: resolvedVariant ?? 'tonalSpot',
@@ -341,11 +339,7 @@ export function GeneratorPanel({
                 <div className="gen-row-between">
                   <span className="gen-label">基准色</span>
                   <span className="gen-sub-hint">
-                    {isSurfaceAnchor(anchor)
-                      ? '派生表面与主色'
-                      : anchor === 'accent'
-                        ? '保留当前 accent'
-                        : '同步生成 accent'}
+                    {isSurfaceAnchor(anchor) ? '派生其余表面层级' : '保留当前 accent'}
                   </span>
                 </div>
                 <Select
