@@ -61,7 +61,7 @@ export function ImportDialog({ onImport, trigger }: ImportDialogProps) {
         </DialogHeader>
 
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-zinc-500">可先填入一份完整模板再修改</span>
+          <span className="text-xs text-muted-foreground">可先填入一份完整模板再修改</span>
           <Button
             type="button"
             variant="ghost"
@@ -94,7 +94,7 @@ export function ImportDialog({ onImport, trigger }: ImportDialogProps) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             导入后可在工作台实时预览并继续微调。
           </p>
         )}

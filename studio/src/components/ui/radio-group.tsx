@@ -24,7 +24,7 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        'aspect-square size-4 shrink-0 rounded-full border border-white/20 text-indigo-400 shadow-sm outline-none transition-[color,box-shadow,border-color] focus-visible:ring-[3px] focus-visible:ring-indigo-500/35 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-indigo-500 data-[state=checked]:bg-indigo-500/10',
+        'aspect-square size-4 shrink-0 rounded-full border border-input text-primary shadow-sm outline-none transition-[color,box-shadow,border-color] focus-visible:ring-[3px] focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary/10',
         className,
       )}
       {...props}
@@ -33,7 +33,7 @@ function RadioGroupItem({
         data-slot="radio-group-indicator"
         className="relative flex size-full items-center justify-center"
       >
-        <Circle className="size-2 fill-indigo-400 stroke-none" />
+        <Circle className="size-2 fill-primary stroke-none" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   );

@@ -42,6 +42,20 @@
     0 18px 48px 0 rgba(0, 0, 0, 0.45);
 }
 
+@media (prefers-color-scheme: light) {
+  .phone-shell-frame {
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.14),
+      0 14px 36px 0 rgba(0, 0, 0, 0.16);
+  }
+
+  .phone-shell-frame::after {
+    box-shadow:
+      0 0 0 1px inset rgba(0, 0, 0, 0.08),
+      0 2px 6px -2px inset rgba(0, 0, 0, 0.12);
+  }
+}
+
 .phone-shell-frame::after {
   content: '';
   position: absolute;
@@ -1233,10 +1247,11 @@
   gap: 5px;
   height: 28px;
   padding: 0 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgba(24, 24, 28, 0.92);
-  color: #f5f5f7;
+  background: color-mix(in srgb, var(--popover) 94%, transparent);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;

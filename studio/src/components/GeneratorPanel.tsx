@@ -454,8 +454,8 @@ export function GeneratorPanel({
                           className={cn(
                             'flex h-9 w-full cursor-pointer items-center justify-center rounded-md border px-2 text-center text-xs font-medium whitespace-nowrap transition-colors',
                             checked
-                              ? 'border-indigo-500/70 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/20 hover:text-indigo-100'
-                              : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200',
+                              ? 'border-primary/70 bg-primary/12 text-primary hover:bg-primary/18'
+                              : 'border-border bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground',
                           )}
                         >
                           {option.label}
@@ -584,7 +584,7 @@ export function GeneratorPanel({
                     />
                     <Label
                       htmlFor="custom-semantic-lock-red"
-                      className="cursor-pointer font-mono text-xs font-normal text-zinc-300"
+                      className="cursor-pointer font-mono text-xs font-normal text-foreground/85"
                     >
                       red
                     </Label>
@@ -606,7 +606,7 @@ export function GeneratorPanel({
                     />
                     <Label
                       htmlFor="custom-semantic-lock-green"
-                      className="cursor-pointer font-mono text-xs font-normal text-zinc-300"
+                      className="cursor-pointer font-mono text-xs font-normal text-foreground/85"
                     >
                       green
                     </Label>
@@ -625,7 +625,7 @@ export function GeneratorPanel({
                 <button
                   type="button"
                   onClick={onUnlockAll}
-                  className="cursor-pointer text-xs font-medium text-indigo-300 transition-colors hover:text-indigo-200 active:opacity-75"
+                  className="cursor-pointer text-xs font-medium text-primary transition-colors hover:text-primary/80 active:opacity-75"
                 >
                   全部解锁
                 </button>

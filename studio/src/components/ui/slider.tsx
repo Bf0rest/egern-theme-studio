@@ -40,13 +40,13 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          'relative h-1.5 w-full grow overflow-hidden rounded-full bg-white/12',
+          'relative h-1.5 w-full grow overflow-hidden rounded-full bg-foreground/15',
           thumbOnly && 'pointer-events-none',
         )}
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute h-full bg-indigo-500"
+          className="absolute h-full bg-primary"
         />
       </SliderPrimitive.Track>
       {Array.from({ length: _values.length }, (_, index) => (
@@ -55,7 +55,7 @@ function Slider({
           data-vaul-no-drag={thumbOnly ? '' : undefined}
           key={index}
           className={cn(
-            'block shrink-0 rounded-full border border-indigo-300/60 bg-white shadow-md outline-none transition-[box-shadow,transform] hover:scale-110 focus-visible:ring-[4px] focus-visible:ring-indigo-500/35 disabled:pointer-events-none',
+            'block shrink-0 rounded-full border border-primary/60 bg-white shadow-md outline-none transition-[box-shadow,transform] hover:scale-110 focus-visible:ring-[4px] focus-visible:ring-ring/35 disabled:pointer-events-none',
             thumbOnly
               ? "relative size-4 pointer-events-auto touch-none cursor-grab active:cursor-grabbing active:scale-110 before:content-[''] before:absolute before:-inset-3 before:rounded-full"
               : 'size-3.5',

@@ -53,7 +53,7 @@ function DrawerContent({
     <DrawerPrimitive.Content
       data-slot="drawer-content"
       className={cn(
-        'fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-xl border-t border-white/12 bg-zinc-950 outline-none',
+        'fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-xl border-t border-border bg-background text-foreground outline-none',
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function DrawerContent({
         aria-label="收起工具面板"
         className="mx-auto flex w-24 shrink-0 cursor-pointer items-center justify-center pt-2.5 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        <span className="h-1 w-10 rounded-full bg-white/25 transition-colors hover:bg-white/40" />
+        <span className="h-1 w-10 rounded-full bg-foreground/20 transition-colors hover:bg-foreground/35" />
       </DrawerPrimitive.Close>
       {children}
     </DrawerPrimitive.Content>
@@ -97,7 +97,7 @@ function DrawerTitle({
   return (
     <DrawerPrimitive.Title
       data-slot="drawer-title"
-      className={cn('text-base font-semibold text-zinc-50', className)}
+      className={cn('text-base font-semibold text-foreground', className)}
       {...props}
     />
   );
@@ -110,7 +110,7 @@ function DrawerDescription({
   return (
     <DrawerPrimitive.Description
       data-slot="drawer-description"
-      className={cn('text-sm text-zinc-400', className)}
+      className={cn('text-sm text-muted-foreground', className)}
       {...props}
     />
   );

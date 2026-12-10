@@ -24,13 +24,13 @@ const actionButtonClass =
   'h-[34px] w-full min-w-0 px-2 text-xs active:scale-[0.96] max-[1023.98px]:h-10 max-[1023.98px]:border-0 max-[1023.98px]:bg-transparent max-[1023.98px]:shadow-none max-[1023.98px]:hover:bg-transparent max-[1023.98px]:active:bg-transparent max-[1023.98px]:active:opacity-55 max-[720px]:gap-1 max-[720px]:px-1.5';
 
 const neutralActionClass =
-  'border-white/12 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.11] active:bg-white/[0.18] max-[1023.98px]:text-zinc-200 max-[1023.98px]:hover:text-zinc-100 max-[1023.98px]:active:text-zinc-200';
+  'max-[1023.98px]:text-foreground/85 max-[1023.98px]:hover:text-foreground max-[1023.98px]:active:text-foreground/85 min-[1024px]:border-border min-[1024px]:bg-foreground/[0.05] min-[1024px]:text-foreground min-[1024px]:hover:bg-foreground/[0.09] min-[1024px]:active:bg-foreground/[0.14]';
 
 const copyActionClass =
-  'border-indigo-400/35 bg-indigo-500/18 text-indigo-100 hover:bg-indigo-500/28 active:bg-indigo-500/38 max-[1023.98px]:text-zinc-200 max-[1023.98px]:hover:text-zinc-100 max-[1023.98px]:active:text-zinc-200';
+  'max-[1023.98px]:text-foreground/85 max-[1023.98px]:hover:text-foreground max-[1023.98px]:active:text-foreground/85 min-[1024px]:border-indigo-500/35 min-[1024px]:bg-indigo-500/12 min-[1024px]:text-indigo-700 min-[1024px]:hover:bg-indigo-500/20 min-[1024px]:active:bg-indigo-500/28 dark:min-[1024px]:border-indigo-400/35 dark:min-[1024px]:bg-indigo-500/18 dark:min-[1024px]:text-indigo-100 dark:min-[1024px]:hover:bg-indigo-500/28 dark:min-[1024px]:active:bg-indigo-500/38';
 
 const confirmedActionClass =
-  'border-emerald-400/40 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/24 active:bg-emerald-500/30 max-[1023.98px]:text-emerald-400 max-[1023.98px]:hover:text-emerald-300 max-[1023.98px]:active:text-emerald-300';
+  'max-[1023.98px]:text-emerald-600 dark:max-[1023.98px]:text-emerald-400 max-[1023.98px]:hover:text-emerald-500 dark:max-[1023.98px]:hover:text-emerald-300 min-[1024px]:border-emerald-500/40 min-[1024px]:bg-emerald-500/14 min-[1024px]:text-emerald-700 min-[1024px]:hover:bg-emerald-500/22 min-[1024px]:active:bg-emerald-500/28 dark:min-[1024px]:border-emerald-400/40 dark:min-[1024px]:bg-emerald-500/18 dark:min-[1024px]:text-emerald-100 dark:min-[1024px]:hover:bg-emerald-500/24 dark:min-[1024px]:active:bg-emerald-500/30';
 
 export function TopBar({
   onReset,
@@ -147,7 +147,7 @@ export function TopBar({
               <Button
                 asChild
                 variant="outline"
-                className="h-[34px] gap-1.5 border-white/12 bg-white/[0.05] px-3 text-xs text-zinc-200 hover:bg-white/[0.11] active:scale-[0.96] active:bg-white/[0.16] max-[1023.98px]:h-10 max-[1023.98px]:border-0 max-[1023.98px]:bg-transparent max-[1023.98px]:text-zinc-200 max-[1023.98px]:shadow-none max-[1023.98px]:hover:bg-transparent max-[1023.98px]:hover:text-zinc-100 max-[1023.98px]:active:bg-transparent max-[1023.98px]:active:opacity-55 max-[720px]:size-10 max-[720px]:gap-0 max-[720px]:px-0"
+                className="h-[34px] gap-1.5 border-border bg-foreground/[0.04] px-3 text-xs text-foreground/85 hover:bg-foreground/[0.09] active:scale-[0.96] active:bg-foreground/[0.14] max-[1023.98px]:h-10 max-[1023.98px]:border-0 max-[1023.98px]:bg-transparent max-[1023.98px]:text-foreground/85 max-[1023.98px]:shadow-none max-[1023.98px]:hover:bg-transparent max-[1023.98px]:hover:text-foreground max-[1023.98px]:active:bg-transparent max-[1023.98px]:active:opacity-55 max-[720px]:size-10 max-[720px]:gap-0 max-[720px]:px-0"
               >
                 <a
                   href={REPO_URL}

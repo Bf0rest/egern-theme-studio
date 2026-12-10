@@ -14,17 +14,17 @@ const MOBILE_STEPS: readonly TourStep[] = [
   {
     selector: '[data-tour="mobile-mode-menu"]',
     placement: 'bottom',
-    text: '切换双模、单模与自定义',
+    text: '切换配色模式，默认：双模',
   },
   {
     selector: '[data-tour="mobile-roll"]',
     placement: 'top',
-    text: '点击随机生成配色',
+    text: '点击随机生成配色，默认：双模',
   },
   {
     selector: '[data-tour="mobile-mode-fab"]',
     placement: 'bottom',
-    text: '切换深浅色预览',
+    text: '切换深/浅配色预览',
   },
 ];
 
@@ -32,17 +32,17 @@ const WIDE_STEPS: readonly TourStep[] = [
   {
     selector: '[data-tour="pc-roll-menu"]',
     placement: 'top',
-    text: '切换双模或单模配色',
+    text: '切换配色模式，默认：双模',
   },
   {
     selector: '[data-tour="pc-roll"]',
     placement: 'top',
-    text: '点击随机生成配色',
+    text: '点击随机生成配色，默认：双模',
   },
   {
     selector: '[data-tour="pc-mode-tabs"]',
     placement: 'bottom',
-    text: '切换深浅色预览',
+    text: '切换深/浅配色预览',
   },
 ];
 
@@ -234,7 +234,7 @@ export function OnboardingTour({ tier }: OnboardingTourProps) {
   const step = steps[stepIndex];
   if (!step) return null;
 
-  const cardWidth = 244;
+  const cardWidth = 272;
   const cardGap = 12;
   const estCardHeight = 96;
   const viewportWidth = window.innerWidth;
@@ -306,17 +306,17 @@ export function OnboardingTour({ tier }: OnboardingTourProps) {
       />
 
       <div
-        className="fixed w-[244px] rounded-xl border border-white/12 bg-[#1b1b1f] p-3.5 text-zinc-100 shadow-2xl"
+        className="fixed w-[272px] rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-2xl"
         style={{
           ...cardPositionStyle,
           transition: 'left 240ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-medium leading-snug text-zinc-100">
+          <p className="text-sm font-medium leading-snug text-popover-foreground">
             {step.text}
           </p>
-          <span className="shrink-0 text-xs text-zinc-400 tabular">
+          <span className="shrink-0 text-xs text-muted-foreground tabular">
             {stepIndex + 1}/{steps.length}
           </span>
         </div>
@@ -327,7 +327,7 @@ export function OnboardingTour({ tier }: OnboardingTourProps) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2.5 text-xs text-zinc-400 hover:text-zinc-100"
+            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
             onClick={finishTour}
           >
             跳过

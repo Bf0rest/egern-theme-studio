@@ -55,7 +55,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-white/10 bg-zinc-950 p-5 text-zinc-100 shadow-2xl outline-none data-[state=closed]:animate-[surface-out_110ms_ease-in] data-[state=open]:animate-[surface-in_170ms_cubic-bezier(0.16,1,0.3,1)]',
+          'fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-popover p-5 text-popover-foreground shadow-2xl outline-none data-[state=closed]:animate-[surface-out_110ms_ease-in] data-[state=open]:animate-[surface-in_170ms_cubic-bezier(0.16,1,0.3,1)]',
           className,
         )}
         {...props}
@@ -64,7 +64,7 @@ function DialogContent({
         {showCloseButton ? (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-4 right-4 inline-flex size-7 items-center justify-center rounded-md text-zinc-400 outline-none transition-colors hover:bg-white/10 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-indigo-500/50"
+            className="absolute top-4 right-4 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
             aria-label="关闭"
           >
             <X className="size-4" />
@@ -102,7 +102,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-base font-semibold tracking-tight text-zinc-50', className)}
+      className={cn('text-base font-semibold tracking-tight text-foreground', className)}
       {...props}
     />
   );
@@ -115,7 +115,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-sm text-zinc-400', className)}
+      className={cn('text-sm text-muted-foreground', className)}
       {...props}
     />
   );

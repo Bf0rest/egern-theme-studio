@@ -1,16 +1,11 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
-
 /* ============================================================
-   Egern Theme Studio — shadcn/ui dark workstation theme.
-   Restrained Zinc/Neutral surfaces + Indigo accent.
-   Also exposes Radix-like --gray-* / --accent-* aliases so the
-   legacy layout shell keeps working after dropping Radix Themes.
+   Egern Theme Studio — shadcn/ui adaptive light/dark theme.
    ============================================================ */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   --radius: 0.5rem;
 
   /* shadcn semantic tokens (forced dark) */
@@ -75,6 +70,41 @@
     "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
   --code-font-family: ui-monospace, SFMono-Regular, "Cascadia Code",
     "Cascadia Mono", Consolas, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #18181b;
+    --card: #f4f4f5;
+    --card-foreground: #18181b;
+    --popover: #ffffff;
+    --popover-foreground: #18181b;
+    --primary: #4f46e5;
+    --primary-foreground: #ffffff;
+    --secondary: #f4f4f5;
+    --secondary-foreground: #18181b;
+    --muted: #f4f4f5;
+    --muted-foreground: #71717a;
+    --accent: #f4f4f5;
+    --accent-foreground: #18181b;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --border: rgba(24, 24, 27, 0.1);
+    --input: rgba(24, 24, 27, 0.14);
+    --ring: #4f46e5;
+
+    --gray-1: #ffffff;
+    --gray-2: #f4f4f5;
+    --gray-3: #e4e4e7;
+    --gray-a2: rgba(24, 24, 27, 0.04);
+    --gray-a3: rgba(24, 24, 27, 0.07);
+    --gray-a4: rgba(24, 24, 27, 0.12);
+    --gray-a5: rgba(24, 24, 27, 0.16);
+    --gray-a6: rgba(24, 24, 27, 0.22);
+    --gray-a8: rgba(24, 24, 27, 0.36);
+  }
 }
 
 @theme inline {

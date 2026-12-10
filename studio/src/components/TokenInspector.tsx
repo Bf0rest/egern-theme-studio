@@ -190,8 +190,8 @@ export function TokenInspector({
                 className={cn(
                   'size-6 shrink-0 border',
                   synced
-                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25'
-                    : 'border-white/10 text-zinc-400',
+                    ? 'border-primary/50 bg-primary/12 text-primary hover:bg-primary/20'
+                    : 'border-border text-muted-foreground',
                 )}
                 aria-pressed={synced}
                 aria-label={`${synced ? '关闭' : '开启'} ${cnTitle} 深浅同步`}
@@ -285,7 +285,7 @@ export function TokenInspector({
                         }
                         className="token-mode-bar gap-0"
                       >
-                        <TabsList className="grid h-full w-full grid-cols-4 rounded-md bg-black/25">
+                        <TabsList className="grid h-full w-full grid-cols-4 rounded-md bg-muted">
                           {BACKGROUND_MODE_OPTIONS.map((option) => (
                             <TabsTrigger
                               key={option.value}
@@ -314,7 +314,7 @@ export function TokenInspector({
                         }}
                         className="token-mode-bar gap-0"
                       >
-                        <TabsList className="grid h-full w-full grid-cols-2 rounded-md bg-black/25">
+                        <TabsList className="grid h-full w-full grid-cols-2 rounded-md bg-muted">
                           <TabsTrigger
                             value="system"
                             className="text-[11px]"

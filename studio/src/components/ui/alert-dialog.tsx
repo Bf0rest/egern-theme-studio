@@ -54,7 +54,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-[110] grid w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-white/10 bg-zinc-950 p-5 text-zinc-100 shadow-2xl outline-none data-[state=closed]:animate-[surface-out_110ms_ease-in] data-[state=open]:animate-[surface-in_170ms_cubic-bezier(0.16,1,0.3,1)]',
+          'fixed top-1/2 left-1/2 z-[110] grid w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl outline-none data-[state=closed]:animate-[surface-out_110ms_ease-in] data-[state=open]:animate-[surface-in_170ms_cubic-bezier(0.16,1,0.3,1)]',
           className,
         )}
         {...props}

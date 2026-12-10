@@ -163,7 +163,7 @@ export function ColorPickerPopover({
         aria-label={`${label}，打开取色器`}
       >
         <span
-          className="size-[18px] shrink-0 rounded border border-white/15"
+          className="size-[18px] shrink-0 rounded border border-border"
           style={{ background: resolved }}
           aria-hidden="true"
         />
@@ -174,14 +174,14 @@ export function ColorPickerPopover({
         type="button"
         variant="outline"
         className={`relative size-6 shrink-0 overflow-hidden rounded-md p-0 shadow-inner ${
-          value === null ? 'bg-zinc-800' : ''
+          value === null ? 'bg-muted' : ''
         }`}
         style={value ? { background: value } : undefined}
         aria-label={`${label}，打开取色器`}
       >
         {value === null ? (
           <span
-            className="absolute top-1/2 left-1/2 h-px w-5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-zinc-500"
+            className="absolute top-1/2 left-1/2 h-px w-5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-muted-foreground"
             aria-hidden="true"
           />
         ) : null}
@@ -198,14 +198,14 @@ export function ColorPickerPopover({
               variant="outline"
               disabled
               className={`relative size-6 shrink-0 cursor-not-allowed overflow-hidden rounded-md p-0 opacity-70 ${
-                value === null ? 'bg-zinc-800' : ''
+                value === null ? 'bg-muted' : ''
               }`}
               style={value ? { background: value } : undefined}
               aria-label={`${label} 当前不可编辑`}
             >
               {value === null ? (
                 <span
-                  className="absolute h-px w-5 rotate-45 bg-zinc-500"
+                  className="absolute h-px w-5 rotate-45 bg-muted-foreground"
                   aria-hidden="true"
                 />
               ) : null}
@@ -238,12 +238,12 @@ export function ColorPickerPopover({
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <span
-            className="min-w-0 flex-1 truncate text-xs text-zinc-400"
+            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
             title={label}
           >
             {label}
           </span>
-          <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-100">
+          <span className="shrink-0 font-mono text-xs tabular-nums text-foreground">
             {draftHex}
           </span>
         </div>
@@ -275,7 +275,7 @@ export function ColorPickerPopover({
         {inputMode === 'hex' ? (
           <div className="relative mt-2">
             <span
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-zinc-500"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-muted-foreground"
               aria-hidden="true"
             >
               #
@@ -334,7 +334,7 @@ export function ColorPickerPopover({
                 className="grid grid-cols-[14px_1fr_64px] items-center gap-2"
                 key={field.key}
               >
-                <span className="font-mono text-[11px] font-semibold text-zinc-400">
+                <span className="font-mono text-[11px] font-semibold text-muted-foreground">
                   {field.label}
                 </span>
                 <Slider
@@ -388,7 +388,7 @@ export function ColorPickerPopover({
                       }
                     }}
                   />
-                  <span className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-[10px] text-zinc-500">
+                  <span className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-[10px] text-muted-foreground">
                     {field.suffix}
                   </span>
                 </div>
@@ -397,9 +397,9 @@ export function ColorPickerPopover({
           </div>
         )}
 
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2">
           <span
-            className="inline-flex h-4 w-9 overflow-hidden rounded border border-white/15"
+            className="inline-flex h-4 w-9 overflow-hidden rounded border border-border"
             title={`原色 ${resolved} → 新色 ${draftHex}`}
             aria-hidden="true"
           >

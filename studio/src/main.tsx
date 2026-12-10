@@ -5,6 +5,8 @@ import './styles/shell.css';
 import './styles/phone.css';
 import App from './App';
 
+document.documentElement.style.backgroundColor = '';
+
 const isStandalone =
   (window.navigator as Navigator & { standalone?: boolean }).standalone ===
     true ||

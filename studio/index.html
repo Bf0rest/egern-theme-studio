@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" style="height: 100%; background-color: #111113; color-scheme: dark;">
+<html lang="zh-CN" style="height: 100%;">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -12,8 +12,25 @@
       name="description"
       content="Egern Theme Studio —— 离线可用的 Egern 15 键主题工作台：三层颜色编辑、深浅双模同步、iPhone 四页预览、OKLCH 配色生成与 JSON 导入导出。"
     />
-    <meta name="theme-color" content="#111113" />
-    <meta name="color-scheme" content="dark" />
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#111113"
+      media="(prefers-color-scheme: dark)"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        var bg = window.matchMedia('(prefers-color-scheme: light)').matches
+          ? '#ffffff'
+          : '#111113';
+        document.documentElement.style.backgroundColor = bg;
+      })();
+    </script>
     <meta property="og:title" content="Egern Theme Studio" />
     <meta
       property="og:description"
@@ -25,7 +42,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111113'/%3E%3Crect x='7' y='7' width='8' height='8' rx='2' fill='%237279F5'/%3E%3Crect x='17' y='7' width='8' height='8' rx='2' fill='%235956EB'/%3E%3Crect x='7' y='17' width='8' height='8' rx='2' fill='%239974F8'/%3E%3Crect x='17' y='17' width='8' height='8' rx='2' fill='%23B7A6FF'/%3E%3C/svg%3E"
     />
   </head>
-  <body style="margin: 0; height: 100%; background-color: #111113;">
+  <body style="margin: 0; height: 100%;">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

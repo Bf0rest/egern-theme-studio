@@ -203,6 +203,12 @@ type ViewportTier = 'wide' | 'mobile';
 
 const COMPACT_MEDIA = '(max-width: 1023.98px)';
 
+function readSystemMode(): Mode {
+  return window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark';
+}
+
 function readViewportTier(): ViewportTier {
   return window.matchMedia(COMPACT_MEDIA).matches ? 'mobile' : 'wide';
 }
@@ -227,7 +233,7 @@ export default function App() {
   const dispatch = useCallback((action: HistoryAction) => {
     setHistory((previous) => historyReducer(previous, action));
   }, []);
-  const [mode, setMode] = useState<Mode>('dark');
+  const [mode, setMode] = useState<Mode>(readSystemMode);
   const [locks, setLocks] = useState<ThemeLocks>(() => createPresetLocks(false));
   const [generatorResetNonce, setGeneratorResetNonce] = useState(0);
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
@@ -866,7 +872,7 @@ export default function App() {
             variant="ghost"
             size="icon"
             data-tour="mobile-mode-menu"
-            className="size-10 rounded-lg text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-100 active:opacity-55"
+            className="size-10 rounded-lg text-foreground/85 hover:bg-transparent hover:text-foreground active:scale-100 active:opacity-55"
             aria-label="切换工作模式"
           >
             <Menu className="size-4" aria-hidden="true" />
@@ -893,15 +899,15 @@ export default function App() {
             }}
           >
             <DropdownMenuRadioItem value="dual">
-              <Dices className="size-4 text-zinc-400" aria-hidden="true" />
+              <Dices className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>双模配色</span>
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="single">
-              <Dice5 className="size-4 text-zinc-400" aria-hidden="true" />
+              <Dice5 className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>单模配色</span>
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="custom">
-              <Palette className="size-4 text-zinc-400" aria-hidden="true" />
+              <Palette className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>自定义</span>
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
@@ -988,7 +994,7 @@ export default function App() {
                   variant="outline"
                   size="icon"
                   data-tour="mobile-mode-fab"
-                  className="mobile-mode-fab rounded-full bg-card/95 shadow-md"
+                  className="mobile-mode-fab rounded-full bg-popover/95 shadow-md"
                   onClick={handleTogglePreviewMode}
                   aria-label={
                     mode === 'dark'
@@ -1017,7 +1023,7 @@ export default function App() {
                     <Button
                       type="button"
                       variant="ghost"
-                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      className="mobile-dock-btn text-foreground/85 hover:bg-transparent hover:text-foreground active:scale-[0.95] active:opacity-55"
                       tabIndex={mobileSheetOpen ? -1 : 0}
                       onClick={() => {
                         setMobileTab('colors');
@@ -1031,7 +1037,7 @@ export default function App() {
                     <Button
                       type="button"
                       variant="ghost"
-                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      className="mobile-dock-btn text-foreground/85 hover:bg-transparent hover:text-foreground active:scale-[0.95] active:opacity-55"
                       tabIndex={mobileSheetOpen ? -1 : 0}
                       onClick={() => {
                         setMobileTab('generator');
@@ -1051,7 +1057,7 @@ export default function App() {
                     <Button
                       type="button"
                       variant="ghost"
-                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      className="mobile-dock-btn text-foreground/85 hover:bg-transparent hover:text-foreground active:scale-[0.95] active:opacity-55"
                       tabIndex={mobileSheetOpen ? -1 : 0}
                       disabled={history.past.length === 0}
                       onClick={handleUndo}
@@ -1064,7 +1070,7 @@ export default function App() {
                       type="button"
                       variant="ghost"
                       data-tour="mobile-roll"
-                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      className="mobile-dock-btn text-foreground/85 hover:bg-transparent hover:text-foreground active:scale-[0.95] active:opacity-55"
                       tabIndex={mobileSheetOpen ? -1 : 0}
                       onClick={handleRollFullTheme}
                       aria-label="一键配色"
@@ -1075,7 +1081,7 @@ export default function App() {
                     <Button
                       type="button"
                       variant="ghost"
-                      className="mobile-dock-btn text-zinc-200 hover:bg-transparent hover:text-zinc-100 active:scale-[0.95] active:opacity-55"
+                      className="mobile-dock-btn text-foreground/85 hover:bg-transparent hover:text-foreground active:scale-[0.95] active:opacity-55"
                       tabIndex={mobileSheetOpen ? -1 : 0}
                       disabled={history.future.length === 0}
                       onClick={handleRedo}
@@ -1247,7 +1253,7 @@ export default function App() {
                             variant="default"
                             size="lg"
                             data-tour="pc-roll-menu"
-                            className="w-10 shrink-0 rounded-l-none border-l border-white/20 px-0"
+                            className="w-10 shrink-0 rounded-l-none border-l border-primary-foreground/25 px-0"
                             aria-label="切换一键配色模式"
                           >
                             <Menu size={16} aria-hidden="true" />
@@ -1270,14 +1276,14 @@ export default function App() {
                           >
                             <DropdownMenuRadioItem value="dual">
                               <Dices
-                                className="size-4 text-zinc-400"
+                                className="size-4 text-muted-foreground"
                                 aria-hidden="true"
                               />
                               <span>双模配色</span>
                             </DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="single">
                               <Dice5
-                                className="size-4 text-zinc-400"
+                                className="size-4 text-muted-foreground"
                                 aria-hidden="true"
                               />
                               <span>单模配色</span>
@@ -1318,7 +1324,7 @@ export default function App() {
         </main>
 
         <Toaster
-          theme="dark"
+          theme="system"
           position="top-center"
           offset={{ top: 64 }}
           mobileOffset={{ top: 62 }}

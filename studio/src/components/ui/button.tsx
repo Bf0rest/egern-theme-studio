@@ -9,15 +9,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground shadow-sm hover:bg-indigo-500/90',
+          'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
         destructive:
           'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90',
         outline:
-          'border border-white/12 bg-transparent text-foreground hover:bg-white/[0.06] hover:text-foreground',
+          'border border-input bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground',
         secondary:
-          'bg-secondary text-secondary-foreground hover:bg-zinc-700/80',
+          'bg-secondary text-secondary-foreground hover:bg-zinc-200 dark:hover:bg-zinc-700/80',
         ghost:
-          'bg-transparent text-zinc-300 hover:bg-white/[0.07] hover:text-foreground',
+          'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
