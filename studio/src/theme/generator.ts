@@ -2267,11 +2267,11 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
   {
     id: 'matchaCream',
     categoryStrategy: 'chromaticMono',
-    seedHueRange: [122, 152],
-    darkSurfaceHueRange: [120, 148],
-    lightSurfaceHueRange: [75, 105],
+    seedHueRange: [138, 162],
+    darkSurfaceHueRange: [132, 158],
+    lightSurfaceHueRange: [72, 90],
     darkSurfaceChroma: [10, 16],
-    lightSurfaceChroma: [10, 18],
+    lightSurfaceChroma: [6, 12],
     darkGroupedTone: [5, 9],
     darkCardGap: [6, 7],
     lightGroupedTone: [92, 95],
@@ -2624,17 +2624,30 @@ function drawNextMood(): RollMoodProfile {
 }
 
 function drawDistinctSeedHue(range?: readonly [number, number]): number {
-  const minGap = range ? 30 : 65;
+  const span = range ? Math.max(1, Math.abs(range[1] - range[0])) : 360;
+  const minGap = range ? Math.min(30, Math.max(6, span * 0.45)) : 65;
+  let bestCandidate: number | null = null;
+  let bestDist = -1;
+
   for (let attempt = 0; attempt < 16; attempt += 1) {
     const candidate = range
       ? normalizeHue(randomRange(range[0], range[1]))
       : Math.random() * 360;
-    if (lastSeedHue === null || hueDistance(candidate, lastSeedHue) >= minGap) {
+    const dist =
+      lastSeedHue === null ? Infinity : hueDistance(candidate, lastSeedHue);
+    if (dist >= minGap) {
       lastSeedHue = candidate;
       return candidate;
     }
+    if (dist > bestDist) {
+      bestDist = dist;
+      bestCandidate = candidate;
+    }
   }
-  const fallback = normalizeHue((lastSeedHue ?? 0) + (range ? 42 : 137.5));
+
+  const fallback = range
+    ? (bestCandidate ?? normalizeHue(randomRange(range[0], range[1])))
+    : normalizeHue((lastSeedHue ?? 0) + 137.5);
   lastSeedHue = fallback;
   return fallback;
 }
@@ -2818,13 +2831,13 @@ export function rollFullTheme(
   } else {
     seedHue = drawDistinctSeedHue(mood.seedHueRange);
   }
-  // 鲜艳玻璃与纯单色避开浑浊黄绿（89°–112°），保证高纯度质感
+  // 鲜艳玻璃与纯单色避开浑浊黄绿（86°–122°），保证高纯度质感
   if (
     (mood.surfaceMode === 'vividGlass' || mood.categoryStrategy === 'chromaticMono') &&
-    seedHue >= 89 &&
-    seedHue <= 112
+    seedHue >= 86 &&
+    seedHue <= 122
   ) {
-    seedHue = seedHue < 100 ? 78 : 122;
+    seedHue = seedHue < 104 ? 76 : 132;
     lastSeedHue = seedHue;
   }
   const seedChroma = randomRange(mood.accentChroma[0], mood.accentChroma[1]);
