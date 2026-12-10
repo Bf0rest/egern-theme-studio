@@ -712,6 +712,9 @@ export default function App() {
   const handleImport = useCallback(
     (imported: ThemeState) => {
       setLocks(createPresetLocks(false));
+      if (tier === 'mobile') {
+        setMobileCustom(true);
+      }
       commitSnapshot({
         theme: imported,
         syncs: createPresetSyncs(false),
@@ -720,7 +723,7 @@ export default function App() {
       });
       showToast(`已导入「${imported.name}」`);
     },
-    [commitSnapshot, showToast],
+    [commitSnapshot, showToast, tier],
   );
 
   useEffect(() => {
