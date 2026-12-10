@@ -251,6 +251,8 @@ export default function App() {
     useState<ConnectionFilter | null>(null);
   const [mobileTab, setMobileTab] = useState<'colors' | 'generator'>('colors');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [mobileSheetClosing, setMobileSheetClosing] = useState(false);
+  const prevMobileSheetOpenRef = useRef(false);
   const [rollMode, setRollMode] = useState<RollMode>('dual');
   const [mobileCustom, setMobileCustom] = useState(false);
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
@@ -276,14 +278,17 @@ export default function App() {
       return 'translate3d(0px, 0px, 0px) scale(1)';
     }
     const viewportHeight =
-      window.innerHeight || window.visualViewport?.height || layoutHeight;
+      window.visualViewport?.height || window.innerHeight || layoutHeight;
     const drawerHeight = viewportHeight * 0.58;
-    const availHeight = Math.max(140, layoutHeight - drawerHeight);
+    const availHeight = Math.max(64, layoutHeight - drawerHeight);
     const closedPhoneHeight =
       computeFitScale(canvasWidth, canvasHeight) * PHONE_LOGICAL_HEIGHT;
     const openScale = Math.min(
       1,
-      Math.max(0.26, (availHeight - 24) / closedPhoneHeight),
+      Math.max(
+        0.18,
+        (availHeight - Math.min(24, availHeight * 0.2)) / closedPhoneHeight,
+      ),
     );
     const openTy =
       availHeight / 2 - canvas.offsetTop - (canvasHeight / 2) * openScale;
@@ -312,6 +317,30 @@ export default function App() {
       dock.style.transform = '';
     }
   }, [tier, mobileSheetOpen, applyMobileSheetTransform]);
+
+  useEffect(() => {
+    const wasOpen = prevMobileSheetOpenRef.current;
+    prevMobileSheetOpenRef.current = mobileSheetOpen;
+    if (tier !== 'mobile' || mobileSheetOpen) {
+      setMobileSheetClosing(false);
+      return;
+    }
+    if (!wasOpen) return;
+    setMobileSheetClosing(true);
+    const canvas = mobileCanvasRef.current;
+    const finishClosing = () => setMobileSheetClosing(false);
+    const handleTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === canvas && event.propertyName === 'transform') {
+        finishClosing();
+      }
+    };
+    canvas?.addEventListener('transitionend', handleTransitionEnd);
+    const timer = window.setTimeout(finishClosing, 520);
+    return () => {
+      canvas?.removeEventListener('transitionend', handleTransitionEnd);
+      window.clearTimeout(timer);
+    };
+  }, [tier, mobileSheetOpen]);
 
   useEffect(() => {
     if (tier !== 'mobile' || !mobileSheetOpen) return;
@@ -983,7 +1012,7 @@ export default function App() {
                     onCloseConnections={handleCloseConnections}
                     scrollRequest={scrollRequest}
                     autoResetKey={mobileSheetOpen}
-                    zoomDisabled={mobileSheetOpen}
+                    zoomDisabled={mobileSheetOpen || mobileSheetClosing}
                     enableTouchDoubleTap
                     onToggleMode={handleTogglePreviewMode}
                   />

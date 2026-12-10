@@ -1986,7 +1986,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     categoryStrategy: 'semanticWarm',
     seedHueRange: [110, 168],
     darkSurfaceHueRange: [125, 158],
-    lightSurfaceHueRange: [78, 118],
+    lightSurfaceHueRange: [130, 162],
     darkSurfaceChroma: [8, 15],
     lightSurfaceChroma: [9, 16],
     darkGroupedTone: [6, 10],
@@ -2271,7 +2271,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     categoryStrategy: 'chromaticMono',
     seedHueRange: [138, 162],
     darkSurfaceHueRange: [132, 158],
-    lightSurfaceHueRange: [72, 90],
+    lightSurfaceHueRange: [148, 182],
     darkSurfaceChroma: [10, 16],
     lightSurfaceChroma: [6, 12],
     darkGroupedTone: [5, 9],
@@ -2360,7 +2360,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
       yellow: 86,
     },
     darkSurfaceHueRange: [276, 304],
-    lightSurfaceHueRange: [265, 295],
+    lightSurfaceHueRange: [192, 224],
     darkSurfaceChroma: [18, 28],
     lightSurfaceChroma: [8, 15],
     darkGroupedTone: [3, 6],
@@ -2456,7 +2456,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
       yellow: 82,
     },
     darkSurfaceHueRange: [42, 68],
-    lightSurfaceHueRange: [68, 90],
+    lightSurfaceHueRange: [28, 54],
     darkSurfaceChroma: [10, 18],
     lightSurfaceChroma: [12, 20],
     darkGroupedTone: [5, 8],
@@ -2626,8 +2626,14 @@ function drawNextMood(): RollMoodProfile {
 }
 
 function drawDistinctSeedHue(range?: readonly [number, number]): number {
+  if (range && Math.abs(range[1] - range[0]) < 60) {
+    const picked = normalizeHue(randomRange(range[0], range[1]));
+    lastSeedHue = picked;
+    return picked;
+  }
+
   const span = range ? Math.max(1, Math.abs(range[1] - range[0])) : 360;
-  const minGap = range ? Math.min(30, Math.max(6, span * 0.45)) : 65;
+  const minGap = range ? Math.min(28, span * 0.3) : 65;
   let bestCandidate: number | null = null;
   let bestDist = -1;
 
@@ -2720,13 +2726,38 @@ function adoptNativeRedGreen(
 function pickAccentFromCandidates(
   mood: RollMoodProfile,
   seedHue: number,
+  seedChroma: number,
   baseStyleChroma: number,
   rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>>,
   adoptedKeys: ReadonlySet<AdoptableSemanticKey>,
 ): { hue: number; chroma: number } {
-  const isIndustrial = mood.categoryStrategy === 'industrial';
-  const minChroma = isIndustrial ? 14 : 26;
-  const maxChroma = isIndustrial ? 24 : 92;
+  if (mood.categoryStrategy === 'industrial') {
+    const safeHue =
+      seedHue >= 88 && seedHue <= 114 ? (seedHue < 101 ? 78 : 124) : seedHue;
+    return {
+      hue: normalizeHue(safeHue),
+      chroma: clamp(seedChroma, 68, 94),
+    };
+  }
+
+  if (
+    mood.categoryStrategy === 'semantic' ||
+    mood.categoryStrategy === 'semanticWarm'
+  ) {
+    let targetHue = normalizeHue(seedHue);
+    if (targetHue >= 14 && targetHue <= 30) {
+      targetHue = targetHue < 22 ? 8 : 34;
+    } else if (targetHue >= 88 && targetHue <= 114) {
+      targetHue = targetHue < 101 ? 78 : 124;
+    }
+    return {
+      hue: normalizeHue(targetHue),
+      chroma: clamp(seedChroma * 0.6 + baseStyleChroma * 0.4, 32, 92),
+    };
+  }
+
+  const minChroma = 26;
+  const maxChroma = 92;
 
   const available = CATEGORY_KEYS
     .map((key) => {
@@ -2737,35 +2768,20 @@ function pickAccentFromCandidates(
 
   if (available.length === 0) {
     return {
-      hue: isIndustrial ? 225 : seedHue,
-      chroma: clamp(baseStyleChroma, minChroma, isIndustrial ? 24 : 90),
+      hue: seedHue,
+      chroma: clamp(baseStyleChroma, minChroma, 90),
     };
   }
 
-  const isSemantic =
-    mood.categoryStrategy === 'semantic' ||
-    mood.categoryStrategy === 'semanticWarm' ||
-    mood.categoryStrategy === 'curated';
-
   let preferred: ReadonlyArray<readonly [CategoryKey, RawCategoryCandidate]>;
-  if (isSemantic) {
-    const noRedYellowIndigo = available.filter(
-      ([k]) => k !== 'red' && k !== 'yellow' && k !== 'indigo',
-    );
+  if (mood.categoryStrategy === 'curated') {
     const noRedYellow = available.filter(([k]) => k !== 'red' && k !== 'yellow');
-    preferred =
-      noRedYellowIndigo.length > 0
-        ? noRedYellowIndigo
-        : noRedYellow.length > 0
-          ? noRedYellow
-          : available;
-  } else if (mood.categoryStrategy === 'chromaticMono' || isIndustrial) {
-    const noIndigo = available.filter(([k]) => k !== 'indigo');
-    preferred = noIndigo.length > 0 ? noIndigo : available;
+    preferred = noRedYellow.length > 0 ? noRedYellow : available;
+  } else if (mood.categoryStrategy === 'chromaticMono') {
+    preferred = available;
   } else {
     const isMuddyYellowGreen = (h: number) => h >= 89 && h <= 112;
     const strict = available.filter(([k, c]) => {
-      if (k === 'indigo') return false;
       if (adoptedKeys.has('red') && k === 'red') return false;
       return !isMuddyYellowGreen(normalizeHue(c.targetHue));
     });
@@ -2781,7 +2797,7 @@ function pickAccentFromCandidates(
   }
 
   let picked = preferred[0][1];
-  if (mood.categoryStrategy === 'chromaticMono' || isIndustrial) {
+  if (mood.categoryStrategy === 'chromaticMono') {
     let bestChroma = -Infinity;
     for (const [, cand] of preferred) {
       if (cand.catChroma > bestChroma) {
@@ -3058,6 +3074,7 @@ export function rollFullTheme(
 
   const nextColors: ThemeState['colors'] = {
     ...theme.colors,
+    tabBarBackground: { light: null, dark: null },
     groupedBackground,
     secondaryGroupedBackground,
     tertiaryGroupedBackground,
@@ -3317,6 +3334,7 @@ export function rollFullTheme(
   const { hue: accentHue, chroma: accentChroma } = pickAccentFromCandidates(
     mood,
     seedHue,
+    seedChroma,
     baseStyleChroma,
     rawCandidates,
     adoptedKeys,
@@ -3441,7 +3459,6 @@ export function rollFullTheme(
   if (rollScope !== 'both') {
     const mergedColors: ThemeState['colors'] = { ...theme.colors };
     for (const key of ALL_KEYS) {
-      if (key === 'tabBarBackground') continue;
       mergedColors[key] = {
         ...theme.colors[key],
         [rollScope]: nextColors[key][rollScope],
