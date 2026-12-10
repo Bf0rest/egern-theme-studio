@@ -65,8 +65,8 @@ const PAGE_TITLE: Record<InteractiveTabId, string> = {
   settings: 'Appearance',
 };
 
-export const PHONE_LOGICAL_WIDTH = 402;
-export const PHONE_LOGICAL_HEIGHT = 874;
+export const PHONE_LOGICAL_WIDTH = 432;
+export const PHONE_LOGICAL_HEIGHT = 904;
 
 export function computeFitScale(availWidth: number, availHeight: number): number {
   const compact = availWidth < 600;
@@ -561,17 +561,27 @@ export function PhonePreview({
       >
         <TransformComponent>
           <div className="phone-shell-frame">
-            <div
-              className="phone-viewport"
-              style={phoneStyle}
-              role="region"
-              aria-label="Egern iPhone 实机预览"
-            >
+            <span className="phone-antenna phone-antenna--tl" aria-hidden="true" />
+            <span className="phone-antenna phone-antenna--tr" aria-hidden="true" />
+            <span className="phone-antenna phone-antenna--bl" aria-hidden="true" />
+            <span className="phone-antenna phone-antenna--br" aria-hidden="true" />
+
+            <div className="phone-shell-bezel">
+              <span className="phone-earpiece" aria-hidden="true" />
               <div
-                className={`phone-screen${scrolled ? ' is-scrolled' : ''}${isConnections ? ' is-root-bg' : ''}`}
-                ref={screenRef}
-                data-hover-token={hoverToken ?? undefined}
+                className="phone-viewport"
+                style={phoneStyle}
+                role="region"
+                aria-label="Egern iPhone 实机预览"
               >
+                <div className="phone-dynamic-island" aria-hidden="true">
+                  <span className="phone-dynamic-island-lens" />
+                </div>
+                <div
+                  className={`phone-screen${scrolled ? ' is-scrolled' : ''}${isConnections ? ' is-root-bg' : ''}`}
+                  ref={screenRef}
+                  data-hover-token={hoverToken ?? undefined}
+                >
                 <div className="phone-top-scrim" aria-hidden="true" />
 
                 <div className="phone-navbar">
@@ -669,6 +679,7 @@ export function PhonePreview({
                     );
                   })}
                 </nav>
+                </div>
               </div>
             </div>
           </div>

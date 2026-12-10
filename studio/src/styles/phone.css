@@ -24,63 +24,158 @@
 }
 
 .phone-canvas-stage .react-transform-component {
-  width: 402px;
-  height: 874px;
+  width: 432px;
+  height: 904px;
   overflow: visible;
 }
 
 .phone-shell-frame {
   position: relative;
-  width: 402px;
-  height: 874px;
+  width: 432px;
+  height: 904px;
   flex: none;
-  border-radius: 52px;
+  box-sizing: border-box;
+  border-radius: 67px;
+  padding: 4px;
+  background: linear-gradient(
+    145deg,
+    #4a4d55 0%,
+    #26282e 26%,
+    #3c3f47 52%,
+    #1d1f24 78%,
+    #34373e 100%
+  );
   box-shadow:
-    1.25px 0 0 -0.75px rgba(191, 191, 191, 1),
-    -1.25px 0 0 -0.75px rgba(191, 191, 191, 1),
-    0 0 0.3px 0.3px rgba(0, 0, 0, 0.5),
-    0 18px 48px 0 rgba(0, 0, 0, 0.45);
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 20px 46px -4px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 
-@media (prefers-color-scheme: light) {
-  .phone-shell-frame {
-    box-shadow:
-      0 0 0 1px rgba(0, 0, 0, 0.14),
-      0 14px 36px 0 rgba(0, 0, 0, 0.16);
-  }
-
-  .phone-shell-frame::after {
-    box-shadow:
-      0 0 0 1px inset rgba(0, 0, 0, 0.08),
-      0 2px 6px -2px inset rgba(0, 0, 0, 0.12);
-  }
-}
-
-.phone-shell-frame::after {
-  content: '';
+.phone-antenna {
   position: absolute;
-  inset: 0;
-  z-index: 40;
-  border-radius: inherit;
+  width: 4px;
+  height: 5px;
+  background: #6b7280;
+  opacity: 0.32;
   pointer-events: none;
-  box-shadow:
-    0 2px 0.2px -1.2px inset rgba(255, 255, 255, 0.2),
-    0 1px 1.5px -0.5px inset rgba(64, 64, 64, 1),
-    0 -1px 1.5px -0.5px inset rgba(64, 64, 64, 1),
-    0 4px 8px -4px inset rgba(34, 34, 34, 1),
-    0 -4px 8px -4px inset rgba(34, 34, 34, 1);
+  z-index: 2;
 }
 
-.phone-shell-frame .phone-viewport {
-  border-radius: 52px;
+.phone-antenna--tl {
+  left: 0;
+  top: 82px;
+}
+
+.phone-antenna--tr {
+  right: 0;
+  top: 82px;
+}
+
+.phone-antenna--bl {
+  left: 0;
+  bottom: 82px;
+}
+
+.phone-antenna--br {
+  right: 0;
+  bottom: 82px;
+}
+
+.phone-shell-bezel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 63px;
+  padding: 11px;
+  background: #08080a;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.phone-earpiece {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: #1c1c21;
+  box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
 }
 
 .phone-viewport {
   position: relative;
-  width: 100%;
-  height: 100%;
+  width: 402px;
+  height: 874px;
+  border-radius: 52px;
   overflow: hidden;
   background: var(--page-bg);
+}
+
+.phone-viewport::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 53px;
+  box-shadow: inset 0 0 0 1.5px #08080a;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.phone-dynamic-island {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120px;
+  height: 35px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: #000000;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 11px;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.phone-dynamic-island-lens {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    #3b4b7a 0%,
+    #101628 55%,
+    #05070e 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-color-scheme: light) {
+  .phone-shell-frame {
+    background: linear-gradient(
+      145deg,
+      #f3f4f6 0%,
+      #d4d7de 24%,
+      #eceef2 50%,
+      #c4c8d0 78%,
+      #e5e7eb 100%
+    );
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.14),
+      0 14px 34px -6px rgba(0, 0, 0, 0.2),
+      0 4px 12px rgba(0, 0, 0, 0.08),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+  }
+
+  .phone-antenna {
+    background: #9ca3af;
+  }
 }
 
 .phone-screen {
@@ -152,11 +247,11 @@
 
 .phone-top-scrim {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: -2px;
+  left: -2px;
+  right: -2px;
   z-index: 20;
-  height: var(--chrome-h);
+  height: calc(var(--chrome-h) + 2px);
   background: color-mix(in srgb, var(--page-bg) 94%, transparent);
   opacity: 0;
   transform: translate3d(0, 0, 0);
