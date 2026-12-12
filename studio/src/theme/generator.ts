@@ -577,6 +577,23 @@ function resolveToneWindow(
   return result;
 }
 
+/**
+ * 每轮在可行窗口里挑一个子窗口：让不同轮次的整体轻重不同（盘间差异），同时保留盘内阶梯。
+ * 位置随机、宽度固定，宽度越小盘内阶梯越平但盘间差异越大。
+ */
+function pickToneSubWindow(
+  surfaces: SurfaceContext,
+  mode: Mode,
+  needsWhiteIcon: boolean,
+): { lo: number; hi: number } | null {
+  const win = resolveToneWindow(surfaces, mode, needsWhiteIcon);
+  if (!win) return null;
+  const span = win.hi - win.lo;
+  const width = Math.min(span, mode === 'dark' ? 8.5 : 12);
+  const lo = win.lo + (span - width) * Math.random();
+  return { lo, hi: lo + width };
+}
+
 /** 把旧骨架区间里的 tone 线性映射进新窗口，保留各色之间的相对层次。 */
 function remapTone(
   tone: number,
@@ -656,6 +673,7 @@ function formatCategoryHexForHierarchy(
   surfaces: SurfaceContext,
   mode: Mode,
   enforceStrictRed = false,
+  toneWindowOverride?: { lo: number; hi: number } | null,
 ): string {
   const rawHue = normalizeHue(hue);
   const pushDarker = shouldPushDarker(surfaces.cardHex, mode);
@@ -663,7 +681,10 @@ function formatCategoryHexForHierarchy(
   const safeCardRatio = resolveReachableContrast(surfaces.cardHex, targetRatio, pushDarker);
   const safeTagRatio = resolveReachableContrast(surfaces.rootBgHex, tagMinRatio(mode), pushDarker);
   const needsWhiteIcon = mode === 'dark' && !pushDarker && TOOLS_WHITE_ICON_KEYS.has(key);
-  const toneWindow = resolveToneWindow(surfaces, mode, needsWhiteIcon);
+  const toneWindow =
+    toneWindowOverride === undefined
+      ? resolveToneWindow(surfaces, mode, needsWhiteIcon)
+      : toneWindowOverride;
   // 深色工具页白图标色若落入 DislikeAnalyzer 的黄绿弹跳区（89°–112°），会被强行弹到 tone 70 压低白图标对比；
   // 轻移到干净暖金（84°）或嫩叶绿（116°）即可保持鲜活同时守住 3.0:1 白图标对比。
   const safeHue =
@@ -3299,6 +3320,9 @@ export function rollFullThemeWithRecipe(
     mood.categoryStrategy === 'curated';
   const rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>> = {};
 
+  // 每轮一个彩度包络：环内色相不变、只改饱和/灰度，给语义类原型提供一条安全的变异轴
+  const rollChromaScale = 0.78 + Math.random() * 0.34;
+
   // Stage 1: 按当前原型策略原生生成所有未锁定分类槽位候选色。
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
@@ -3507,8 +3531,8 @@ export function rollFullThemeWithRecipe(
       const minChroma = key === 'red' ? 48 : 24;
       catChroma =
         key === 'yellow'
-          ? clamp(baseStyleChroma * band.chromaScale, 36, 64)
-          : clamp(baseStyleChroma * band.chromaScale, minChroma, 92);
+          ? clamp(baseStyleChroma * band.chromaScale * rollChromaScale, 30, 68)
+          : clamp(baseStyleChroma * band.chromaScale * rollChromaScale, minChroma, 92);
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
         band.toneOffset * 0.6;
@@ -3573,6 +3597,9 @@ export function rollFullThemeWithRecipe(
   nextColors.accent = accent;
 
   // Stage 3: 基于最终槽位施加各自层级约束（indigo 彩度、Tools 白图标上限）并求解最终 HEX。
+  // 每轮在可行窗口里挑一个子窗口：盘内保留阶梯，盘与盘之间整体轻重不同。
+  const darkSubWindow = pickToneSubWindow(darkSurfaces, 'dark', true);
+  const lightSubWindow = pickToneSubWindow(lightSurfaces, 'light', false);
   for (const key of CATEGORY_KEYS) {
     if (lockedKeys.has(key)) continue;
     const cand = rawCandidates[key];
@@ -3605,6 +3632,7 @@ export function rollFullThemeWithRecipe(
       darkSurfaces,
       'dark',
       enforceStrictRed,
+      darkSubWindow,
     );
     lightWorking[key] = formatCategoryHexForHierarchy(
       key,
@@ -3614,6 +3642,7 @@ export function rollFullThemeWithRecipe(
       lightSurfaces,
       'light',
       enforceStrictRed,
+      lightSubWindow,
     );
   }
 
