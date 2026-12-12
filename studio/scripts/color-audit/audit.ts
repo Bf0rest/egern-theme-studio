@@ -122,6 +122,33 @@ out.P2_roundTrip = {
   byStrategy: Object.fromEntries(Object.entries(rtByStrategy).map(([k, v]) => [k, { n: v.length, mean: +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) }])),
 };
 
+// ---------- P16 换一批的作用范围：只动分类色 ----------
+const PANEL_SCOPE_KEYS = [
+  'groupedBackground',
+  'background',
+  'secondaryGroupedBackground',
+  'tertiaryGroupedBackground',
+  'accent',
+];
+const scopeDeltas = rolled.map((r) => {
+  const p = generatePalette({
+    theme: r.theme, mode: 'dark', seedSource: 'custom', seedHex: r.recipe.seedHex,
+    surfaceStyle: r.recipe.surfaceStyle, paletteStrategy: r.recipe.paletteStrategy,
+    intensity: r.recipe.intensity, syncAccent: false, preserveSurfaces: true,
+    semanticLockKeys: [], lightnessShift: 0, chromaShift: 0,
+    locks: createPresetLocks(false), variation: 987_654,
+  }) as any;
+  return Math.max(
+    ...PANEL_SCOPE_KEYS.map((k) =>
+      p[k]?.dark ? dE(String(r.theme.colors[k as keyof typeof r.theme.colors].dark), String(p[k].dark)) : 0,
+    ),
+  );
+});
+out.P16_panelScope = {
+  note: '换一批（preserveSurfaces + 不联动 accent）后，结构层与 accent 的变化量',
+  maxDeltaE: +Math.max(...scopeDeltas).toFixed(2),
+};
+
 // ---------- P3 不同原型进配色器后是否收敛成同一张脸 ----------
 // 面板首帧现在按 roll 锚点复现，P3 必须用同一条路径测量
 const panel = rolled.map((r) => gen(r, 0, { slotAnchors: r.recipe.slotAnchors }));
@@ -368,6 +395,7 @@ out.P14_rollFaces = {
 
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
+  { metric: 'P16_panelScope.maxDeltaE', target: '= 0', value: out.P16_panelScope.maxDeltaE, pass: out.P16_panelScope.maxDeltaE === 0 },
   { metric: 'P2_roundTrip.mean', target: '≤ 8', value: out.P2_roundTrip.mean, pass: out.P2_roundTrip.mean <= 8 },
   { metric: 'P3_panelDistinct.clusterCount', target: `≥ ${MOODS - 2}`, value: out.P3_panelDistinct.clusterCount, pass: out.P3_panelDistinct.clusterCount >= MOODS - 2 },
   // 语义走廊宽 18–25°、红绿锚点固定，±10° 平移是物理上限；目标按可达值定

@@ -266,6 +266,10 @@
       }
     }
   },
+  "P16_panelScope": {
+    "note": "换一批（preserveSurfaces + 不联动 accent）后，结构层与 accent 的变化量",
+    "maxDeltaE": 0
+  },
   "P3_panelDistinct": {
     "clusterCount": 30,
     "biggestCluster": 1,
@@ -568,6 +572,12 @@
   "acceptance": {
     "pass": false,
     "checks": [
+      {
+        "metric": "P16_panelScope.maxDeltaE",
+        "target": "= 0",
+        "value": 0,
+        "pass": true
+      },
       {
         "metric": "P2_roundTrip.mean",
         "target": "≤ 8",

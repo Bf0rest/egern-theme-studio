@@ -54,7 +54,7 @@ export function createDefaultGeneratorControls(): GeneratorControlsState {
     surfaceStyle: 'keep',
     paletteStrategy: 'semantic',
     intensity: 'balanced',
-    syncAccent: true,
+    syncAccent: false,
     lockRedSemantic: true,
     lockGreenSemantic: true,
     lightnessShift: 0,
@@ -289,7 +289,8 @@ export function GeneratorPanel({
   const handleRoll = () => {
     const nextVariation = Math.floor(Math.random() * 1_000_000) + 1;
     onChangeControls({ variation: nextVariation });
-    applyPalette({ variation: nextVariation, preserveSurfaces: false });
+    // 换一批只换 9 个分类色：结构层与 accent 是用户满意度的来源，默认不动
+    applyPalette({ variation: nextVariation, preserveSurfaces: true, syncAccent: false });
   };
 
   const rollHint =
