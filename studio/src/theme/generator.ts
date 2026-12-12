@@ -60,6 +60,8 @@ export interface SlotAnchors {
   /** 这些锚点属于哪个配方；只有策略/浓淡都没变时才拿来复现 */
   paletteStrategy: PaletteStrategy;
   intensity: PaletteIntensity;
+  /** 生成这些锚点时的表面指纹；表面被手改过就必须作废锚点 */
+  surfacesHash: string;
   dark: Partial<Record<CategoryKey, SlotAnchor>>;
   light: Partial<Record<CategoryKey, SlotAnchor>>;
 }
@@ -409,6 +411,27 @@ function resolveSurfaceContext(theme: ThemeState, mode: Mode): SurfaceContext {
     normalizeHex(theme.colors.tertiaryGroupedBackground[mode] ?? '') ??
     defaultTertiary;
   return { cardHex, rootBgHex, tertiaryHex };
+}
+
+/** 参与可读性求解的 4 个表面；任一被手改，旧锚点就不再适用 */
+export function surfaceFingerprint(colors: ThemeState['colors']): string {
+  const keys = [
+    'groupedBackground',
+    'background',
+    'secondaryGroupedBackground',
+    'tertiaryGroupedBackground',
+  ] as const;
+  const joined = keys
+    .map(
+      (key) =>
+        `${key}=${normalizeHex(colors[key].light ?? '') ?? '-'}/${normalizeHex(colors[key].dark ?? '') ?? '-'}`,
+    )
+    .join(';');
+  let hash = 5381;
+  for (let i = 0; i < joined.length; i += 1) {
+    hash = ((hash * 33) ^ joined.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
 }
 
 function safeLighter(tone: number, ratio: number, fallback: number): number {
@@ -1713,6 +1736,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     slotAnchors &&
     slotAnchors.paletteStrategy === paletteStrategy &&
     slotAnchors.intensity === intensity &&
+    slotAnchors.surfacesHash === surfaceFingerprint(theme.colors) &&
     variation === 0 &&
     lightnessShift === 0 &&
     chromaShift === 0
@@ -3212,6 +3236,7 @@ function moodToRecipeSnapshot(
     ? {
         paletteStrategy,
         intensity,
+        surfacesHash: surfaceFingerprint(colors),
         dark: Object.fromEntries(
           CATEGORY_KEYS.map((key) => {
             const hct = Hct.fromInt(safeArgb(String(colors[key].dark)));

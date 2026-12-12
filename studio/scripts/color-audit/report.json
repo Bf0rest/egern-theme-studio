@@ -270,6 +270,20 @@
     "note": "换一批（preserveSurfaces + 不联动 accent）后，结构层与 accent 的变化量",
     "maxDeltaE": 0
   },
+  "P17_anchorSurfaceGuard": {
+    "note": "手改 background/卡片后，面板首帧必须重新求解（ΔE>0）且白图标仍达标",
+    "delta": {
+      "n": 30,
+      "min": 4.3,
+      "p10": 7,
+      "p50": 17.3,
+      "p90": 37.4,
+      "max": 61.5,
+      "mean": 19.8,
+      "sd": 13.8
+    },
+    "minWhiteIconContrast": 2.22
+  },
   "P3_panelDistinct": {
     "clusterCount": 30,
     "biggestCluster": 1,
@@ -572,6 +586,18 @@
   "acceptance": {
     "pass": false,
     "checks": [
+      {
+        "metric": "P17.delta.p50",
+        "target": "≥ 3（锚点已作废）",
+        "value": 17.3,
+        "pass": true
+      },
+      {
+        "metric": "P17.minWhiteIconContrast",
+        "target": "≥ 2.2",
+        "value": 2.22,
+        "pass": true
+      },
       {
         "metric": "P16_panelScope.maxDeltaE",
         "target": "= 0",

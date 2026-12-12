@@ -149,6 +149,47 @@ out.P16_panelScope = {
   maxDeltaE: +Math.max(...scopeDeltas).toFixed(2),
 };
 
+// ---------- P17 手改表面后，首帧不得复用旧锚点 ----------
+const EDITED_SURFACES = {
+  background: { light: '#EFE6D8', dark: '#221E1A' },
+  secondaryGroupedBackground: { light: '#FBF4EA', dark: '#2A2521' },
+};
+const p17 = rolled.slice(0, 30).map((r) => {
+  const edited = {
+    ...r.theme,
+    colors: { ...r.theme.colors, ...EDITED_SURFACES },
+  } as any;
+  const p = generatePalette({
+    theme: edited,
+    mode: 'dark',
+    seedSource: 'custom',
+    seedHex: r.recipe.seedHex,
+    surfaceStyle: r.recipe.surfaceStyle,
+    paletteStrategy: r.recipe.paletteStrategy,
+    intensity: r.recipe.intensity,
+    syncAccent: false,
+    preserveSurfaces: true,
+    semanticLockKeys: [],
+    lightnessShift: 0,
+    chromaShift: 0,
+    locks: createPresetLocks(false),
+    variation: 0,
+    slotAnchors: r.recipe.slotAnchors,
+  } as any) as any;
+  const delta = paletteDelta(r.theme.colors as any, p, 'dark');
+  const icon = Math.min(
+    ...WHITE_ICON_KEYS.map((k) => contrast('#FFFFFF', String(p[k].dark))),
+  );
+  return { delta, icon };
+});
+const p17Delta = stat(p17.map((x) => x.delta));
+const p17Icon = Math.min(...p17.map((x) => x.icon));
+out.P17_anchorSurfaceGuard = {
+  note: '手改 background/卡片后，面板首帧必须重新求解（ΔE>0）且白图标仍达标',
+  delta: p17Delta,
+  minWhiteIconContrast: +p17Icon.toFixed(2),
+};
+
 // ---------- P3 不同原型进配色器后是否收敛成同一张脸 ----------
 // 面板首帧现在按 roll 锚点复现，P3 必须用同一条路径测量
 const panel = rolled.map((r) => gen(r, 0, { slotAnchors: r.recipe.slotAnchors }));
@@ -395,6 +436,8 @@ out.P14_rollFaces = {
 
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
+  { metric: 'P17.delta.p50', target: '≥ 3（锚点已作废）', value: p17Delta.p50, pass: p17Delta.p50 >= 3 },
+  { metric: 'P17.minWhiteIconContrast', target: '≥ 2.2', value: +p17Icon.toFixed(2), pass: p17Icon >= 2.2 },
   { metric: 'P16_panelScope.maxDeltaE', target: '= 0', value: out.P16_panelScope.maxDeltaE, pass: out.P16_panelScope.maxDeltaE === 0 },
   { metric: 'P2_roundTrip.mean', target: '≤ 8', value: out.P2_roundTrip.mean, pass: out.P2_roundTrip.mean <= 8 },
   { metric: 'P3_panelDistinct.clusterCount', target: `≥ ${MOODS - 2}`, value: out.P3_panelDistinct.clusterCount, pass: out.P3_panelDistinct.clusterCount >= MOODS - 2 },
