@@ -330,8 +330,12 @@ export function GeneratorPanel({
                   return;
                 }
                 if (next === 'background') {
-                  onChangeControls({ seedSource: next });
-                  applyPalette({ seedSource: next, preserveSurfaces: false });
+                  onChangeControls({ seedSource: next, surfaceStyle: 'keep' });
+                  applyPalette({
+                    seedSource: next,
+                    surfaceStyle: 'keep',
+                    preserveSurfaces: true,
+                  });
                   return;
                 }
                 onChangeControls(
@@ -388,8 +392,29 @@ export function GeneratorPanel({
               value={surfaceStyle}
               onValueChange={(value) => {
                 const next = value as SurfaceStyle;
+                if (next === 'keep') {
+                  onChangeControls({ surfaceStyle: next });
+                  return;
+                }
+                if (seedSource === 'background') {
+                  const currentBg =
+                    theme.colors.groupedBackground[mode] ??
+                    theme.colors.secondaryGroupedBackground[mode] ??
+                    resolvedSeed;
+                  onChangeControls({
+                    seedSource: 'custom',
+                    customSeed: currentBg,
+                    surfaceStyle: next,
+                  });
+                  applyPalette({
+                    seedSource: 'custom',
+                    seedHex: currentBg,
+                    surfaceStyle: next,
+                    preserveSurfaces: false,
+                  });
+                  return;
+                }
                 onChangeControls({ surfaceStyle: next });
-                if (next === 'keep') return;
                 applyPalette({
                   surfaceStyle: next,
                   preserveSurfaces: false,
