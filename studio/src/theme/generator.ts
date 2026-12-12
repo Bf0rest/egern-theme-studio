@@ -1462,7 +1462,8 @@ function deriveSurfacesForStyle(
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
       };
     }
-    const chroma = 10 + r2 * 10;
+    const darkMidSoft = (profile.darkSurfaceChroma[0] + profile.darkSurfaceChroma[1]) / 2;
+    const chroma = clamp(darkMidSoft * 0.45, 2.5, 10) + r2 * 2;
     // 雾纸档页面保持柔和明度，卡片明度由暖白常量固定（不再随 r2 下探）
     const pageTone = clamp(88 + Math.round(r1 * 6 + lightnessShift * 0.15), 86, 95);
     const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 83, 91);
@@ -1488,8 +1489,9 @@ function deriveSurfacesForStyle(
     };
   }
 
-  const chromaRange = profile.lightSurfaceChroma;
-  const chroma = chromaRange[0] + 3 + r2 * (chromaRange[1] - chromaRange[0] + 6);
+  // 双模联动：浅色页面彩度由深色档推导（同一彩度在高明度上会显得浓得多）
+  const darkMid = (profile.darkSurfaceChroma[0] + profile.darkSurfaceChroma[1]) / 2;
+  const chroma = clamp(darkMid * 0.38, 1.8, 8.5) + r2 * 1.5;
   const pageTone = clamp(88 + Math.round(r1 * 7 + lightnessShift * 0.15), 86, 96);
   const cardTone = clamp(pageTone + 5 + Math.round(r2 * 2), 97.5, 100);
   const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 84, 92);
@@ -3182,7 +3184,11 @@ export function rollFullThemeWithRecipe(
         mood.id === 'tetradicHarmony');
     const useInvertedPastel = pastelInvertEligible && Math.random() < 0.38;
 
-    let effectiveLightPageChroma = lightSurfaceChroma;
+    // 双模联动：浅色页面底的彩度由深色档推导，而不是各画各的。
+    // 同一组彩度搬到高明度会显得浓得多（深色 L*≈9 的 C*19 看起来是"深底微染"，
+    // 浅色 L*≈92 的 C*19 就是一片彩色壁纸），所以浅色取深色的 ~0.38 并封顶。
+    const linkedLightChroma = clamp(darkSurfaceChroma * 0.38, 1.8, 8.5);
+    let effectiveLightPageChroma = linkedLightChroma;
     if (mood.surfaceMode === 'whitePageInverted' || useInvertedPastel) {
       // 极简白纸 / 反转粉彩卡：浅色纯白页面 + 干净冷彩/淡灰卡片 + 更沉内格轨道
       lightGroupedTone = 100;
@@ -3190,8 +3196,8 @@ export function rollFullThemeWithRecipe(
       lightTertiaryTone = Math.round(randomRange(87, 90));
       lightCustomBgTone = lightCardTone;
       effectiveLightPageChroma = useInvertedPastel
-        ? Math.max(lightSurfaceChroma, randomRange(10, 18))
-        : lightSurfaceChroma;
+        ? Math.max(linkedLightChroma, randomRange(6, 10))
+        : linkedLightChroma;
     } else {
       // 常规浅色底面：高彩原型适度下探页面明度与彩度，让马卡龙/冰蓝/樱粉/薄荷在浅色模式下真正显色，卡片保持干净透白
       const vibrantLightPage =
@@ -3203,8 +3209,8 @@ export function rollFullThemeWithRecipe(
         ? clamp(rawGrouped - Math.round(randomRange(1, 5)), 86, 94)
         : rawGrouped;
       effectiveLightPageChroma = vibrantLightPage
-        ? lightSurfaceChroma * randomRange(1.05, 1.45)
-        : lightSurfaceChroma;
+        ? linkedLightChroma * randomRange(1.0, 1.15)
+        : linkedLightChroma;
       lightCardTone = clamp(
         lightGroupedTone + Math.round(randomRange(mood.lightCardGap[0], mood.lightCardGap[1])),
         97.5,

@@ -407,8 +407,8 @@
       "n": 1620,
       "min": 14.6,
       "p10": 27.7,
-      "p50": 37.3,
-      "p90": 43.9,
+      "p50": 37.4,
+      "p90": 44.1,
       "max": 50.5,
       "mean": 36.8,
       "sd": 5.8
@@ -546,6 +546,10 @@
     "toneMeanSpread": 2.7,
     "archetypesUnder3Looks": 4,
     "archetypesMedianPairUnder8": 0,
+    "lightPageChroma": {
+      "p50": 5,
+      "p90": 12.1
+    },
     "globalMedianPair": 18.3,
     "fullScreenBg": {
       "equalsCard": 1,
@@ -613,6 +617,12 @@
         "target": "≤ 0.30",
         "value": 0.37,
         "pass": false
+      },
+      {
+        "metric": "P14.lightPageChroma.p50",
+        "target": "≤ 6",
+        "value": 5,
+        "pass": true
       },
       {
         "metric": "P14.globalMedianPair",

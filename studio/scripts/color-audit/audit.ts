@@ -287,7 +287,7 @@ out.P10_mono = {
 
 // ---------- P14 一键配色的"脸"：每原型 10 次 + 全局去重 ----------
 const BAGS = 10;
-const rollRows: Array<{ mood: string; cols: string[]; toneMean: number; bgC: number; bgEqualsCard: number }> = [];
+const rollRows: Array<{ mood: string; cols: string[]; toneMean: number; bgC: number; bgEqualsCard: number; lightPageC: number }> = [];
 for (let i = 0; i < BAGS * 30; i++) {
   const r = rollFullThemeWithRecipe(
     createPresetTheme(), createPresetLocks(false),
@@ -304,6 +304,7 @@ for (let i = 0; i < BAGS * 30; i++) {
     toneMean: cols.reduce((acc: number, c: string) => acc + mcu.Hct.fromInt(mcu.argbFromHex(c)).tone, 0) / cols.length,
     bgC: Math.hypot(bgLab[1], bgLab[2]),
     bgEqualsCard: bgLight === cardLight ? 1 : 0,
+    lightPageC: (() => { const l = lab(String(r.theme.colors.groupedBackground.light)); return Math.hypot(l[1], l[2]); })(),
   });
 }
 const clusterBy = (rows: Array<{ cols: string[] }>, thr: number) => {
@@ -338,6 +339,10 @@ out.P14_rollFaces = {
   archetypesUnder3Looks: perMoodLooks.filter((p) => p.looks <= 2).length,
   // 传递闭包会把"链式相邻"都并成一簇，簇数会低估；两两中位 ΔE 才是"这两轮像不像"的直接答案
   archetypesMedianPairUnder8: perMoodLooks.filter((p) => p.medianPair < 8).length,
+  lightPageChroma: {
+    p50: +[...rollRows.map((r) => r.lightPageC)].sort((a, b) => a - b)[Math.floor(rollRows.length / 2)].toFixed(1),
+    p90: +[...rollRows.map((r) => r.lightPageC)].sort((a, b) => a - b)[Math.floor(rollRows.length * 0.9)].toFixed(1),
+  },
   globalMedianPair: +([...perMoodLooks.map((p) => p.medianPair)].sort((a, b) => a - b)[Math.floor(perMoodLooks.length / 2)]).toFixed(1),
   fullScreenBg: {
     equalsCard: +(rollRows.reduce((acc, r) => acc + r.bgEqualsCard, 0) / rollRows.length).toFixed(2),
@@ -361,6 +366,8 @@ const ACCEPTANCE = [
   { metric: 'P7.whiteIconViolations', target: '0', value: out.P7_toneWindows.whiteIconViolations.count, pass: violations === 0 },
   { metric: 'P10_mono.looksAt10.median', target: '≥ 6（单色系盘内可辨色）', value: median(monoRows.map((r) => r.looks10)), pass: median(monoRows.map((r) => r.looks10)) >= 6 },
   { metric: 'P14.repeatRate', target: '≤ 0.30', value: out.P14_rollFaces.repeatRate, pass: out.P14_rollFaces.repeatRate <= 0.3 },
+  // 双模联动：浅色页面彩度由深色推导，避免高明度上的一片彩色壁纸
+  { metric: 'P14.lightPageChroma.p50', target: '≤ 6', value: out.P14_rollFaces.lightPageChroma.p50, pass: out.P14_rollFaces.lightPageChroma.p50 <= 6 },
   { metric: 'P14.globalMedianPair', target: '≥ 10', value: out.P14_rollFaces.globalMedianPair, pass: out.P14_rollFaces.globalMedianPair >= 10 },
   { metric: 'P14.archetypesUnder3Looks', target: '≤ 4', value: out.P14_rollFaces.archetypesUnder3Looks, pass: out.P14_rollFaces.archetypesUnder3Looks <= 4 },
   // 深色可行窗口实测只有 ~8.5 点（由 tag 3.0 绑定），盘间均值跨度 ≥8 与盘内 8 点阶梯互斥；
