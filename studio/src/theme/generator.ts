@@ -5,82 +5,125 @@ import {
   DislikeAnalyzer,
   Hct,
   hexFromArgb,
-  SchemeContent,
-  SchemeExpressive,
-  SchemeFidelity,
-  SchemeFruitSalad,
-  SchemeNeutral,
-  SchemeRainbow,
-  SchemeTonalSpot,
-  SchemeVibrant,
   TemperatureCache,
 } from '@material/material-color-utilities';
-import type { DynamicScheme } from '@material/material-color-utilities';
 import type {
   BackgroundModes,
   CategoryKey,
   Mode,
   ModeColor,
-  NonStructureKey,
-  SurfaceAnchorKey,
   ThemeLocks,
   ThemeState,
   ThemeSyncs,
   TokenKey,
 } from './model';
-import { ALL_KEYS, CATEGORY_KEYS, DEFAULT_BACKGROUND, normalizeHex } from './model';
+import {
+  ALL_KEYS,
+  CATEGORY_KEYS,
+  createPresetTheme,
+  DEFAULT_BACKGROUND,
+  normalizeHex,
+} from './model';
 import { contrastRatio } from '../lib/color';
 
 export type RollScope = 'both' | 'dark' | 'light';
-
-export type GeneratorStrategy = 'semantic' | 'custom';
-export type SemanticStyle = 'balanced' | 'soft' | 'vivid' | 'colorblind';
-export type MaterialSchemeVariant =
-  | 'tonalSpot'
-  | 'expressive'
-  | 'content'
-  | 'rainbow'
-  | 'neutral'
-  | 'monochromatic'
+export type SeedSource = 'custom' | 'background' | 'random';
+export type SurfaceStyle =
+  | 'keep'
+  | 'standard'
+  | 'highContrast'
+  | 'softMist'
+  | 'vividGlass';
+export type PaletteStrategy =
+  | 'semantic'
+  | 'analogous'
+  | 'chromaticMono'
   | 'triadic'
   | 'splitComplementary'
-  | 'poline';
-export type MaterialContrastLevel = 0 | 0.5 | 1;
-export type GeneratorAnchor = 'seed' | SurfaceAnchorKey | NonStructureKey;
-
-type InternalMaterialScheme =
-  | 'tonalSpot'
-  | 'vibrant'
-  | 'expressive'
-  | 'content'
-  | 'fidelity'
-  | 'fruitSalad'
-  | 'rainbow'
-  | 'neutral';
-
+  | 'warmCool'
+  | 'poline'
+  | 'industrial'
+  | 'colorblind';
+export type PaletteIntensity = 'soft' | 'balanced' | 'vivid';
+export type SemanticStyle = PaletteIntensity | 'colorblind';
 export type CustomSemanticLockKey = 'red' | 'green';
+
+export interface ThemeRecipeSnapshot {
+  seedSource: SeedSource;
+  seedHex: string;
+  surfaceStyle: SurfaceStyle;
+  paletteStrategy: PaletteStrategy;
+  intensity: PaletteIntensity;
+}
 
 export interface GenerateInput {
   theme: ThemeState;
   mode: Mode;
-  strategy: GeneratorStrategy;
-  sourceHex: string;
-  anchorCategory?: CategoryKey | null;
-  anchorSurface?: SurfaceAnchorKey | null;
-  includeAccent?: boolean;
+  seedSource: SeedSource;
+  seedHex: string;
+  surfaceStyle: SurfaceStyle;
+  paletteStrategy: PaletteStrategy;
+  intensity: PaletteIntensity;
+  syncAccent: boolean;
+  preserveSurfaces?: boolean;
   semanticLockKeys?: ReadonlyArray<CustomSemanticLockKey>;
-  semanticStyle: SemanticStyle;
-  materialVariant: MaterialSchemeVariant;
-  contrastLevel: MaterialContrastLevel;
   lightnessShift: number;
   chromaShift: number;
   locks: ThemeLocks;
   variation: number;
 }
 
-export type GeneratedPalette = Partial<
-  Record<Exclude<TokenKey, 'tabBarBackground'>, Partial<ModeColor>>
->;
+export type GeneratedPalette = Partial<Record<TokenKey, Partial<ModeColor>>>;
+
+export interface RollThemeResult {
+  theme: ThemeState;
+  recipe: ThemeRecipeSnapshot;
+  moodId: string;
+}
+
+interface IntensityProfile {
+  baseChroma: number;
+  accentChroma: number;
+  minCatChroma: number;
+  maxCatChroma: number;
+  darkSurfaceChroma: readonly [number, number];
+  lightSurfaceChroma: readonly [number, number];
+  vividDarkSurfaceChroma: readonly [number, number];
+  vividLightSurfaceChroma: readonly [number, number];
+}
+
+const INTENSITY_PROFILES: Record<PaletteIntensity, IntensityProfile> = {
+  soft: {
+    baseChroma: 38,
+    accentChroma: 44,
+    minCatChroma: 18,
+    maxCatChroma: 62,
+    darkSurfaceChroma: [5, 10],
+    lightSurfaceChroma: [4, 9],
+    vividDarkSurfaceChroma: [32, 46],
+    vividLightSurfaceChroma: [24, 38],
+  },
+  balanced: {
+    baseChroma: 58,
+    accentChroma: 64,
+    minCatChroma: 24,
+    maxCatChroma: 88,
+    darkSurfaceChroma: [8, 16],
+    lightSurfaceChroma: [7, 14],
+    vividDarkSurfaceChroma: [44, 62],
+    vividLightSurfaceChroma: [34, 52],
+  },
+  vivid: {
+    baseChroma: 74,
+    accentChroma: 80,
+    minCatChroma: 32,
+    maxCatChroma: 92,
+    darkSurfaceChroma: [12, 22],
+    lightSurfaceChroma: [10, 18],
+    vividDarkSurfaceChroma: [54, 74],
+    vividLightSurfaceChroma: [42, 62],
+  },
+};
 
 interface SemanticStyleConfig {
   chroma: number;
@@ -214,10 +257,7 @@ const DNS_PIE_PAIRS: ReadonlyArray<readonly [CategoryKey, CategoryKey]> = [
   ['orange', 'blue'],
 ];
 
-const SLOT_HUE_SPREADS = [0, -14, 14, 0, -14, 14, 0, -14, 14] as const;
 const SLOT_CHROMA_SCALES = [1, 0.92, 0.86, 1.04, 0.9, 1.08, 0.96, 0.88, 1.02] as const;
-const MONO_HUE_OFFSETS = [0, -3, 3, -2, 2, -4, 4, -1, 1] as const;
-const MONO_CHROMA_SCALES = [1.0, 0.82, 0.72, 1.1, 0.62, 0.96, 0.52, 0.88, 0.76] as const;
 
 // 9 槽位对比度阶梯（在目标对比度基础上正向递增，保证相邻色块清晰区分且永不低于目标档位）
 const MULTI_HUE_CONTRAST_STEPS = [0, 0.55, 0.2, 0.85, 0.35, 0.7, 0.1, 0.95, 0.45] as const;
@@ -228,17 +268,9 @@ const TRIADIC_LEG_ORDER = [0, 1, 2, 0, 1, 2, 0, 1, 2] as const;
 const TRIADIC_SPREADS = [0, 0, 0, -12, -12, -12, 12, 12, 12] as const;
 const SPLIT_COMP_LEG_ORDER = [0, 1, 2, 0, 2, 1, 0, 1, 2] as const;
 const SPLIT_COMP_SPREADS = [0, -8, 8, -14, -10, 14, 14, 10, -6] as const;
-const ANALOGOUS_HUE_SLOTS = [-46, 22, -16, 48, -32, 34, -4, 62, 10] as const;
 const ANALOGOUS_TONE_SLOTS = [0, 3, -2, 4, -1, 2, -2, 3, 1] as const;
 const INDUSTRIAL_TONE_SLOTS = [0, 8, -4, 5, -6, 10, -2, 4, 7] as const;
 const INDUSTRIAL_CHROMA_MULT = [1.1, 0.55, 0.9, 0.45, 0.8, 0.35, 1.0, 0.6, 0.75] as const;
-
-/** Adobe Leonardo 式目标对比度档位映射（WCAG AA / AA+ / AAA）。 */
-const LEONARDO_CONTRAST_TARGETS: Record<MaterialContrastLevel, number> = {
-  0: 4.5,
-  0.5: 6.0,
-  1: 7.5,
-};
 
 function pseudoRandom(seed: string, index: number): number {
   let hash = 2166136261;
@@ -355,33 +387,6 @@ function resolveSurfaceContext(theme: ThemeState, mode: Mode): SurfaceContext {
     normalizeHex(theme.colors.tertiaryGroupedBackground[mode] ?? '') ??
     defaultTertiary;
   return { cardHex, rootBgHex, tertiaryHex };
-}
-
-function buildMaterialScheme(
-  variant: InternalMaterialScheme,
-  sourceHct: Hct,
-  isDark: boolean,
-  contrastLevel: MaterialContrastLevel,
-): DynamicScheme {
-  switch (variant) {
-    case 'vibrant':
-      return new SchemeVibrant(sourceHct, isDark, contrastLevel);
-    case 'expressive':
-      return new SchemeExpressive(sourceHct, isDark, contrastLevel);
-    case 'content':
-      return new SchemeContent(sourceHct, isDark, contrastLevel);
-    case 'fidelity':
-      return new SchemeFidelity(sourceHct, isDark, contrastLevel);
-    case 'fruitSalad':
-      return new SchemeFruitSalad(sourceHct, isDark, contrastLevel);
-    case 'rainbow':
-      return new SchemeRainbow(sourceHct, isDark, contrastLevel);
-    case 'neutral':
-      return new SchemeNeutral(sourceHct, isDark, contrastLevel);
-    case 'tonalSpot':
-    default:
-      return new SchemeTonalSpot(sourceHct, isDark, contrastLevel);
-  }
 }
 
 function safeLighter(tone: number, ratio: number, fallback: number): number {
@@ -1109,195 +1114,119 @@ function generateSemanticColor(
 }
 
 /**
- * 池三（生成器 · 自定义）：
- * 以基准色（Anchor / Seed）为源色，按选定正统算法（Material 3 / Triadic / Split-Complementary / Poline）
- * 计算色相与彩度，再由 Adobe Leonardo 式目标对比度求解器针对当前真实层级表面精准反推 HCT tone。
+ * 按底面质感（标准微染 / 极简反差 / 柔和雾纸 / 鲜艳玻璃）与主色相派生完整三层表面。
+ * variation === 0 时取居中的确定性阶梯，Roll 时在安全区间内产生细腻变化。
  */
-function generateCustomSlotColor(
-  key: CategoryKey,
-  slot: number,
+function deriveSurfacesForStyle(
+  surfaceStyle: Exclude<SurfaceStyle, 'keep'>,
+  surfaceHue: number,
   mode: Mode,
-  sourceHct: Hct,
-  variant: MaterialSchemeVariant,
-  scheme: DynamicScheme | null,
-  analogousSet: readonly Hct[],
-  polinePoints: ReadonlyArray<{ hue: number; chroma: number; toneShift: number }>,
-  surfaces: SurfaceContext,
-  contrastLevel: MaterialContrastLevel,
-  lightnessShift: number,
-  chromaShift: number,
+  intensity: PaletteIntensity,
   variation: number,
-): string {
-  const chromaMult = 1 + chromaShift / 100;
-  const baseTargetRatio = LEONARDO_CONTRAST_TARGETS[contrastLevel];
-  const hueJitter =
-    variation === 0
-      ? 0
-      : (pseudoRandom(`cust:h:${key}:${mode}:${variant}`, variation + 37) - 0.5) * 10;
-  const chromaJitter =
-    variation === 0
-      ? 0
-      : (pseudoRandom(`cust:c:${key}:${mode}:${variant}`, variation + 23) - 0.5) * 8;
-
-  let hue = sourceHct.hue;
-  let chroma = Math.max(sourceHct.chroma, 38);
-  let slotContrastStep: number = MULTI_HUE_CONTRAST_STEPS[slot];
-
-  if (variant === 'monochromatic') {
-    hue = normalizeHue(sourceHct.hue + MONO_HUE_OFFSETS[slot] + hueJitter * 0.4);
-    const baseChroma = Math.max(sourceHct.chroma * 0.9, 34);
-    chroma = Math.max(6, (baseChroma * MONO_CHROMA_SCALES[slot] + chromaJitter) * chromaMult);
-    slotContrastStep = MONO_CONTRAST_STEPS[slot];
-  } else if (variant === 'triadic') {
-    const leg = TRIADIC_LEG_ORDER[slot];
-    hue = normalizeHue(sourceHct.hue + leg * 120 + TRIADIC_SPREADS[slot] + hueJitter * 0.6);
-    const baseChroma = Math.max(sourceHct.chroma, 46);
-    chroma = clamp((baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult, 24, 92);
-  } else if (variant === 'splitComplementary') {
-    const leg = SPLIT_COMP_LEG_ORDER[slot];
-    const legAngle = leg === 0 ? 0 : leg === 1 ? 150 : 210;
-    hue = normalizeHue(sourceHct.hue + legAngle + SPLIT_COMP_SPREADS[slot] + hueJitter * 0.6);
-    const baseChroma = Math.max(sourceHct.chroma, 48);
-    chroma = clamp((baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult, 26, 92);
-  } else if (variant === 'poline') {
-    const pt = polinePoints[slot];
-    hue = normalizeHue(pt.hue + hueJitter * 0.5);
-    chroma = clamp((pt.chroma + chromaJitter * 0.6) * chromaMult, 24, 92);
-    slotContrastStep = clamp((pt.toneShift + 5) * 0.1, 0, 1.15);
-  } else if (variant === 'neutral' && scheme) {
-    const palettes = [
-      scheme.primaryPalette,
-      scheme.secondaryPalette,
-      scheme.neutralVariantPalette,
-    ];
-    const palette = palettes[slot % palettes.length];
-    hue = normalizeHue(palette.hue + hueJitter * 0.5);
-    chroma = Math.max(4, (Math.max(palette.chroma, 10) + chromaJitter * 0.4) * chromaMult);
-    slotContrastStep = MONO_CONTRAST_STEPS[slot];
-  } else if (variant === 'content' && scheme) {
-    const picked = analogousSet[slot % analogousSet.length] ?? scheme.sourceColorHct;
-    hue = normalizeHue(picked.hue + hueJitter * 0.6);
-    const fidelityBias = variation % 2 === 1;
-    const baseChroma = Math.max(
-      fidelityBias ? scheme.primaryPalette.chroma : scheme.secondaryPalette.chroma * 1.4,
-      picked.chroma * 0.85,
-      30,
-    );
-    chroma = Math.max(10, (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult);
-  } else if (scheme) {
-    const palettes = [
-      scheme.primaryPalette,
-      scheme.secondaryPalette,
-      scheme.tertiaryPalette,
-    ];
-    const groupIndex = Math.floor(slot / 3) % palettes.length;
-    const palette = palettes[groupIndex];
-    const spreadScale =
-      variant === 'rainbow' ? 1.45 : variant === 'expressive' ? 1.25 : 1;
-    hue = normalizeHue(
-      palette.hue + SLOT_HUE_SPREADS[slot] * spreadScale + hueJitter,
-    );
-    const baseChroma = Math.max(palette.chroma, variant === 'tonalSpot' ? 30 : 40);
-    chroma = Math.max(
-      12,
-      (baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult,
-    );
-  }
-
-  return formatHctHexAtTargetContrast(
-    key,
-    hue,
-    chroma,
-    surfaces,
-    baseTargetRatio + slotContrastStep,
-    mode,
-    lightnessShift,
-  );
-}
-
-/**
- * 自定义模式下未指定 `accent` 为基准色时，按当前所选算法同步生成和谐且全层级可读的主色 `accent`。
- */
-function generateCustomAccentColor(
-  mode: Mode,
-  sourceHct: Hct,
-  variant: MaterialSchemeVariant,
-  scheme: DynamicScheme | null,
-  analogousSet: readonly Hct[],
-  polinePoints: ReadonlyArray<{ hue: number; chroma: number; toneShift: number }>,
-  pageHex: string,
-  cardHex: string,
   lightnessShift: number,
-  chromaShift: number,
-  variation: number,
-): string {
-  const chromaMult = 1 + chromaShift / 100;
-  const hueJitter =
-    variation === 0
-      ? 0
-      : (pseudoRandom(`cust:accent:h:${mode}:${variant}`, variation + 17) - 0.5) * 16;
-  const chromaJitter =
-    variation === 0
-      ? 0
-      : (pseudoRandom(`cust:accent:c:${mode}:${variant}`, variation + 41) - 0.5) * 12;
+): { pageHex: string; cardHex: string; tertiaryHex: string } {
+  const profile = INTENSITY_PROFILES[intensity];
+  const r1 = variation === 0 ? 0.5 : pseudoRandom(`surf:v1:${surfaceStyle}:${mode}`, variation);
+  const r2 = variation === 0 ? 0.5 : pseudoRandom(`surf:v2:${surfaceStyle}:${mode}`, variation + 31);
 
-  let hue = sourceHct.hue;
-  let chroma = Math.max(sourceHct.chroma, 50);
-
-  if (variant === 'monochromatic') {
-    hue = normalizeHue(sourceHct.hue + hueJitter * 0.45);
-    chroma = clamp((Math.max(sourceHct.chroma, 46) + chromaJitter) * chromaMult, 28, 92);
-  } else if (variant === 'neutral' && scheme) {
-    hue = normalizeHue(scheme.primaryPalette.hue + hueJitter * 0.6);
-    chroma = clamp((Math.max(scheme.primaryPalette.chroma, 26) + chromaJitter * 0.5) * chromaMult, 18, 66);
-  } else if (variant === 'triadic') {
-    const leg = variation === 0 ? 0 : variation % 3;
-    hue = normalizeHue(sourceHct.hue + leg * 120 + hueJitter * 0.65);
-    chroma = clamp((Math.max(sourceHct.chroma, 54) + chromaJitter) * chromaMult, 34, 94);
-  } else if (variant === 'splitComplementary') {
-    const legAngles = [0, 150, 210] as const;
-    const legAngle = variation === 0 ? 0 : legAngles[variation % legAngles.length];
-    hue = normalizeHue(sourceHct.hue + legAngle + hueJitter * 0.65);
-    chroma = clamp((Math.max(sourceHct.chroma, 56) + chromaJitter) * chromaMult, 36, 94);
-  } else if (variant === 'poline' && polinePoints.length > 0) {
-    const pt = polinePoints[variation === 0 ? 0 : variation % polinePoints.length];
-    hue = normalizeHue(pt.hue + hueJitter * 0.5);
-    chroma = clamp((Math.max(pt.chroma, 50) + chromaJitter * 0.6) * chromaMult, 34, 94);
-  } else if (variant === 'content' && scheme) {
-    const picked =
-      variation === 0 || analogousSet.length === 0
-        ? scheme.sourceColorHct
-        : analogousSet[variation % analogousSet.length];
-    hue = normalizeHue(picked.hue + hueJitter * 0.6);
-    chroma = clamp((Math.max(picked.chroma, 48) + chromaJitter) * chromaMult, 32, 92);
-  } else if (scheme) {
-    const palettes = [
-      scheme.primaryPalette,
-      scheme.tertiaryPalette,
-      scheme.secondaryPalette,
-    ];
-    const picked = palettes[variation === 0 ? 0 : variation % palettes.length];
-    hue = normalizeHue(picked.hue + hueJitter);
-    chroma = clamp((Math.max(picked.chroma, 50) + chromaJitter) * chromaMult, 32, 94);
-  }
-
-  if (mode === 'dark') {
-    return solveDarkAccentHex(
-      hue,
-      chroma,
-      clamp(57 + lightnessShift * 0.35, 51, 61),
+  if (surfaceStyle === 'vividGlass') {
+    const safeHue =
+      surfaceHue >= 86 && surfaceHue <= 122
+        ? surfaceHue < 104
+          ? 76
+          : 132
+        : normalizeHue(surfaceHue);
+    if (mode === 'dark') {
+      const chromaRange = profile.vividDarkSurfaceChroma;
+      const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
+      const pageTone = clamp(22 + r1 * 8 + lightnessShift * 0.25, 18, 32);
+      const pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+      return {
+        pageHex,
+        cardHex: solveGlassHex(pageHex, '#000000', 10 + r2 * 3),
+        tertiaryHex: solveGlassHex(pageHex, '#000000', 4.2 + r1 * 1.8),
+      };
+    }
+    const chromaRange = profile.vividLightSurfaceChroma;
+    const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
+    const pageTone = clamp(74 + r1 * 10 + lightnessShift * 0.25, 70, 86);
+    const pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+    return {
       pageHex,
-      cardHex,
-    );
+      cardHex: solveGlassHex(pageHex, '#FFFFFF', 94.5 + r2 * 3),
+      tertiaryHex: solveGlassHex(pageHex, '#FFFFFF', 87.5 + r1 * 3.5),
+    };
   }
 
-  return solveLightAccentHex(
-    hue,
-    chroma,
-    clamp(38 + lightnessShift * 0.45, 20, 46),
-    pageHex,
-    cardHex,
-  );
+  if (surfaceStyle === 'highContrast') {
+    if (mode === 'dark') {
+      const chroma = r1 * 4;
+      const pageTone = clamp(Math.round(r1 * 2 + Math.max(0, lightnessShift * 0.15)), 0, 4);
+      const cardTone = clamp(8 + Math.round(r2 * 4 + lightnessShift * 0.2), 8, 14);
+      const tertiaryTone = clamp(cardTone + 6, 14, 21);
+      return {
+        pageHex: formatSurfaceHctHex(surfaceHue, chroma, pageTone),
+        cardHex: formatSurfaceHctHex(surfaceHue, chroma, cardTone),
+        tertiaryHex: formatSurfaceHctHex(surfaceHue, chroma, tertiaryTone),
+      };
+    }
+    const chroma = r1 * 5;
+    const cardTone = clamp(94 + Math.round(r1 * 2), 93, 96);
+    const tertiaryTone = clamp(88 + Math.round(r2 * 3), 87, 91);
+    return {
+      pageHex: '#FFFFFF',
+      cardHex: formatSurfaceHctHex(surfaceHue, chroma * 0.85, cardTone),
+      tertiaryHex: formatSurfaceHctHex(surfaceHue, chroma, tertiaryTone),
+    };
+  }
+
+  if (surfaceStyle === 'softMist') {
+    if (mode === 'dark') {
+      const chroma = 6 + r2 * 6;
+      const pageTone = clamp(7 + Math.round(r1 * 3 + lightnessShift * 0.2), 5, 11);
+      const cardTone = clamp(pageTone + 5 + Math.round(r2), 11, 16);
+      const tertiaryTone = clamp(cardTone + 6, 17, 23);
+      return {
+        pageHex: formatSurfaceHctHex(surfaceHue, chroma, pageTone),
+        cardHex: formatSurfaceHctHex(surfaceHue, chroma, cardTone),
+        tertiaryHex: formatSurfaceHctHex(surfaceHue, chroma, tertiaryTone),
+      };
+    }
+    const chroma = 8 + r2 * 6;
+    const pageTone = clamp(91 + Math.round(r1 * 3 + lightnessShift * 0.12), 90, 95);
+    const cardTone = clamp(pageTone + 3 + Math.round(r2), 95, 98);
+    const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 86, 91);
+    return {
+      pageHex: formatSurfaceHctHex(surfaceHue, chroma, pageTone),
+      cardHex: formatSurfaceHctHex(surfaceHue, chroma * 0.65, cardTone),
+      tertiaryHex: formatSurfaceHctHex(surfaceHue, chroma, tertiaryTone),
+    };
+  }
+
+  // standard
+  if (mode === 'dark') {
+    const chromaRange = profile.darkSurfaceChroma;
+    const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
+    const pageTone = clamp(3 + Math.round(r1 * 4 + lightnessShift * 0.2), 1, 9);
+    const cardTone = clamp(pageTone + 6 + Math.round(r2), 8, 16);
+    const tertiaryTone = clamp(cardTone + 6 + Math.round(r1 * 2), 14, 23);
+    return {
+      pageHex: formatSurfaceHctHex(surfaceHue, chroma, pageTone),
+      cardHex: formatSurfaceHctHex(surfaceHue, chroma, cardTone),
+      tertiaryHex: formatSurfaceHctHex(surfaceHue, chroma, tertiaryTone),
+    };
+  }
+
+  const chromaRange = profile.lightSurfaceChroma;
+  const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
+  const pageTone = clamp(92 + Math.round(r1 * 3 + lightnessShift * 0.12), 91, 96);
+  const cardTone = clamp(pageTone + 4 + Math.round(r2), 96, 100);
+  const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 87, 92);
+  return {
+    pageHex: formatSurfaceHctHex(surfaceHue, chroma, pageTone),
+    cardHex: formatSurfaceHctHex(surfaceHue, chroma * 0.5, cardTone),
+    tertiaryHex: formatSurfaceHctHex(surfaceHue, chroma, tertiaryTone),
+  };
 }
 
 /**
@@ -1345,9 +1274,8 @@ function generateCustomSemanticLockedSlot(
   slot: number,
   mode: Mode,
   sourceHct: Hct,
-  variant: MaterialSchemeVariant,
+  isMuted: boolean,
   surfaces: SurfaceContext,
-  contrastLevel: MaterialContrastLevel,
   lightnessShift: number,
   chromaShift: number,
   variation: number,
@@ -1357,7 +1285,8 @@ function generateCustomSemanticLockedSlot(
   const hueNoise =
     variation === 0
       ? 0
-      : (pseudoRandom(`cust:semlock:h:${key}:${mode}:${variant}`, variation + 19) - 0.5) *
+      : (pseudoRandom(`cust:semlock:h:${key}:${mode}:${isMuted ? 'm' : 'n'}`, variation + 19) -
+          0.5) *
         (band.max - band.min) *
         0.7;
   const rawHue = clamp(band.center + hueNoise, band.min, band.max);
@@ -1367,13 +1296,12 @@ function generateCustomSemanticLockedSlot(
   const hueDiff = ((harmonized.hue - rawHue + 540) % 360) - 180;
   const targetHue = clamp(rawHue + hueDiff * 0.45, band.min, band.max);
 
-  const isMutedVariant = variant === 'neutral' || variant === 'monochromatic';
   const baseChroma =
     key === 'red'
-      ? isMutedVariant
+      ? isMuted
         ? 44
         : Math.max(sourceHct.chroma, 58)
-      : isMutedVariant
+      : isMuted
         ? 38
         : Math.max(sourceHct.chroma * 0.92, 52);
   const minChroma = key === 'red' ? 38 : 32;
@@ -1384,230 +1312,25 @@ function generateCustomSemanticLockedSlot(
     targetHue,
     chroma,
     surfaces,
-    LEONARDO_CONTRAST_TARGETS[contrastLevel] + MULTI_HUE_CONTRAST_STEPS[slot],
+    4.5 + MULTI_HUE_CONTRAST_STEPS[slot],
     mode,
     lightnessShift,
   );
   return key === 'red' ? clampFinalRedHue(hex) : hex;
 }
 
-/**
- * 以任一结构层基准键（背景 / 卡片 / 轨道）为锚点，按 Egern 深/浅 UI 递进层级反推其余结构层；
- * 锚点键保持原值不动，Roll（variation > 0）与明度滑块均会在安全范围内带来深浅变化，
- * 并严格保证三层单调深浅顺序与清晰分层（含纯黑 OLED / 高饱和黑玻璃 / 纯白浅底边界兜底）。
- */
-function deriveSurfacesFromAnchor(
-  anchorKey: SurfaceAnchorKey,
-  anchorHex: string,
-  mode: Mode,
-  variation = 0,
-  lightnessShift = 0,
-): { pageHex: string; cardHex: string; tertiaryHex: string } {
-  const normalized = normalizeHex(anchorHex) ?? (mode === 'dark' ? '#1C1C1E' : '#F2F2F7');
-  const hct = Hct.fromInt(safeArgb(normalized));
-  const h = hct.hue;
-  const t = hct.tone;
-  const derivedChroma = Math.min(hct.chroma, 24);
-  const lightCardChroma = derivedChroma * 0.55;
-
-  // 基于 variation 的确定性深浅浮动（0..1），variation=0 时落在居中均衡值 0.5
-  const r1 = variation === 0 ? 0.5 : pseudoRandom(`surf:d1:${anchorKey}:${mode}`, variation);
-  const r2 = variation === 0 ? 0.5 : pseudoRandom(`surf:d2:${anchorKey}:${mode}`, variation + 31);
-  const shiftBias = lightnessShift * 0.28;
-
-  if (mode === 'dark') {
-    if (anchorKey === 'groupedBackground') {
-      // 高亮或高饱和彩色深色背景（如 #0000F2 / #FF2244 / #00FF66）：
-      // 走 Porter-Duff 黑玻璃逐层压暗，Roll 时在 [7, 18] 安全区间内浮动浓度，严守 page > card > tertiary。
-      if (t > 22 || hct.chroma > 36) {
-        const cardMax = Math.max(9.5, Math.min(18.5, t - 7.5));
-        const cardMin = Math.min(7.5, cardMax - 2);
-        const rawCardTone = cardMin + r1 * (cardMax - cardMin) + shiftBias;
-        const cardTargetTone = clamp(rawCardTone, 6.5, cardMax);
-        const gap = 4.5 + r2 * 2.5;
-        const tertiaryTargetTone = clamp(cardTargetTone - gap, 2.5, Math.max(3, cardTargetTone - 4));
-        return {
-          pageHex: normalized,
-          cardHex: solveGlassHex(normalized, '#000000', cardTargetTone),
-          tertiaryHex: solveGlassHex(normalized, '#000000', tertiaryTargetTone),
-        };
-      }
-      // 常规暗底：严守 page < card < tertiary，Roll 时在 6–10 / 5.5–8.5 阶梯间自然浮动
-      const step1 = (t <= 2 ? 8 + r1 * 5 : 6 + r1 * 4) + shiftBias * 0.6;
-      const step2 = 5.5 + r2 * 3;
-      const cardTone = clamp(t + step1, t + 5.5, Math.min(26, t + 13));
-      const tertiaryTone = clamp(cardTone + step2, cardTone + 5, Math.min(35, cardTone + 10));
-      return {
-        pageHex: normalized,
-        cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
-        tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
-      };
-    }
-    if (anchorKey === 'secondaryGroupedBackground') {
-      const stepDown = 5.5 + r1 * 3.5;
-      const stepUp = 5.5 + r2 * 3.5 + shiftBias * 0.4;
-      const pageTone = t < 6 ? clamp(t + 6 + r1 * 3, t + 5, 13) : clamp(t - stepDown, 0, t - 5);
-      const tertiaryTone =
-        t < 6
-          ? clamp(pageTone + 5.5 + r2 * 2.5, pageTone + 5, 22)
-          : clamp(t + stepUp, t + 5, Math.min(88, Math.max(44, t + 11)));
-      return {
-        pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
-        cardHex: normalized,
-        tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
-      };
-    }
-    // tertiaryGroupedBackground：严守 page < card < tertiary
-    const step1 = 5.5 + r1 * 3.5;
-    const step2 = 5.5 + r2 * 3.5;
-    const cardTone =
-      t < 12
-        ? clamp(Math.round(t * (0.45 + r1 * 0.2)), 3, Math.max(3, t - 3))
-        : clamp(t - step1, 5, t - 5);
-    const pageTone = t < 12 ? 0 : clamp(cardTone - step2, 0, Math.max(0, cardTone - 5));
-    return {
-      pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
-      cardHex: formatSurfaceHctHex(h, derivedChroma, cardTone),
-      tertiaryHex: normalized,
-    };
-  }
-
-  // Light mode
-  if (anchorKey === 'groupedBackground') {
-    // 浅色系统文字恒为纯黑：遇到偏暗或高饱和彩色背景（如 #0000F2 / #FF2244 / #00FF66 / #FFD000）时，
-    // 走 Porter-Duff 白玻璃逐层提亮（card > tertiary > page），保证黑字 ≥ 12:1 且不发灰。
-    if (t < 82 || hct.chroma > 36) {
-      if (t > 94) {
-        // 极亮高饱和底（如纯黄 #FFFF00）：直接通过白玻璃不透明度拉开饱和度分层
-        const cardAlpha = clamp(0.84 + r1 * 0.08 + shiftBias * 0.015, 0.78, 0.94);
-        const tertAlpha = clamp(cardAlpha - (0.24 + r2 * 0.08), 0.48, cardAlpha - 0.18);
-        return {
-          pageHex: normalized,
-          cardHex: compositeHex('#FFFFFF', cardAlpha, normalized),
-          tertiaryHex: compositeHex('#FFFFFF', tertAlpha, normalized),
-        };
-      }
-      const cardMin = Math.max(91.5, Math.min(95, t + 6.5));
-      const cardMax = 98;
-      const cardTargetTone = clamp(
-        cardMin + r1 * (cardMax - cardMin) + shiftBias * 0.35,
-        cardMin,
-        98.5,
-      );
-      const tertMin = Math.max(84.5, Math.min(cardTargetTone - 3.5, t + 2.5));
-      const tertMax = Math.max(tertMin, cardTargetTone - 3.5);
-      const gap = 4.2 + r2 * 2.4;
-      const tertiaryTargetTone = clamp(cardTargetTone - gap, tertMin, tertMax);
-      return {
-        pageHex: normalized,
-        cardHex: solveGlassHex(normalized, '#FFFFFF', cardTargetTone),
-        tertiaryHex: solveGlassHex(normalized, '#FFFFFF', tertiaryTargetTone),
-      };
-    }
-
-    let cardTone: number;
-    let tertiaryTone: number;
-    if (t > 96.5) {
-      // 纯白/近纯白背景无法再更亮：严守 page > card > tertiary 温和下沉
-      const drop1 = 3.5 + r1 * 2.5 - shiftBias * 0.4;
-      const drop2 = 4.5 + r2 * 2.5;
-      cardTone = clamp(t - drop1, 91, t - 3);
-      tertiaryTone = clamp(cardTone - drop2, 85, cardTone - 4);
-    } else {
-      // 常规浅色（t ∈ [82, 96.5] 且低彩）：严守 tertiary < page < card
-      const rise = 3.5 + r1 * 3 + shiftBias * 0.4;
-      const drop = 3.5 + r2 * 2.5;
-      cardTone = clamp(t + rise, Math.min(100, t + 3), 100);
-      tertiaryTone = clamp(t - drop, 84, t - 3);
-    }
-    return {
-      pageHex: normalized,
-      cardHex: formatSurfaceHctHex(h, lightCardChroma, cardTone),
-      tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
-    };
-  }
-  if (anchorKey === 'secondaryGroupedBackground') {
-    // 浅色卡片为偏暗或高饱和色时，派生出的 page 与 tertiary 走白玻璃保黑字可读，不再压成暗灰
-    if (t < 82 || hct.chroma > 36) {
-      if (t > 94) {
-        const pageAlpha = clamp(0.76 + r1 * 0.1 + shiftBias * 0.015, 0.7, 0.88);
-        const tertAlpha = clamp(pageAlpha - (0.2 + r2 * 0.08), 0.44, pageAlpha - 0.16);
-        return {
-          pageHex: compositeHex('#FFFFFF', pageAlpha, normalized),
-          cardHex: normalized,
-          tertiaryHex: compositeHex('#FFFFFF', tertAlpha, normalized),
-        };
-      }
-      const pageMin = Math.max(90.5, Math.min(94.5, t + 5.5));
-      const pageTargetTone = clamp(pageMin + r1 * (97 - pageMin) + shiftBias * 0.3, pageMin, 97.5);
-      const tertMin = Math.max(84, Math.min(pageTargetTone - 3.5, t + 2));
-      const tertTargetTone = clamp(pageTargetTone - (4 + r2 * 2.5), tertMin, Math.max(tertMin, pageTargetTone - 3.5));
-      return {
-        pageHex: solveGlassHex(normalized, '#FFFFFF', pageTargetTone),
-        cardHex: normalized,
-        tertiaryHex: solveGlassHex(normalized, '#FFFFFF', tertTargetTone),
-      };
-    }
-    const drop1 = 4 + r1 * 2.5;
-    const drop2 = 3.5 + r2 * 2.5;
-    const pageTone = clamp(t - drop1, 84, t - 3.5);
-    const tertiaryTone = clamp(pageTone - drop2, 80, pageTone - 3.5);
-    return {
-      pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
-      cardHex: normalized,
-      tertiaryHex: formatSurfaceHctHex(h, derivedChroma, tertiaryTone),
-    };
-  }
-  // tertiaryGroupedBackground：严守 tertiary < page < card（偏暗/高饱和走白玻璃，极亮时反向分离）
-  if (t < 82 || hct.chroma > 36) {
-    if (t > 94) {
-      const cardAlpha = clamp(0.84 + r1 * 0.08 + shiftBias * 0.015, 0.78, 0.94);
-      const pageAlpha = clamp(cardAlpha - (0.2 + r2 * 0.08), 0.5, cardAlpha - 0.16);
-      return {
-        pageHex: compositeHex('#FFFFFF', pageAlpha, normalized),
-        cardHex: compositeHex('#FFFFFF', cardAlpha, normalized),
-        tertiaryHex: normalized,
-      };
-    }
-    const cardMin = Math.max(92, Math.min(95.5, t + 6.5));
-    const cardTargetTone = clamp(cardMin + r1 * (98 - cardMin) + shiftBias * 0.3, cardMin, 98.5);
-    const pageMin = Math.max(85.5, Math.min(cardTargetTone - 3.5, t + 2.5));
-    const pageTargetTone = clamp(cardTargetTone - (4 + r2 * 2.5), pageMin, Math.max(pageMin, cardTargetTone - 3.5));
-    return {
-      pageHex: solveGlassHex(normalized, '#FFFFFF', pageTargetTone),
-      cardHex: solveGlassHex(normalized, '#FFFFFF', cardTargetTone),
-      tertiaryHex: normalized,
-    };
-  }
-  let pageTone: number;
-  let cardTone: number;
-  if (t > 94) {
-    pageTone = clamp(t - (3.5 + r1 * 2), 88, t - 3);
-    cardTone = t < 97.5 ? 100 : clamp(pageTone - (4 + r2 * 2), 83, pageTone - 3.5);
-  } else {
-    pageTone = clamp(t + 3.5 + r1 * 2, Math.min(96, t + 3), 96);
-    cardTone = clamp(pageTone + 3.5 + r2 * 2.5, Math.min(100, pageTone + 3), 100);
-  }
-  return {
-    pageHex: formatSurfaceHctHex(h, derivedChroma, pageTone),
-    cardHex: formatSurfaceHctHex(h, lightCardChroma, cardTone),
-    tertiaryHex: normalized,
-  };
-}
-
 export function generatePalette(input: GenerateInput): GeneratedPalette {
   const {
     theme,
     mode,
-    strategy,
-    sourceHex,
-    anchorCategory = null,
-    anchorSurface = null,
-    includeAccent = false,
+    seedSource,
+    seedHex,
+    surfaceStyle,
+    paletteStrategy,
+    intensity,
+    syncAccent,
+    preserveSurfaces = false,
     semanticLockKeys = [],
-    semanticStyle,
-    materialVariant,
-    contrastLevel,
     lightnessShift,
     chromaShift,
     locks,
@@ -1615,46 +1338,83 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   } = input;
 
   const output: GeneratedPalette = {};
+  const profile = INTENSITY_PROFILES[intensity];
+  const chromaMult = 1 + chromaShift / 100;
+
   let surfaces = resolveSurfaceContext(theme, mode);
   let activePageHex =
     normalizeHex(theme.colors.groupedBackground[mode] ?? '') ??
     (mode === 'dark' ? '#000000' : '#F2F2F7');
 
-  if (strategy === 'semantic') {
-    const familyTilt =
-      variation === 0
-        ? 0
-        : (pseudoRandom(`sem:tilt:${mode}:${semanticStyle}`, variation) - 0.5) * 14;
-    const accentHex = normalizeHex(theme.colors.accent[mode] ?? '');
-    const accentArgb = accentHex ? safeArgb(accentHex) : null;
+  const pageHct = Hct.fromInt(safeArgb(activePageHex));
+  const fallbackAccentHex = normalizeHex(theme.colors.accent[mode] ?? '');
+  const fallbackAccentHct = fallbackAccentHex
+    ? Hct.fromInt(safeArgb(fallbackAccentHex))
+    : null;
 
-    for (const key of CATEGORY_KEYS) {
-      if (locks[key]) continue;
+  let seedHue: number;
+  let analogousBaseChroma: number;
 
-      output[key] = {
-        [mode]: generateSemanticColor(
-          key,
-          mode,
-          semanticStyle,
-          accentArgb,
-          surfaces,
-          familyTilt,
-          lightnessShift,
-          chromaShift,
-          variation,
-        ),
-      };
+  if (seedSource === 'background') {
+    if (pageHct.chroma >= 6) {
+      seedHue = pageHct.hue;
+      analogousBaseChroma =
+        intensity === 'soft'
+          ? clamp(pageHct.chroma * 1.5, 32, 54)
+          : intensity === 'vivid'
+            ? clamp(pageHct.chroma * 2.6, 58, 86)
+            : clamp(pageHct.chroma * 2.1, 44, 78);
+    } else {
+      seedHue =
+        variation === 0
+          ? fallbackAccentHct && fallbackAccentHct.chroma >= 12
+            ? fallbackAccentHct.hue
+            : 262
+          : pseudoRandom(`recipe:hue:${mode}`, variation) * 360;
+      analogousBaseChroma = profile.baseChroma;
     }
-    return output;
+  } else if (seedSource === 'random') {
+    seedHue = pseudoRandom(`recipe:hue:${mode}`, variation + 11) * 360;
+    analogousBaseChroma = profile.baseChroma;
+  } else {
+    const rawHct = Hct.fromInt(safeArgb(seedHex));
+    seedHue =
+      rawHct.chroma >= 6
+        ? rawHct.hue
+        : fallbackAccentHct && fallbackAccentHct.chroma >= 12
+          ? fallbackAccentHct.hue
+          : 262;
+    analogousBaseChroma = profile.baseChroma;
   }
 
-  // 若用户以结构层（背景 / 卡片 / 轨道）为基准色，先按 UI 层级派生其余表面并同步 background = card，
-  // 再基于新表面实底求解 accent 与 9 个分类色。
-  if (anchorSurface) {
-    const derived = deriveSurfacesFromAnchor(
-      anchorSurface,
-      sourceHex,
+  seedHue = normalizeHue(seedHue);
+  if (
+    (surfaceStyle === 'vividGlass' || paletteStrategy === 'chromaticMono') &&
+    seedHue >= 86 &&
+    seedHue <= 122
+  ) {
+    seedHue = seedHue < 104 ? 76 : 132;
+  }
+
+  const warmCoolWarmFg = pseudoRandom(`recipe:wc:${mode}`, variation) < 0.5;
+  const warmCoolSurfaceHue = normalizeHue(
+    (warmCoolWarmFg ? 228 : 48) +
+      (pseudoRandom(`recipe:wch:${mode}`, variation) - 0.5) * 32,
+  );
+
+  const shouldDeriveSurfaces = surfaceStyle !== 'keep' && !preserveSurfaces;
+  if (shouldDeriveSurfaces) {
+    const surfaceHue =
+      paletteStrategy === 'warmCool'
+        ? warmCoolSurfaceHue
+        : paletteStrategy === 'industrial'
+          ? 225
+          : seedHue;
+    const derived = deriveSurfacesForStyle(
+      surfaceStyle,
+      surfaceHue,
       mode,
+      intensity,
       variation,
       lightnessShift,
     );
@@ -1664,78 +1424,15 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       rootBgHex: derived.cardHex,
       tertiaryHex: derived.tertiaryHex,
     };
-    if (anchorSurface !== 'groupedBackground') {
-      output.groupedBackground = { [mode]: derived.pageHex };
-    }
-    if (anchorSurface !== 'secondaryGroupedBackground') {
-      output.secondaryGroupedBackground = { [mode]: derived.cardHex };
-    }
-    if (anchorSurface !== 'tertiaryGroupedBackground') {
-      output.tertiaryGroupedBackground = { [mode]: derived.tertiaryHex };
-    }
-    // 非 background 基准下，连接页底色始终与卡片底色保持同步
+    output.groupedBackground = { [mode]: derived.pageHex };
+    output.secondaryGroupedBackground = { [mode]: derived.cardHex };
+    output.tertiaryGroupedBackground = { [mode]: derived.tertiaryHex };
     output.background = { [mode]: derived.cardHex };
+    output.tabBarBackground = { [mode]: null };
   }
 
-  const rawSourceHct = Hct.fromInt(safeArgb(sourceHex));
-  let sourceHct = rawSourceHct;
-  if (anchorSurface) {
-    if (rawSourceHct.chroma >= 6) {
-      // 低彩氛围背景（如深海军蓝、暖米纸）适度放大彩度作为主色/分类色源色，避免全套灰暗
-      sourceHct = Hct.from(
-        rawSourceHct.hue,
-        clamp(rawSourceHct.chroma * 2.2, 46, 76),
-        55,
-      );
-    } else {
-      // 纯黑/纯白/中性灰背景没有色相：首次取当前主色（或默认靛蓝），换一批时随机展开清晰色相
-      const fallbackAccentHex = normalizeHex(theme.colors.accent[mode] ?? '');
-      const fallbackAccentHct = fallbackAccentHex
-        ? Hct.fromInt(safeArgb(fallbackAccentHex))
-        : null;
-      const baseHue =
-        variation === 0
-          ? fallbackAccentHct && fallbackAccentHct.chroma >= 12
-            ? fallbackAccentHct.hue
-            : 262
-          : pseudoRandom(`surf:hue:${mode}:${materialVariant}`, variation) * 360;
-      sourceHct = Hct.from(baseHue, 58, 55);
-    }
-  }
-
-  let scheme: DynamicScheme | null = null;
-  let analogousSet: readonly Hct[] = [];
-
-  if (
-    materialVariant === 'tonalSpot' ||
-    materialVariant === 'expressive' ||
-    materialVariant === 'content' ||
-    materialVariant === 'rainbow' ||
-    materialVariant === 'neutral'
-  ) {
-    let internalScheme: InternalMaterialScheme = materialVariant;
-    if (materialVariant === 'tonalSpot' && variation % 2 === 1) {
-      internalScheme = 'vibrant';
-    } else if (materialVariant === 'content' && variation % 2 === 1) {
-      internalScheme = 'fidelity';
-    } else if (materialVariant === 'rainbow' && variation % 2 === 1) {
-      internalScheme = 'fruitSalad';
-    }
-    scheme = buildMaterialScheme(
-      internalScheme,
-      sourceHct,
-      mode === 'dark',
-      contrastLevel,
-    );
-    if (materialVariant === 'content') {
-      analogousSet = new TemperatureCache(sourceHct).analogous(9, 12);
-    }
-  }
-
-  const polinePoints =
-    materialVariant === 'poline'
-      ? samplePolineAnchors(sourceHct.hue, Math.max(sourceHct.chroma, 48), variation)
-      : [];
+  const sourceHct = Hct.from(seedHue, analogousBaseChroma, 55);
+  const sourceArgb = sourceHct.toInt();
 
   const working = {} as Record<CategoryKey, string>;
   const immutable = new Set<CategoryKey>();
@@ -1743,59 +1440,169 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
 
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
-    if (locks[key] || (anchorCategory && key === anchorCategory)) {
+    if (locks[key]) {
       immutable.add(key);
-      working[key] =
-        normalizeHex(theme.colors[key][mode] ?? '') ??
-        normalizeHex(sourceHex) ??
-        '#5956EB';
-      continue;
+      working[key] = normalizeHex(theme.colors[key][mode] ?? '') ?? '#5956EB';
     }
+  }
 
-    if (lockedSemanticSet.has(key) && (key === 'red' || key === 'green')) {
-      working[key] = generateCustomSemanticLockedSlot(
+  if (paletteStrategy === 'semantic' || paletteStrategy === 'colorblind') {
+    const semanticStyle: SemanticStyle =
+      paletteStrategy === 'colorblind' ? 'colorblind' : intensity;
+    const familyTilt =
+      variation === 0
+        ? 0
+        : (pseudoRandom(`sem:tilt:${mode}:${intensity}`, variation) - 0.5) * 14;
+    for (const key of CATEGORY_KEYS) {
+      if (immutable.has(key)) continue;
+      working[key] = generateSemanticColor(
         key,
-        slot,
         mode,
-        sourceHct,
-        materialVariant,
+        semanticStyle,
+        sourceArgb,
         surfaces,
-        contrastLevel,
+        familyTilt,
         lightnessShift,
         chromaShift,
         variation,
       );
-      continue;
+    }
+  } else {
+    const analogousSet =
+      paletteStrategy === 'analogous'
+        ? new TemperatureCache(sourceHct).analogous(9, 12)
+        : [];
+    const polinePoints =
+      paletteStrategy === 'poline'
+        ? samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation)
+        : [];
+    const isMonoLike =
+      paletteStrategy === 'chromaticMono' || paletteStrategy === 'industrial';
+
+    for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
+      const key = CATEGORY_KEYS[slot];
+      if (immutable.has(key)) continue;
+
+      if (lockedSemanticSet.has(key) && (key === 'red' || key === 'green')) {
+        working[key] = generateCustomSemanticLockedSlot(
+          key,
+          slot,
+          mode,
+          sourceHct,
+          isMonoLike,
+          surfaces,
+          lightnessShift,
+          chromaShift,
+          variation,
+        );
+        continue;
+      }
+
+      const hueJitter =
+        variation === 0
+          ? 0
+          : (pseudoRandom(`recipe:h:${key}:${mode}:${paletteStrategy}`, variation + 17) -
+              0.5) *
+            10;
+      const chromaJitter =
+        variation === 0
+          ? 0
+          : (pseudoRandom(`recipe:c:${key}:${mode}:${paletteStrategy}`, variation + 29) -
+              0.5) *
+            8;
+
+      let hue = seedHue;
+      let chroma = profile.baseChroma;
+      let step: number = MULTI_HUE_CONTRAST_STEPS[slot];
+
+      if (paletteStrategy === 'analogous') {
+        const picked = analogousSet[slot % analogousSet.length] ?? sourceHct;
+        hue = normalizeHue(picked.hue + hueJitter * 0.6);
+        chroma = clamp(
+          (analogousBaseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult,
+          profile.minCatChroma,
+          profile.maxCatChroma,
+        );
+      } else if (paletteStrategy === 'chromaticMono') {
+        hue = normalizeHue(seedHue + CHROMATIC_MONO_HUE_SLOTS[slot] + hueJitter * 0.35);
+        chroma = clamp(
+          (profile.baseChroma * CHROMATIC_MONO_CHROMA_MULT[slot] + chromaJitter * 0.5) *
+            chromaMult,
+          Math.max(16, profile.minCatChroma - 4),
+          profile.maxCatChroma,
+        );
+        step = MONO_CONTRAST_STEPS[slot];
+      } else if (paletteStrategy === 'triadic') {
+        const leg = TRIADIC_LEG_ORDER[slot];
+        hue = normalizeHue(
+          seedHue + leg * 120 + TRIADIC_SPREADS[slot] + hueJitter * 0.6,
+        );
+        chroma = clamp(
+          (Math.max(profile.baseChroma, 44) * SLOT_CHROMA_SCALES[slot] + chromaJitter) *
+            chromaMult,
+          profile.minCatChroma,
+          profile.maxCatChroma,
+        );
+      } else if (paletteStrategy === 'splitComplementary') {
+        const leg = SPLIT_COMP_LEG_ORDER[slot];
+        const legAngle = leg === 0 ? 0 : leg === 1 ? 150 : 210;
+        hue = normalizeHue(
+          seedHue + legAngle + SPLIT_COMP_SPREADS[slot] + hueJitter * 0.6,
+        );
+        chroma = clamp(
+          (Math.max(profile.baseChroma, 46) * SLOT_CHROMA_SCALES[slot] + chromaJitter) *
+            chromaMult,
+          profile.minCatChroma,
+          profile.maxCatChroma,
+        );
+      } else if (paletteStrategy === 'warmCool') {
+        const anchorHue = WARM_COOL_MASK[slot] === 1 ? warmCoolSurfaceHue : seedHue;
+        hue = normalizeHue(anchorHue + WARM_COOL_OFFSETS[slot] + hueJitter * 0.6);
+        chroma = clamp(
+          (profile.baseChroma * SLOT_CHROMA_SCALES[slot] + chromaJitter) * chromaMult,
+          profile.minCatChroma,
+          profile.maxCatChroma,
+        );
+      } else if (paletteStrategy === 'poline') {
+        const pt = polinePoints[slot];
+        hue = normalizeHue(pt.hue + hueJitter * 0.5);
+        chroma = clamp(
+          (pt.chroma * (profile.baseChroma / 58) + chromaJitter * 0.6) * chromaMult,
+          profile.minCatChroma,
+          profile.maxCatChroma,
+        );
+        step = clamp((pt.toneShift + 5) * 0.1, 0, 1.15);
+      } else {
+        // industrial
+        hue = normalizeHue(225 + (slot - 4) * 4 + hueJitter * 0.6);
+        chroma = clamp(
+          (14 * INDUSTRIAL_CHROMA_MULT[slot] + chromaJitter * 0.3) * chromaMult,
+          4,
+          22,
+        );
+        step = MONO_CONTRAST_STEPS[slot];
+      }
+
+      working[key] = formatHctHexAtTargetContrast(
+        key,
+        hue,
+        chroma,
+        surfaces,
+        4.5 + step,
+        mode,
+        lightnessShift,
+      );
     }
 
-    working[key] = generateCustomSlotColor(
-      key,
-      slot,
-      mode,
-      sourceHct,
-      materialVariant,
-      scheme,
-      analogousSet,
-      polinePoints,
-      surfaces,
-      contrastLevel,
-      lightnessShift,
-      chromaShift,
-      variation,
-    );
-  }
-
-  // 自定义池去重护栏：仅在未手动偏移明度滑块时生效，彻底消除相邻槽位 ΔE=0 同色塌缩并尊重红/绿语义锁
-  if (lightnessShift === 0) {
-    const isMonoLike =
-      materialVariant === 'monochromatic' || materialVariant === 'neutral';
-    enforcePaletteDistinctness(working, surfaces, mode, immutable, {
-      lockedSemanticKeys: lockedSemanticSet,
-      preserveHueFamily: isMonoLike,
-      minAdjacentDeltaE: isMonoLike ? 9 : 13,
-      minPairDeltaE: isMonoLike ? 6 : 9,
-      targetContrast: LEONARDO_CONTRAST_TARGETS[contrastLevel],
-    });
+    if (lightnessShift === 0) {
+      enforcePaletteDistinctness(working, surfaces, mode, immutable, {
+        lockedSemanticKeys: lockedSemanticSet,
+        preserveHueFamily: isMonoLike,
+        minAdjacentDeltaE: isMonoLike ? 9 : 13,
+        minPairDeltaE: isMonoLike ? 6 : 9,
+        targetContrast: 4.5,
+      });
+    }
   }
 
   for (const key of CATEGORY_KEYS) {
@@ -1803,21 +1610,43 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     output[key] = { [mode]: working[key] };
   }
 
-  if (includeAccent) {
+  if (syncAccent || shouldDeriveSurfaces) {
+    let accentHue =
+      paletteStrategy === 'splitComplementary'
+        ? normalizeHue(seedHue + 150)
+        : paletteStrategy === 'triadic' && Math.abs(Math.trunc(variation)) % 2 === 1
+          ? normalizeHue(seedHue + 120)
+          : paletteStrategy === 'industrial'
+            ? 225
+            : seedHue;
+    if (accentHue >= 88 && accentHue <= 114) {
+      accentHue = accentHue < 101 ? 78 : 124;
+    }
+    const accentChroma =
+      paletteStrategy === 'industrial'
+        ? clamp(22 * chromaMult, 14, 34)
+        : clamp(
+            Math.max(analogousBaseChroma, profile.accentChroma) * chromaMult,
+            34,
+            92,
+          );
     output.accent = {
-      [mode]: generateCustomAccentColor(
-        mode,
-        sourceHct,
-        materialVariant,
-        scheme,
-        analogousSet,
-        polinePoints,
-        activePageHex,
-        surfaces.cardHex,
-        lightnessShift,
-        chromaShift,
-        variation,
-      ),
+      [mode]:
+        mode === 'dark'
+          ? solveDarkAccentHex(
+              accentHue,
+              accentChroma,
+              clamp(57 + lightnessShift * 0.35, 51, 61),
+              activePageHex,
+              surfaces.cardHex,
+            )
+          : solveLightAccentHex(
+              accentHue,
+              accentChroma,
+              clamp(38 + lightnessShift * 0.45, 20, 46),
+              activePageHex,
+              surfaces.cardHex,
+            ),
     };
   }
 
@@ -2822,6 +2651,72 @@ function pickAccentFromCandidates(
   };
 }
 
+function moodToRecipeSnapshot(
+  mood: RollMoodProfile,
+  seedHue: number,
+): ThemeRecipeSnapshot {
+  let surfaceStyle: SurfaceStyle = 'standard';
+  if (mood.surfaceMode === 'vividGlass') {
+    surfaceStyle = 'vividGlass';
+  } else if (
+    mood.surfaceMode === 'whitePageInverted' ||
+    (mood.darkGroupedTone[1] <= 2 && mood.darkSurfaceChroma[1] <= 5)
+  ) {
+    surfaceStyle = 'highContrast';
+  } else if (
+    mood.categoryStrategy === 'industrial' ||
+    mood.id === 'morandiMist' ||
+    mood.id === 'vintagePaper' ||
+    mood.id === 'lavenderHaze' ||
+    mood.id === 'matchaCream'
+  ) {
+    surfaceStyle = 'softMist';
+  }
+
+  let paletteStrategy: PaletteStrategy = 'semantic';
+  switch (mood.categoryStrategy) {
+    case 'analogous':
+      paletteStrategy = 'analogous';
+      break;
+    case 'chromaticMono':
+      paletteStrategy = 'chromaticMono';
+      break;
+    case 'triadic':
+      paletteStrategy = 'triadic';
+      break;
+    case 'splitComplementary':
+    case 'tetradic':
+    case 'complementary':
+      paletteStrategy = 'splitComplementary';
+      break;
+    case 'warmCool':
+      paletteStrategy = 'warmCool';
+      break;
+    case 'poline':
+      paletteStrategy = 'poline';
+      break;
+    case 'industrial':
+    case 'blueprint':
+      paletteStrategy = 'industrial';
+      break;
+    default:
+      paletteStrategy = 'semantic';
+      break;
+  }
+
+  const avgChroma = (mood.categoryChroma[0] + mood.categoryChroma[1]) / 2;
+  const intensity: PaletteIntensity =
+    avgChroma <= 44 ? 'soft' : avgChroma >= 64 ? 'vivid' : 'balanced';
+
+  return {
+    seedSource: 'custom',
+    seedHex: formatHctHex(seedHue, 68, 55),
+    surfaceStyle,
+    paletteStrategy,
+    intensity,
+  };
+}
+
 /**
  * Pool 1（「懒人配置」一键配色）：
  * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
@@ -2829,14 +2724,14 @@ function pickAccentFromCandidates(
  * crimson/vermilion corridor, while non-semantic archetypes generate all 9 slots natively
  * and adopt any naturally occurring native red/green into `red`/`green` without forcing missing ones.
  */
-export function rollFullTheme(
+export function rollFullThemeWithRecipe(
   theme: ThemeState,
   locks: ThemeLocks,
   backgroundModes: BackgroundModes,
   syncs?: ThemeSyncs,
   activeMode?: Mode,
   rollScope: RollScope = 'both',
-): ThemeState {
+): RollThemeResult {
   const mood = drawNextMood();
   // 冷暖对冲：随机决定「冷底暖前景」或「暖底冷前景」
   const warmCoolWarmFg = mood.categoryStrategy === 'warmCool' ? Math.random() < 0.5 : false;
@@ -3086,6 +2981,12 @@ export function rollFullTheme(
 
   const baseStyleChroma = randomRange(mood.categoryChroma[0], mood.categoryChroma[1]);
   const warmAnchorArgb = Hct.from(54, 62, 58).toInt();
+  const rollAnalogousSet =
+    mood.categoryStrategy === 'analogous'
+      ? new TemperatureCache(
+          Hct.from(seedHue, clamp(baseStyleChroma, 44, 78), 55),
+        ).analogous(9, 12)
+      : [];
   const polinePoints =
     mood.categoryStrategy === 'poline'
       ? samplePolineAnchors(
@@ -3134,9 +3035,8 @@ export function rollFullTheme(
         (mood.lightCategoryTone[0] + mood.lightCategoryTone[1]) / 2 -
         INDUSTRIAL_TONE_SLOTS[slot] * 0.7;
     } else if (mood.categoryStrategy === 'analogous') {
-      targetHue = normalizeHue(
-        seedHue + ANALOGOUS_HUE_SLOTS[slot] + randomRange(-8, 8),
-      );
+      const picked = rollAnalogousSet[slot % rollAnalogousSet.length] ?? sourceHct;
+      targetHue = normalizeHue(picked.hue + randomRange(-5, 5));
       catChroma = clamp(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-6, 6),
         26,
@@ -3464,19 +3364,56 @@ export function rollFullTheme(
         [rollScope]: nextColors[key][rollScope],
       };
     }
-    const scopedHue = Hct.fromInt(
-      safeArgb(mergedColors.accent[rollScope] ?? '#5956EB'),
-    ).hue;
     return {
-      name: generateRollThemeName(scopedHue, mood.id),
-      colors: mergedColors,
+      theme: {
+        name: 'Untitled',
+        colors: mergedColors,
+      },
+      recipe: moodToRecipeSnapshot(mood, seedHue),
+      moodId: mood.id,
     };
   }
 
-  const nameHue = Hct.fromInt(safeArgb(accent.dark ?? '#5956EB')).hue;
-
   return {
-    name: generateRollThemeName(nameHue, mood.id),
-    colors: nextColors,
+    theme: {
+      name: 'Untitled',
+      colors: nextColors,
+    },
+    recipe: moodToRecipeSnapshot(mood, seedHue),
+    moodId: mood.id,
   };
+}
+
+/**
+ * 仅在导出 JSON 时解析主题名称：
+ * - 若保留了用户导入的自定义名称（非空且非 Untitled），原样保留；
+ * - 若所有 15 个深浅色值均与默认预设一致，返回 Untitled；
+ * - 否则按当前主色色相与最近风格生成英文主题名。
+ */
+export function resolveExportThemeName(
+  theme: ThemeState,
+  mode: Mode,
+  moodId?: string | null,
+): string {
+  const trimmed = theme.name.trim();
+  if (trimmed.length > 0 && trimmed !== 'Untitled') {
+    return theme.name;
+  }
+
+  const presetColors = createPresetTheme().colors;
+  const isDefaultPreset = ALL_KEYS.every(
+    (key) =>
+      theme.colors[key].light === presetColors[key].light &&
+      theme.colors[key].dark === presetColors[key].dark,
+  );
+  if (isDefaultPreset) {
+    return 'Untitled';
+  }
+
+  const accentHex =
+    normalizeHex(theme.colors.accent[mode] ?? '') ??
+    normalizeHex(theme.colors.accent.dark ?? '') ??
+    '#5956EB';
+  const hue = Hct.fromInt(safeArgb(accentHex)).hue;
+  return generateRollThemeName(hue, moodId ?? 'analogousHarmony');
 }

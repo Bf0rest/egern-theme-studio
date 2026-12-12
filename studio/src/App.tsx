@@ -28,9 +28,13 @@ import {
 } from './components/PhonePreview';
 import type { ConnectionFilter } from './components/phone/ConnectionsPage';
 import { TokenInspector } from './components/TokenInspector';
-import { GeneratorPanel } from './components/GeneratorPanel';
+import {
+  createDefaultGeneratorControls,
+  GeneratorPanel,
+  type GeneratorControlsState,
+} from './components/GeneratorPanel';
 import { OnboardingTour } from './components/OnboardingTour';
-import { TopBar } from './components/TopBar';
+import { TopBar, type ResetScope } from './components/TopBar';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -77,6 +81,7 @@ import type {
   TokenKey,
 } from './theme/model';
 import {
+  ALL_KEYS,
   BACKGROUND_MODES_STORAGE_KEY,
   CATEGORY_KEYS,
   DEFAULT_BACKGROUND,
@@ -99,7 +104,10 @@ import {
   applyCategoryUpdates,
 } from './theme/model';
 import type { GeneratedPalette, RollScope } from './theme/generator';
-import { rollFullTheme } from './theme/generator';
+import {
+  resolveExportThemeName,
+  rollFullThemeWithRecipe,
+} from './theme/generator';
 
 type RollMode = 'dual' | 'single';
 
@@ -236,7 +244,6 @@ export default function App() {
   }, []);
   const [mode, setMode] = useState<Mode>(readSystemMode);
   const [locks, setLocks] = useState<ThemeLocks>(() => createPresetLocks(false));
-  const [generatorResetNonce, setGeneratorResetNonce] = useState(0);
   const [hoverToken, setHoverToken] = useState<TokenKey | null>(null);
   const [editingToken, setEditingToken] = useState<TokenKey | null>(null);
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
@@ -256,6 +263,9 @@ export default function App() {
   const prevMobileSheetOpenRef = useRef(false);
   const [rollMode, setRollMode] = useState<RollMode>('single');
   const [mobileCustom, setMobileCustom] = useState(false);
+  const [generatorControls, setGeneratorControls] =
+    useState<GeneratorControlsState>(() => createDefaultGeneratorControls());
+  const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(null);
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
   const [exportWarningMissingMode, setExportWarningMissingMode] =
     useState<Mode>('light');
@@ -697,22 +707,82 @@ export default function App() {
     setLocks(createPresetLocks(false));
   }, []);
 
-  const handleReset = useCallback(() => {
-    const preset = createPresetTheme();
-    setLocks(createPresetLocks(false));
-    setGeneratorResetNonce((n) => n + 1);
-    commitSnapshot({
-      theme: preset,
-      syncs: createPresetSyncs(false),
-      backgroundModes: createPresetBackgroundModes(),
-      baselineTheme: preset,
-    });
-    showToast('已还原默认主题');
-  }, [commitSnapshot, showToast]);
+  const handleChangeGeneratorControls = useCallback(
+    (patch: Partial<GeneratorControlsState>) => {
+      setGeneratorControls((prev) => ({ ...prev, ...patch }));
+    },
+    [],
+  );
+
+  const handleReset = useCallback(
+    (scope: ResetScope) => {
+      const preset = createPresetTheme();
+      const presetBgModes = createPresetBackgroundModes();
+
+      if (scope === 'all') {
+        setLocks(createPresetLocks(false));
+        setLastRollMoodId(null);
+        setGeneratorControls(createDefaultGeneratorControls());
+        commitSnapshot({
+          theme: preset,
+          syncs: createPresetSyncs(false),
+          backgroundModes: presetBgModes,
+          baselineTheme: preset,
+        });
+        showToast('已还原全部默认配色');
+        return;
+      }
+
+      const nextColors = { ...theme.colors };
+      const nextBaselineColors = { ...baselineTheme.colors };
+      for (const key of ALL_KEYS) {
+        nextColors[key] = {
+          ...theme.colors[key],
+          [mode]: preset.colors[key][mode],
+        };
+        nextBaselineColors[key] = {
+          ...baselineTheme.colors[key],
+          [mode]: preset.colors[key][mode],
+        };
+      }
+
+      const isNowDefaultPreset = ALL_KEYS.every(
+        (key) =>
+          nextColors[key].light === preset.colors[key].light &&
+          nextColors[key].dark === preset.colors[key].dark,
+      );
+      if (isNowDefaultPreset) {
+        setLastRollMoodId(null);
+        setGeneratorControls(createDefaultGeneratorControls());
+      }
+
+      commitSnapshot({
+        theme: {
+          ...theme,
+          name: isNowDefaultPreset ? preset.name : theme.name,
+          colors: nextColors,
+        },
+        syncs: createPresetSyncs(false),
+        backgroundModes: {
+          ...backgroundModes,
+          [mode]: presetBgModes[mode],
+        },
+        baselineTheme: {
+          ...baselineTheme,
+          name: isNowDefaultPreset ? preset.name : baselineTheme.name,
+          colors: nextBaselineColors,
+        },
+      });
+      showToast(mode === 'dark' ? '已还原深色默认配色' : '已还原浅色默认配色');
+    },
+    [backgroundModes, baselineTheme, commitSnapshot, mode, showToast, theme],
+  );
 
   const handleImport = useCallback(
     (imported: ThemeState) => {
       setLocks(createPresetLocks(false));
+      setLastRollMoodId(null);
+      setGeneratorControls(createDefaultGeneratorControls());
       if (tier === 'mobile') {
         setMobileCustom(true);
       }
@@ -736,7 +806,8 @@ export default function App() {
   }, []);
 
   const executeCopy = useCallback(() => {
-    const text = serializeTheme(theme);
+    const exportName = resolveExportThemeName(theme, mode, lastRollMoodId);
+    const text = serializeTheme({ ...theme, name: exportName });
     const done = (success: boolean) => {
       if (success) {
         setJustCopied(true);
@@ -767,7 +838,7 @@ export default function App() {
       }
     }
     done(copyFallback(text));
-  }, [showToast, theme]);
+  }, [lastRollMoodId, mode, showToast, theme]);
 
   const handleCopy = useCallback(() => {
     const isSingleRollActive =
@@ -847,10 +918,11 @@ export default function App() {
       theme={theme}
       mode={mode}
       locks={locks}
+      controls={generatorControls}
       canUndo={history.past.length > 0}
       canRedo={history.future.length > 0}
-      resetNonce={generatorResetNonce}
       hideHeader={hideHeader}
+      onChangeControls={handleChangeGeneratorControls}
       onApply={handleApplyGenerated}
       onToggleLock={handleToggleLock}
       onUnlockAll={handleUnlockAll}
@@ -879,7 +951,7 @@ export default function App() {
     const unlockedLocks = createPresetLocks(false);
     const clearedSyncs = createPresetSyncs(false);
     setLocks(unlockedLocks);
-    const nextTheme = rollFullTheme(
+    const { theme: nextTheme, recipe, moodId } = rollFullThemeWithRecipe(
       theme,
       unlockedLocks,
       nextBackgroundModes,
@@ -887,6 +959,18 @@ export default function App() {
       mode,
       rollScope,
     );
+    setLastRollMoodId(moodId);
+    setGeneratorControls((prev) => ({
+      ...prev,
+      seedSource: recipe.seedSource,
+      customSeed: recipe.seedHex,
+      surfaceStyle: recipe.surfaceStyle,
+      paletteStrategy: recipe.paletteStrategy,
+      intensity: recipe.intensity,
+      syncAccent: true,
+      lightnessShift: 0,
+      chromaShift: 0,
+    }));
     commitSnapshot({
       theme: nextTheme,
       syncs: clearedSyncs,
@@ -1002,6 +1086,7 @@ export default function App() {
     <TooltipProvider delayDuration={300}>
       <div className="studio-shell">
         <TopBar
+          mode={mode}
           onReset={handleReset}
           onImport={handleImport}
           onCopy={handleCopy}

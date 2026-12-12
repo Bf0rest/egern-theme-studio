@@ -262,8 +262,8 @@ export function applyCategoryUpdates(
       };
     } else {
       next = {
-        light: update.light ?? previous.light,
-        dark: update.dark ?? previous.dark,
+        light: update.light !== undefined ? update.light : previous.light,
+        dark: update.dark !== undefined ? update.dark : previous.dark,
       };
     }
     if (next.light === previous.light && next.dark === previous.dark) continue;

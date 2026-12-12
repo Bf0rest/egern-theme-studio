@@ -402,29 +402,6 @@ body {
   gap: 7px;
 }
 
-.anchor-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
-
-.anchor-dot {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: 3px;
-  border: 1px solid var(--border);
-}
-
-.anchor-opt-hex {
-  margin-left: auto;
-  color: var(--muted-foreground);
-  font-family: var(--code-font-family);
-  font-size: 11.5px;
-}
-
 .gen-sub-hint {
   color: var(--muted-foreground);
   font-size: 11.5px;
