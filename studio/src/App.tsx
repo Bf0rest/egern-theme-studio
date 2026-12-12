@@ -116,6 +116,8 @@ interface HistorySnapshot {
   syncs: ThemeSyncs;
   backgroundModes: BackgroundModes;
   baselineTheme: ThemeState;
+  generatorControls: GeneratorControlsState;
+  lastRollMoodId: string | null;
 }
 
 interface HistoryState {
@@ -181,6 +183,8 @@ function createInitialHistory(): HistoryState {
       syncs: createPresetSyncs(false),
       backgroundModes: loadStoredBackgroundModes(theme),
       baselineTheme: theme,
+      generatorControls: createDefaultGeneratorControls(),
+      lastRollMoodId: null,
     },
     past: [],
     future: [],
@@ -264,8 +268,16 @@ export default function App() {
   const [rollMode, setRollMode] = useState<RollMode>('single');
   const [mobileCustom, setMobileCustom] = useState(false);
   const [generatorControls, setGeneratorControls] =
-    useState<GeneratorControlsState>(() => createDefaultGeneratorControls());
-  const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(null);
+    useState<GeneratorControlsState>(() => history.present.generatorControls);
+  const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(
+    () => history.present.lastRollMoodId,
+  );
+  const generatorControlsRef = useRef<GeneratorControlsState>(
+    history.present.generatorControls,
+  );
+  const lastRollMoodIdRef = useRef<string | null>(
+    history.present.lastRollMoodId,
+  );
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
   const [exportWarningMissingMode, setExportWarningMissingMode] =
     useState<Mode>('light');
@@ -481,6 +493,12 @@ export default function App() {
           syncs: patch.syncs ?? syncs,
           backgroundModes: patch.backgroundModes ?? backgroundModes,
           baselineTheme: patch.baselineTheme ?? baselineTheme,
+          generatorControls:
+            patch.generatorControls ?? generatorControlsRef.current,
+          lastRollMoodId:
+            patch.lastRollMoodId !== undefined
+              ? patch.lastRollMoodId
+              : lastRollMoodIdRef.current,
         },
       });
     },
@@ -496,13 +514,27 @@ export default function App() {
 
   const handleUndo = useCallback(() => {
     setPreviewOverride(null);
+    const previous = history.past[history.past.length - 1];
+    if (previous) {
+      generatorControlsRef.current = previous.generatorControls;
+      setGeneratorControls(previous.generatorControls);
+      lastRollMoodIdRef.current = previous.lastRollMoodId;
+      setLastRollMoodId(previous.lastRollMoodId);
+    }
     dispatch({ type: 'undo' });
-  }, [dispatch]);
+  }, [dispatch, history.past]);
 
   const handleRedo = useCallback(() => {
     setPreviewOverride(null);
+    const next = history.future[0];
+    if (next) {
+      generatorControlsRef.current = next.generatorControls;
+      setGeneratorControls(next.generatorControls);
+      lastRollMoodIdRef.current = next.lastRollMoodId;
+      setLastRollMoodId(next.lastRollMoodId);
+    }
     dispatch({ type: 'redo' });
-  }, [dispatch]);
+  }, [dispatch, history.future]);
 
   const handlePreviewColor = useCallback(
     (key: TokenKey, value: string | null) => {
@@ -709,7 +741,9 @@ export default function App() {
 
   const handleChangeGeneratorControls = useCallback(
     (patch: Partial<GeneratorControlsState>) => {
-      setGeneratorControls((prev) => ({ ...prev, ...patch }));
+      const next = { ...generatorControlsRef.current, ...patch };
+      generatorControlsRef.current = next;
+      setGeneratorControls(next);
     },
     [],
   );
@@ -720,14 +754,19 @@ export default function App() {
       const presetBgModes = createPresetBackgroundModes();
 
       if (scope === 'all') {
+        const defaultControls = createDefaultGeneratorControls();
         setLocks(createPresetLocks(false));
+        lastRollMoodIdRef.current = null;
         setLastRollMoodId(null);
-        setGeneratorControls(createDefaultGeneratorControls());
+        generatorControlsRef.current = defaultControls;
+        setGeneratorControls(defaultControls);
         commitSnapshot({
           theme: preset,
           syncs: createPresetSyncs(false),
           backgroundModes: presetBgModes,
           baselineTheme: preset,
+          generatorControls: defaultControls,
+          lastRollMoodId: null,
         });
         showToast('已还原全部默认配色');
         return;
@@ -751,9 +790,15 @@ export default function App() {
           nextColors[key].light === preset.colors[key].light &&
           nextColors[key].dark === preset.colors[key].dark,
       );
+      let nextControls = generatorControlsRef.current;
+      let nextMoodId = lastRollMoodIdRef.current;
       if (isNowDefaultPreset) {
+        nextControls = createDefaultGeneratorControls();
+        nextMoodId = null;
+        lastRollMoodIdRef.current = null;
         setLastRollMoodId(null);
-        setGeneratorControls(createDefaultGeneratorControls());
+        generatorControlsRef.current = nextControls;
+        setGeneratorControls(nextControls);
       }
 
       commitSnapshot({
@@ -772,6 +817,8 @@ export default function App() {
           name: isNowDefaultPreset ? preset.name : baselineTheme.name,
           colors: nextBaselineColors,
         },
+        generatorControls: nextControls,
+        lastRollMoodId: nextMoodId,
       });
       showToast(mode === 'dark' ? '已还原深色默认配色' : '已还原浅色默认配色');
     },
@@ -780,9 +827,12 @@ export default function App() {
 
   const handleImport = useCallback(
     (imported: ThemeState) => {
+      const defaultControls = createDefaultGeneratorControls();
       setLocks(createPresetLocks(false));
+      lastRollMoodIdRef.current = null;
       setLastRollMoodId(null);
-      setGeneratorControls(createDefaultGeneratorControls());
+      generatorControlsRef.current = defaultControls;
+      setGeneratorControls(defaultControls);
       if (tier === 'mobile') {
         setMobileCustom(true);
       }
@@ -791,6 +841,8 @@ export default function App() {
         syncs: createPresetSyncs(false),
         backgroundModes: inferBackgroundModes(imported),
         baselineTheme: imported,
+        generatorControls: defaultControls,
+        lastRollMoodId: null,
       });
       showToast(`已导入「${imported.name}」`);
     },
@@ -841,19 +893,15 @@ export default function App() {
   }, [lastRollMoodId, mode, showToast, theme]);
 
   const handleCopy = useCallback(() => {
-    const isSingleRollActive =
-      rollMode === 'single' && (tier === 'wide' || !mobileCustom);
-    if (isSingleRollActive) {
-      const darkChanged = !modeColorsEqual(theme, baselineTheme, 'dark');
-      const lightChanged = !modeColorsEqual(theme, baselineTheme, 'light');
-      if (darkChanged !== lightChanged) {
-        setExportWarningMissingMode(darkChanged ? 'light' : 'dark');
-        setExportWarningOpen(true);
-        return;
-      }
+    const darkChanged = !modeColorsEqual(theme, baselineTheme, 'dark');
+    const lightChanged = !modeColorsEqual(theme, baselineTheme, 'light');
+    if (darkChanged !== lightChanged) {
+      setExportWarningMissingMode(darkChanged ? 'light' : 'dark');
+      setExportWarningOpen(true);
+      return;
     }
     executeCopy();
-  }, [baselineTheme, executeCopy, mobileCustom, rollMode, theme, tier]);
+  }, [baselineTheme, executeCopy, theme]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -959,22 +1007,30 @@ export default function App() {
       mode,
       rollScope,
     );
-    setLastRollMoodId(moodId);
-    setGeneratorControls((prev) => ({
-      ...prev,
+    const nextControls: GeneratorControlsState = {
+      ...generatorControlsRef.current,
       seedSource: recipe.seedSource,
       customSeed: recipe.seedHex,
       surfaceStyle: recipe.surfaceStyle,
       paletteStrategy: recipe.paletteStrategy,
       intensity: recipe.intensity,
       syncAccent: true,
+      lockRedSemantic: recipe.lockRedSemantic,
+      lockGreenSemantic: recipe.lockGreenSemantic,
       lightnessShift: 0,
       chromaShift: 0,
-    }));
+      variation: 0,
+    };
+    lastRollMoodIdRef.current = moodId;
+    setLastRollMoodId(moodId);
+    generatorControlsRef.current = nextControls;
+    setGeneratorControls(nextControls);
     commitSnapshot({
       theme: nextTheme,
       syncs: clearedSyncs,
       backgroundModes: nextBackgroundModes,
+      generatorControls: nextControls,
+      lastRollMoodId: moodId,
     });
   }, [backgroundModes, commitSnapshot, mode, rollMode, theme]);
 

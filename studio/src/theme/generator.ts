@@ -54,6 +54,8 @@ export interface ThemeRecipeSnapshot {
   surfaceStyle: SurfaceStyle;
   paletteStrategy: PaletteStrategy;
   intensity: PaletteIntensity;
+  lockRedSemantic: boolean;
+  lockGreenSemantic: boolean;
 }
 
 export interface GenerateInput {
@@ -358,7 +360,7 @@ function chartOnTertiaryRatio(fgHex: string, tertiaryHex: string): number {
   return contrastRatio(bar, tertiaryHex);
 }
 
-/** 默认 TabBar 在 phone.css:1176 双层叠加后的真实复合底色。 */
+/** 估算默认液态玻璃标签栏在当前页底色上的保守复合底色（用于 accent 对比度求解）。 */
 function compositeDefaultTabBar(pageHex: string, mode: Mode): string {
   const baseHex = mode === 'dark' ? '#242428' : '#FAFAFE';
   const alpha = mode === 'dark' ? 0.74 : 0.82;
@@ -722,16 +724,33 @@ function formatHctHexAtTargetContrast(
   preferredMode: Mode,
   toneOffset = 0,
 ): string {
-  const safeHue = normalizeHue(hue);
+  const rawHue = normalizeHue(hue);
   const pushDarker = shouldPushDarker(surfaces.cardHex, preferredMode);
+  const needsWhiteIcon =
+    preferredMode === 'dark' && !pushDarker && TOOLS_WHITE_ICON_KEYS.has(key);
+  const safeHue =
+    needsWhiteIcon && rawHue >= 89 && rawHue <= 112
+      ? rawHue < 100
+        ? 84
+        : 116
+      : rawHue;
   const safeTarget = resolveReachableContrast(surfaces.cardHex, targetRatio, pushDarker);
+  const cardFloor = resolveReachableContrast(surfaces.cardHex, 4.5, pushDarker);
   const safeTagFloor = resolveReachableContrast(surfaces.rootBgHex, 4.5, pushDarker);
   const bgTone = Hct.fromInt(safeArgb(surfaces.cardHex)).tone;
   const minTone = 10;
-  const maxTone = 94;
+  let maxTone = 94;
+  if (needsWhiteIcon) {
+    const cappedHex = formatHctHex(safeHue, Math.max(0, chroma), 61.5);
+    if (contrastRatio(cappedHex, surfaces.cardHex) >= cardFloor) {
+      maxTone = 61.5;
+    }
+  }
 
   let workingChroma = Math.max(0, chroma);
-  let solvedTone = pushDarker ? Math.max(minTone, bgTone - 40) : Math.min(maxTone, bgTone + 40);
+  let solvedTone = pushDarker
+    ? Math.max(minTone, bgTone - 40)
+    : clamp(bgTone + 40, minTone, maxTone);
 
   const meetsTarget = (hex: string): boolean => {
     if (contrastRatio(hex, surfaces.cardHex) < safeTarget) return false;
@@ -782,20 +801,45 @@ function formatHctHexAtTargetContrast(
     break;
   }
 
-  const adjustedTone = clamp(solvedTone + toneOffset, minTone, maxTone);
-  const candidate = formatHctHex(safeHue, workingChroma, adjustedTone);
+  const adjustedTone = clamp(
+    solvedTone + toneOffset,
+    minTone,
+    toneOffset > 0 ? 94 : maxTone,
+  );
+  let candidate = formatHctHex(safeHue, workingChroma, adjustedTone);
 
-  if (toneOffset === 0 && contrastRatio(candidate, surfaces.cardHex) < safeTarget) {
-    return formatHctHexWithContrast(
+  const fallbackTarget = needsWhiteIcon ? cardFloor : safeTarget;
+  if (toneOffset === 0 && contrastRatio(candidate, surfaces.cardHex) < fallbackTarget) {
+    candidate = formatHctHexWithContrast(
       safeHue,
       workingChroma,
       adjustedTone,
       surfaces.cardHex,
-      safeTarget,
+      fallbackTarget,
       preferredMode,
-      preferredMode === 'dark' && targetRatio <= 5.6 && TOOLS_WHITE_ICON_KEYS.has(key) ? 62 : 94,
+      needsWhiteIcon ? maxTone : 94,
     );
   }
+
+  if (needsWhiteIcon && toneOffset === 0 && contrastRatio('#FFFFFF', candidate) < 3.0) {
+    let iconTone = Hct.fromInt(safeArgb(candidate)).tone;
+    for (let i = 0; i < 16; i += 1) {
+      const lowerTone = iconTone - 1;
+      if (lowerTone < 50) break;
+      const trial = formatHctHex(safeHue, workingChroma, lowerTone);
+      if (
+        contrastRatio(trial, surfaces.cardHex) >= cardFloor &&
+        chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05
+      ) {
+        iconTone = lowerTone;
+        candidate = trial;
+        if (contrastRatio('#FFFFFF', candidate) >= 3.0) break;
+      } else {
+        break;
+      }
+    }
+  }
+
   return candidate;
 }
 
@@ -1610,7 +1654,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     output[key] = { [mode]: working[key] };
   }
 
-  if (syncAccent || shouldDeriveSurfaces) {
+  if (syncAccent) {
     let accentHue =
       paletteStrategy === 'splitComplementary'
         ? normalizeHue(seedHue + 150)
@@ -2654,6 +2698,7 @@ function pickAccentFromCandidates(
 function moodToRecipeSnapshot(
   mood: RollMoodProfile,
   seedHue: number,
+  adoptedKeys: ReadonlySet<AdoptableSemanticKey>,
 ): ThemeRecipeSnapshot {
   let surfaceStyle: SurfaceStyle = 'standard';
   if (mood.surfaceMode === 'vividGlass') {
@@ -2707,6 +2752,7 @@ function moodToRecipeSnapshot(
   const avgChroma = (mood.categoryChroma[0] + mood.categoryChroma[1]) / 2;
   const intensity: PaletteIntensity =
     avgChroma <= 44 ? 'soft' : avgChroma >= 64 ? 'vivid' : 'balanced';
+  const isSemantic = paletteStrategy === 'semantic';
 
   return {
     seedSource: 'custom',
@@ -2714,6 +2760,8 @@ function moodToRecipeSnapshot(
     surfaceStyle,
     paletteStrategy,
     intensity,
+    lockRedSemantic: isSemantic || adoptedKeys.has('red'),
+    lockGreenSemantic: isSemantic || adoptedKeys.has('green'),
   };
 }
 
@@ -3369,7 +3417,7 @@ export function rollFullThemeWithRecipe(
         name: 'Untitled',
         colors: mergedColors,
       },
-      recipe: moodToRecipeSnapshot(mood, seedHue),
+      recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys),
       moodId: mood.id,
     };
   }
@@ -3379,7 +3427,7 @@ export function rollFullThemeWithRecipe(
       name: 'Untitled',
       colors: nextColors,
     },
-    recipe: moodToRecipeSnapshot(mood, seedHue),
+    recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys),
     moodId: mood.id,
   };
 }

@@ -53,9 +53,9 @@ The following packages are compiled into `studio/dist/index.html` by the Vite bu
 | `get-nonce` | 1.0.1 | MIT |
 | `detect-node-es` | 1.1.0 | MIT |
 
-## Build-time transitive dependency
+## Build-time-only type & toolchain dependencies
 
-Build-only toolchain packages are not distributed in `studio/dist/index.html`. One example:
+Type-only `devDependencies` (`@types/react`, `@types/react-dom`, MIT) and build-only toolchain packages are used solely during compilation and are not distributed in `studio/dist/index.html`. One build-time transitive example:
 
 | Package | License | Notes |
 |---|---|---|

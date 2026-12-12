@@ -580,7 +580,9 @@ export function GeneratorPanel({
                   onCheckedChange={(checked) => {
                     const next = checked === true;
                     onChangeControls({ syncAccent: next });
-                    applyPalette({ syncAccent: next, preserveSurfaces: true });
+                    if (next) {
+                      applyPalette({ syncAccent: true, preserveSurfaces: true });
+                    }
                   }}
                 />
               </label>
