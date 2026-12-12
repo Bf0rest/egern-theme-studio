@@ -2690,6 +2690,16 @@ function hueDistance(a: number, b: number): number {
   return diff > 180 ? 360 - diff : diff;
 }
 
+/**
+ * 固定色组（curated / 工业 / 蓝图）的整体旋转量，范围 ±28°。
+ * 这几类色组表达的是"色组内部的关系"（如赛博朋克的青-品红对），不绑语义锚；
+ * 用独立随机量旋转，组内关系不变、整族迁移——按键位 seedHue 推导会因原型自带的
+ * seedHueRange 太窄而得到几乎固定的旋转角（实测 blueprint 只有 ±3°）。
+ */
+function fixedGroupRotation(): number {
+  return randomRange(-28, 28);
+}
+
 function drawNextMood(): RollMoodProfile {
   if (moodBag.length === 0) {
     moodBag = [...ROLL_MOODS];
@@ -3306,7 +3316,9 @@ export function rollFullThemeWithRecipe(
     let lightBaseTone: number;
 
     if (mood.categoryStrategy === 'industrial') {
-      targetHue = normalizeHue(225 + randomRange(-18, 18));
+      targetHue = normalizeHue(
+        225 + fixedGroupRotation() + randomRange(-18, 18),
+      );
       catChroma = clamp(
         baseStyleChroma * INDUSTRIAL_CHROMA_MULT[slot] + randomRange(-2, 2),
         3,
@@ -3390,7 +3402,9 @@ export function rollFullThemeWithRecipe(
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
     } else if (mood.categoryStrategy === 'blueprint') {
-      targetHue = normalizeHue(BLUEPRINT_HUE_SLOTS[slot] + randomRange(-6, 6));
+      targetHue = normalizeHue(
+        BLUEPRINT_HUE_SLOTS[slot] + fixedGroupRotation() + randomRange(-6, 6),
+      );
       catChroma = clamp(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-4, 4),
         14,
@@ -3450,7 +3464,9 @@ export function rollFullThemeWithRecipe(
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
     } else if (mood.categoryStrategy === 'curated' && mood.curatedHues) {
-      targetHue = normalizeHue(mood.curatedHues[key] + randomRange(-4, 4));
+      targetHue = normalizeHue(
+        mood.curatedHues[key] + fixedGroupRotation() + randomRange(-4, 4),
+      );
       const minChroma =
         key === 'red'
           ? Math.max(44, mood.categoryChroma[0])
