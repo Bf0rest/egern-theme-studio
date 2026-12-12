@@ -427,18 +427,25 @@ function formatSurfaceHctHex(hue: number, chroma: number, tone: number): string 
  *    收敛卡片彩度以保纯净白/冷净底感，暖意仅留在页面外底（groupedBackground）。
  * 2) 绕开 HctSolver 在 tone >= 98.5 + hue ~120° 附近的 #FCFFDD 数值溢出伪影。
  */
-function formatLightCardHctHex(hue: number, chroma: number, tone: number): string {
+function formatLightCardHctHex(
+  hue: number,
+  chroma: number,
+  tone: number,
+  maxChroma = 2.4,
+): string {
   const safeHue = normalizeHue(hue);
   const safeTone = clamp(tone, 0, 100);
   if (safeTone >= 99) return '#FFFFFF';
   let safeChroma = Math.max(0, chroma);
+  // 卡片底是"纸"：全色相硬上限 + 暖黄/橄榄段额外压平，避免浅底泛黄像屏幕老化
   if (safeHue >= 32 && safeHue <= 136) {
-    safeChroma = Math.min(safeChroma * 0.12, 1.5);
+    safeChroma = Math.min(safeChroma * 0.12, 1.2);
   } else if (safeHue > 136 && safeHue <= 148) {
-    safeChroma = Math.min(safeChroma * 0.3, 3.0);
+    safeChroma = Math.min(safeChroma * 0.3, 2.0);
   } else if (safeHue >= 20 && safeHue < 32) {
-    safeChroma = Math.min(safeChroma * 0.45, 5);
+    safeChroma = Math.min(safeChroma * 0.45, 2.2);
   }
+  safeChroma = Math.min(safeChroma, maxChroma);
   const hex = formatSurfaceHctHex(safeHue, safeChroma, safeTone);
   const r = Number.parseInt(hex.slice(1, 3), 16);
   const g = Number.parseInt(hex.slice(3, 5), 16);
@@ -454,10 +461,15 @@ function formatLightCardHctHex(hue: number, chroma: number, tone: number): strin
  */
 function solveLightGlassCardHex(lightPageHex: string, targetTone: number): string {
   const pageHue = Hct.fromInt(safeArgb(lightPageHex)).hue;
-  if (pageHue >= 35 && pageHue <= 136) {
-    return solveGlassHex(lightPageHex, '#FFFFFF', clamp(targetTone + 3.5, 98.4, 99.6));
-  }
-  return solveGlassHex(lightPageHex, '#FFFFFF', targetTone);
+  const solved =
+    pageHue >= 35 && pageHue <= 136
+      ? solveGlassHex(lightPageHex, '#FFFFFF', clamp(targetTone + 3.5, 98.4, 99.6))
+      : solveGlassHex(lightPageHex, '#FFFFFF', targetTone);
+  // 玻璃档允许保留一点染色，但同样设上限：卡片底再艳也不该抢过页面底
+  const hct = Hct.fromInt(safeArgb(solved));
+  return hct.chroma > 5
+    ? formatSurfaceHctHex(hct.hue, 5, hct.tone)
+    : solved;
 }
 
 /**
@@ -1411,7 +1423,7 @@ function deriveSurfacesForStyle(
     const tertiaryTone = clamp(88 + Math.round(r2 * 3), 87, 91);
     return {
       pageHex: '#FFFFFF',
-      cardHex: formatLightCardHctHex(variedHue, chroma * 0.85, cardTone),
+      cardHex: formatLightCardHctHex(variedHue, chroma * 0.85, cardTone, 2.0),
       tertiaryHex: formatLightCardHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -1434,7 +1446,7 @@ function deriveSurfacesForStyle(
     const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 83, 91);
     return {
       pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-      cardHex: formatLightCardHctHex(variedHue, chroma * 0.5, cardTone),
+      cardHex: formatLightCardHctHex(variedHue, chroma * 0.5, cardTone, 2.2),
       tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -1460,7 +1472,7 @@ function deriveSurfacesForStyle(
   const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 84, 92);
   return {
     pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-    cardHex: formatLightCardHctHex(variedHue, chroma * 0.45, cardTone),
+    cardHex: formatLightCardHctHex(variedHue, chroma * 0.45, cardTone, 2.4),
     tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
   };
 }
