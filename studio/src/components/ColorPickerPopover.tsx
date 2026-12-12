@@ -205,7 +205,7 @@ export function ColorPickerPopover({
             >
               {value === null ? (
                 <span
-                  className="absolute h-px w-5 rotate-45 bg-muted-foreground"
+                  className="absolute top-1/2 left-1/2 h-px w-5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-muted-foreground"
                   aria-hidden="true"
                 />
               ) : null}

@@ -11,6 +11,7 @@ Egern Theme Studio 使用了以下开源软件包。各包版权归其作者所�
 | `class-variance-authority` | ^0.7.1 | Apache-2.0 |
 | `clsx` | ^2.1.1 | MIT |
 | `framework7-icons` | ^5.0.5 | MIT |
+| `glisse` | ^1.0.2 | MIT |
 | `lucide-react` | ^0.511.0 | ISC |
 | `radix-ui` | ^1.8.2 | MIT |
 | `react` | ^19.1.0 | MIT |

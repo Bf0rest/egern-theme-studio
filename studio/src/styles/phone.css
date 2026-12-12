@@ -230,7 +230,9 @@
 }
 
 .f7-icon {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   line-height: 0;
 }
@@ -304,18 +306,34 @@
   justify-content: flex-end;
 }
 
-.nav-circle-btn {
+.nav-circle-btn,
+.nav-circle-btn.lg-glass,
+.nav-circle-btn.lg-button {
   width: 44px;
   height: 44px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(var(--glass-btn-bg), var(--glass-btn-bg)),
-    var(--glass-btn-bg);
   color: var(--page-ink);
-  box-shadow: var(--glass-rim-shadow);
+  --lg-glass: var(--lg-field-glass);
+  --lg-glass-active: var(--lg-field-glass-active);
+  --lg-saturate: var(--lg-field-saturate);
+  --lg-gain: var(--lg-field-gain);
+  --lg-rim-shine: var(--lg-field-shine);
+  --lg-rim-lit: along;
+  --lg-drop: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+}
+
+.nav-circle-btn.lg-glass[data-rim] {
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    1.5px 0 0 -0.5px var(--lg-field-shade),
+    -1.5px 0 0 -0.5px var(--lg-field-shade);
 }
 
 .nav-center-title {
@@ -337,29 +355,27 @@
   opacity: 1;
 }
 
-.stop-pill {
+.stop-pill.lg-button {
   min-width: 69px;
   height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   padding: 0 18px;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  --lg-button-fill: var(--accent);
+  --lg-tint: var(--accent);
+  --lg-drop: transparent;
   color: var(--on-accent);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  box-shadow:
-    inset 0 0.75px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.14),
-    inset 0.5px 0 0 rgba(255, 255, 255, 0.16),
-    inset -0.5px 0 0 rgba(255, 255, 255, 0.16);
-  transition: opacity 0.12s ease;
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge);
 }
 
-.stop-pill:active {
-  opacity: 0.78;
+.stop-pill.lg-button.lg-glass[data-rim] {
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    1.5px 0 0 -0.5px var(--lg-field-shade),
+    -1.5px 0 0 -0.5px var(--lg-field-shade);
 }
 
 /* ------------------------------- Scrolling ----------------------------- */
@@ -503,8 +519,8 @@
 }
 
 .network-arrow {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -1252,98 +1268,74 @@
   flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   color: var(--page-ink-3);
 }
 
 /* ----------------------------- Fixed chrome ---------------------------- */
 
-.phone-fab {
+.phone-fab.lg-button {
   position: absolute;
   right: 20px;
   bottom: 99px;
   z-index: 27;
   width: 56px;
   height: 56px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  padding: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  --lg-button-fill: var(--accent);
+  --lg-tint: var(--accent);
   color: var(--on-accent);
   box-shadow:
-    inset 0 0.75px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.14),
-    inset 0.5px 0 0 rgba(255, 255, 255, 0.16),
-    inset -0.5px 0 0 rgba(255, 255, 255, 0.16),
-    0 4px 14px rgba(0, 0, 0, 0.22);
-  transform: translate3d(0, 0, 0);
-  transition: transform 0.12s ease;
+    inset 0 0 0 0.5px var(--lg-edge),
+    0 4px 12px rgba(0, 0, 0, 0.22);
 }
 
-.phone-fab:active {
-  transform: translate3d(0, 0, 0) scale(0.94);
+.phone-fab.lg-button.lg-glass[data-rim] {
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    1.5px 0 0 -0.5px var(--lg-field-shade),
+    -1.5px 0 0 -0.5px var(--lg-field-shade),
+    0 4px 12px rgba(0, 0, 0, 0.22);
 }
 
-.phone-tabbar {
+.phone-viewport[data-theme="light"] .phone-fab.lg-button {
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-edge),
+    0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.phone-viewport[data-theme="light"] .phone-fab.lg-button.lg-glass[data-rim] {
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    1.5px 0 0 -0.5px var(--lg-field-shade),
+    -1.5px 0 0 -0.5px var(--lg-field-shade),
+    0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.phone-tabbar.lg-tab-bar[data-icons] {
   position: absolute;
   left: 21px;
   right: 21px;
   bottom: 19px;
   z-index: 28;
   height: 62px;
-  display: flex;
-  align-items: stretch;
-  padding: 3px 7px;
-  border: 0;
+  --lg-tab-inset: 4px;
+  --lg-tab-width: 88px;
+  --lg-tab-height: 54px;
+  --lg-tab-selected: var(--accent);
   border-radius: 31px;
-  overflow: hidden;
-  background: linear-gradient(var(--tabbar-bg), var(--tabbar-bg)),
-    var(--tabbar-bg);
-  color: var(--tabbar-ink);
-  box-shadow: var(--glass-rim-shadow);
   transform: translate3d(0, 0, 0);
 }
 
-.tab-item {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 2px 0;
-  border-radius: 27px;
-  color: var(--tabbar-ink-2);
-  transition: color 0.12s ease;
-}
-
-.tab-item.is-active {
-  color: var(--accent);
-}
-
-.tab-item.is-active::before {
-  content: '';
-  position: absolute;
-  inset: 0 -4px;
-  z-index: -1;
-  border-radius: 27px;
-  background: var(--tabbar-pill);
-  pointer-events: none;
-}
-
-.tab-label {
+.phone-tabbar.lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) {
+  gap: 2px;
   font-size: 10.5px;
   font-weight: 400;
   line-height: 1.1;
   letter-spacing: 0.005em;
-  white-space: nowrap;
-}
-
-.tab-item .f7-icon {
-  opacity: 1;
 }
 
 .canvas-zoom-hud {
@@ -1384,6 +1376,7 @@
 .phone-screen[data-hover-token="tertiaryGroupedBackground"] [data-token="tertiaryGroupedBackground"],
 .phone-screen[data-hover-token="tabBarBackground"] [data-token="tabBarBackground"],
 .phone-screen[data-hover-token="accent"] [data-token="accent"],
+.phone-screen[data-hover-token="accent"] .phone-tabbar .lg-tab[data-selected],
 .phone-screen[data-hover-token="indigo"] [data-token="indigo"],
 .phone-screen[data-hover-token="blue"] [data-token="blue"],
 .phone-screen[data-hover-token="green"] [data-token="green"],

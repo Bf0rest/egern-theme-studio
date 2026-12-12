@@ -74,7 +74,7 @@ export function PoliciesPage() {
             data-token="secondaryGroupedBackground"
           >
             <span className="neutral-badge" aria-hidden="true">
-              <IosIcon name="circle" size={17} />
+              <IosIcon name="circle" size={18} />
             </span>
             <div className="collapsed-policy-titles">
               <span className="policy-card-title">{policy.name}</span>

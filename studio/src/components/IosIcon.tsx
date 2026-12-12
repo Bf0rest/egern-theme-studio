@@ -60,6 +60,15 @@ interface IosIconProps {
   className?: string;
 }
 
+const VIEWBOX_OVERRIDES: Partial<Record<IosIconName, string>> = {
+  // 原始 SVG 纵向偏移 +1.67，修正 viewBox 使中心圆点严格居中
+  dot_radiowaves_left_right: '0 1.67 56 56',
+  // '<' 视觉重心偏右，略微左移使圆形按钮内观感居中
+  chevron_left: '1.8 0 56 56',
+  // waveform 上下留白明显大于其余 Tab 图标，略收紧 viewBox 对齐视觉体量
+  waveform: '4 4 48 48',
+};
+
 /**
  * framework7-icons 的 SVG 均只含无 fill 的 path（viewBox 56×56）。
  * 通过 ?raw 内联后显式补上 fill="currentColor"，由父级决定 tint。
@@ -69,14 +78,17 @@ export const IosIcon = memo(function IosIcon({
   size = 20,
   className,
 }: IosIconProps) {
-  const svg = useMemo(
-    () =>
-      (ICONS[name] ?? ICONS.circle).replace(
-        '<svg ',
-        '<svg fill="currentColor" focusable="false" aria-hidden="true" ',
-      ),
-    [name],
-  );
+  const svg = useMemo(() => {
+    let raw = (ICONS[name] ?? ICONS.circle).replace(
+      '<svg ',
+      '<svg fill="currentColor" focusable="false" aria-hidden="true" ',
+    );
+    const viewBoxOverride = VIEWBOX_OVERRIDES[name];
+    if (viewBoxOverride) {
+      raw = raw.replace(/viewBox="[^"]+"/, `viewBox="${viewBoxOverride}"`);
+    }
+    return raw;
+  }, [name]);
   return (
     <span
       className={`f7-icon${className ? ` ${className}` : ''}`}

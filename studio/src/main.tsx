@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import 'glisse/styles.css';
 import './styles/tailwind.css';
 import './styles/shell.css';
 import './styles/phone.css';

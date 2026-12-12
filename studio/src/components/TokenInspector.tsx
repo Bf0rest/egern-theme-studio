@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link2 } from 'lucide-react';
 import type {
   BackgroundMode,
@@ -15,6 +16,15 @@ import {
 } from '../theme/model';
 import { cn } from '../lib/utils';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { ScrollArea } from './ui/scroll-area';
@@ -123,6 +133,7 @@ export function TokenInspector({
   onChangeBackgroundMode,
   onToggleAllCategorySync,
 }: TokenInspectorProps) {
+  const [tabBarHintOpen, setTabBarHintOpen] = useState(false);
   const accentSynced = syncs.accent;
   const allCategorySynced = CATEGORY_KEYS.every((key) => syncs[key]);
   const fallback = colors.secondaryGroupedBackground[mode] ?? '#000000';
@@ -310,6 +321,7 @@ export function TokenInspector({
                             onUpdateColor('tabBarBackground', null);
                           } else if (value === 'custom' && tabBarIsNull) {
                             onUpdateColor('tabBarBackground', fallback);
+                            setTabBarHintOpen(true);
                           }
                         }}
                         className="token-mode-bar gap-0"
@@ -345,6 +357,23 @@ export function TokenInspector({
           ))}
         </div>
       </ScrollArea>
+
+      <AlertDialog open={tabBarHintOpen} onOpenChange={setTabBarHintOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>此项在 iOS 26 及以上版本不生效</AlertDialogTitle>
+            <AlertDialogDescription>
+              iOS 26 起底部导航栏采用系统液态玻璃，自定义颜色会被系统忽略，仅在旧版
+              iOS 上有效，因此预览不会发生变化。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setTabBarHintOpen(false)}>
+              知道了
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react';
 import type { ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
+import {
+  Button as GlisseButton,
+  Glass as GlisseGlass,
+  TabBar as GlisseTabBar,
+} from 'glisse';
 import { RotateCcw } from 'lucide-react';
 import type { IosIconName } from './IosIcon';
 import { IosIcon } from './IosIcon';
@@ -405,6 +410,16 @@ export function PhonePreview({
     ],
   );
 
+  const tabBarItems = useMemo(
+    () =>
+      INTERACTIVE_TABS.map((tab) => ({
+        value: tab.id,
+        label: tab.label,
+        icon: <IosIcon name={tab.icon} size={25} />,
+      })),
+    [],
+  );
+
   useEffect(() => {
     return () => {
       if (zoomHudTimerRef.current !== null) {
@@ -589,6 +604,7 @@ export function PhonePreview({
               <div
                 className="phone-viewport"
                 style={phoneStyle}
+                data-theme={mode}
                 role="region"
                 aria-label="Egern iPhone 实机预览"
               >
@@ -603,23 +619,22 @@ export function PhonePreview({
                 <div className="phone-navbar">
                   <div className="nav-side nav-side-left">
                     {isConnections ? (
-                      <button
-                        type="button"
+                      <GlisseButton
+                        variant="glass"
                         className="nav-circle-btn"
                         aria-label="返回 Analytics"
                         title="返回 Analytics"
+                        icon={<IosIcon name="chevron_left" size={20} />}
                         onClick={onCloseConnections}
-                      >
-                        <IosIcon name="chevron_left" size={20} />
-                      </button>
+                      />
                     ) : activeTab === 'analytics' ? (
-                      <span className="nav-circle-btn" aria-hidden="true">
+                      <GlisseGlass className="nav-circle-btn" aria-hidden="true">
                         <IosIcon name="square_favorites_alt" size={20} />
-                      </span>
+                      </GlisseGlass>
                     ) : activeTab === 'settings' ? (
-                      <span className="nav-circle-btn" aria-hidden="true">
+                      <GlisseGlass className="nav-circle-btn" aria-hidden="true">
                         <IosIcon name="chevron_left" size={20} />
-                      </span>
+                      </GlisseGlass>
                     ) : null}
                   </div>
 
@@ -632,23 +647,31 @@ export function PhonePreview({
 
                   <div className="nav-side nav-side-right">
                     {isConnections ? (
-                      <span className="nav-circle-btn" role="img" aria-label="更多选项">
-                        <IosIcon name="ellipsis_circle" size={21} />
-                      </span>
+                      <GlisseGlass
+                        className="nav-circle-btn"
+                        role="img"
+                        aria-label="更多选项"
+                      >
+                        <IosIcon name="ellipsis_circle" size={22} />
+                      </GlisseGlass>
                     ) : activeTab === 'analytics' ? (
-                      <button
-                        type="button"
+                      <GlisseButton
+                        variant="filled"
                         className="stop-pill"
                         data-token="accent"
                         aria-pressed={stopped}
                         onClick={() => setStopped((previous) => !previous)}
                       >
                         <span>{stopped ? 'Start' : 'Stop'}</span>
-                      </button>
+                      </GlisseButton>
                     ) : activeTab === 'policies' ? (
-                      <span className="nav-circle-btn" role="img" aria-label="更多选项">
-                        <IosIcon name="ellipsis_circle" size={21} />
-                      </span>
+                      <GlisseGlass
+                        className="nav-circle-btn"
+                        role="img"
+                        aria-label="更多选项"
+                      >
+                        <IosIcon name="ellipsis_circle" size={22} />
+                      </GlisseGlass>
                     ) : null}
                   </div>
                 </div>
@@ -663,38 +686,23 @@ export function PhonePreview({
                 </div>
 
                 {activeTab === 'analytics' && !isConnections ? (
-                  <button
-                    type="button"
+                  <GlisseButton
+                    variant="filled"
                     className="phone-fab"
                     data-token="accent"
+                    icon={<IosIcon name="plus" size={24} />}
                     aria-label="添加"
-                  >
-                    <IosIcon name="plus" size={25} />
-                  </button>
+                  />
                 ) : null}
 
-                <nav
+                <GlisseTabBar
                   className="phone-tabbar"
                   data-token="tabBarBackground"
                   aria-label="主导航"
-                >
-                  {INTERACTIVE_TABS.map((tab) => {
-                    const active = tab.id === activeTab;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        className={`tab-item${active ? ' is-active' : ''}`}
-                        data-token={active ? 'accent' : undefined}
-                        aria-current={active ? 'page' : undefined}
-                        onClick={() => selectTab(tab.id)}
-                      >
-                        <IosIcon name={tab.icon} size={25} />
-                        <span className="tab-label">{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
+                  items={tabBarItems}
+                  value={activeTab}
+                  onValueChange={(next) => selectTab(next as InteractiveTabId)}
+                />
                 </div>
               </div>
             </div>
