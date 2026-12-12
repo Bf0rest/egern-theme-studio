@@ -463,6 +463,69 @@ function safeDarker(tone: number, ratio: number, fallback: number): number {
   return result >= 0 ? result : fallback;
 }
 
+/** 盘的彩度中位（不含 red 本身） */
+function paletteMedianChroma(
+  hexes: Record<string, string>,
+  exclude: string,
+): number {
+  const values = Object.entries(hexes)
+    .filter(([key]) => key !== exclude)
+    .map(([, hex]) => Hct.fromInt(safeArgb(hex)).chroma)
+    .sort((a, b) => a - b);
+  if (values.length === 0) return 0;
+  return values[Math.floor(values.length / 2)];
+}
+
+/**
+ * 红色是语义锚：彩度贴住全盘中位（不抢），色相收在 [-10, 12] 的朱红区（不偏橙）。
+ * 只动 hue/chroma，tone 不变，所以对比度结论不受影响。
+ */
+function harmonizeRedAnchor(hexes: Record<CategoryKey, string>): void {
+  const hex = hexes.red;
+  if (!hex) return;
+  const red = Hct.fromInt(safeArgb(hex));
+  const median = paletteMedianChroma(hexes, 'red');
+  const hueNorm = (((red.hue + 180) % 360) + 360) % 360 - 180;
+  const nextHue = clamp(hueNorm, -10, 12);
+  const nextChroma =
+    median > 0
+      ? clamp(red.chroma, median * 0.85, Math.max(median * 1.05, 22))
+      : red.chroma;
+  if (Math.abs(nextHue - hueNorm) < 0.5 && Math.abs(nextChroma - red.chroma) < 0.5) {
+    return;
+  }
+  hexes.red = formatHctHex(normalizeHue(nextHue), nextChroma, red.tone);
+}
+
+/**
+ * accent 与红/绿语义锚拉开距离（ΔE ≥ 6）：朝远离更近那个锚的方向小步转色相。
+ * 语义色优先，accent 让路。
+ */
+function separateAccentFromAnchors(
+  accentHex: string,
+  anchors: string[],
+  minGap = 6,
+): string {
+  let hex = accentHex;
+  for (let step = 0; step < 14; step += 1) {
+    const gaps = anchors
+      .filter(Boolean)
+      .map((anchor) => ({ gap: labDeltaE76(hex, anchor), anchor }));
+    if (gaps.length === 0) return hex;
+    const nearest = gaps.reduce((a, b) => (a.gap <= b.gap ? a : b));
+    if (nearest.gap >= minGap) return hex;
+    const current = Hct.fromInt(safeArgb(hex));
+    const target = Hct.fromInt(safeArgb(nearest.anchor));
+    const away = ((current.hue - target.hue + 540) % 360) - 180 >= 0 ? 1 : -1;
+    hex = formatHctHex(
+      normalizeHue(current.hue + away * 2),
+      current.chroma,
+      current.tone,
+    );
+  }
+  return hex;
+}
+
 function formatHctHex(hue: number, chroma: number, tone: number): string {
   const safe = DislikeAnalyzer.fixIfDisliked(
     Hct.from(normalizeHue(hue), Math.max(0, chroma), clamp(tone, 0, 100)),
@@ -2118,6 +2181,12 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         targetContrast: 4.5,
       });
     }
+  }
+
+  // 语义/色盲档：红也要跟全盘相衬（彩度贴中位、色相收在朱红区）
+  // 色盲档的红由 Okabe-Ito 固定角决定，不参与相衬调整（否则会压掉批间差异）
+  if (paletteStrategy === 'semantic' && !replayAnchors) {
+    if (!immutable.has('red')) harmonizeRedAnchor(working);
   }
 
   for (const key of CATEGORY_KEYS) {
@@ -3967,6 +4036,24 @@ export function rollFullThemeWithRecipe(
       ? PALETTE_POLICY.distinctness.roll.pair.mono
       : PALETTE_POLICY.distinctness.roll.pairLight,
   });
+
+  // 语义锚相衬：红彩度贴全盘中位、红区中心回调；accent 给语义色让路
+  if (isSemanticMood) {
+    if (!lockedKeys.has('red')) {
+      harmonizeRedAnchor(darkWorking);
+      harmonizeRedAnchor(lightWorking);
+    }
+  }
+  nextColors.accent = {
+    light: separateAccentFromAnchors(
+      nextColors.accent.light ?? solvedLightAccent,
+      [lightWorking.green],
+    ),
+    dark: separateAccentFromAnchors(
+      nextColors.accent.dark ?? solvedDarkAccent,
+      [darkWorking.green],
+    ),
+  };
 
   for (const key of CATEGORY_KEYS) {
     if (lockedKeys.has(key)) continue;
