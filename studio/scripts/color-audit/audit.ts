@@ -287,7 +287,7 @@ out.P10_mono = {
 
 // ---------- P14 一键配色的"脸"：每原型 10 次 + 全局去重 ----------
 const BAGS = 10;
-const rollRows: Array<{ mood: string; cols: string[]; toneMean: number }> = [];
+const rollRows: Array<{ mood: string; cols: string[]; toneMean: number; bgC: number; bgEqualsCard: number }> = [];
 for (let i = 0; i < BAGS * 30; i++) {
   const r = rollFullThemeWithRecipe(
     createPresetTheme(), createPresetLocks(false),
@@ -295,7 +295,16 @@ for (let i = 0; i < BAGS * 30; i++) {
     createPresetSyncs(false), 'dark', 'both',
   );
   const cols = CATEGORY_KEYS.map((k: string) => r.theme.colors[k].dark);
-  rollRows.push({ mood: r.moodId, cols, toneMean: cols.reduce((acc: number, c: string) => acc + mcu.Hct.fromInt(mcu.argbFromHex(c)).tone, 0) / cols.length });
+  const bgLight = String(r.theme.colors.background.light);
+  const cardLight = String(r.theme.colors.secondaryGroupedBackground.light);
+  const bgLab = lab(bgLight);
+  rollRows.push({
+    mood: r.moodId,
+    cols,
+    toneMean: cols.reduce((acc: number, c: string) => acc + mcu.Hct.fromInt(mcu.argbFromHex(c)).tone, 0) / cols.length,
+    bgC: Math.hypot(bgLab[1], bgLab[2]),
+    bgEqualsCard: bgLight === cardLight ? 1 : 0,
+  });
 }
 const clusterBy = (rows: Array<{ cols: string[] }>, thr: number) => {
   const par = rows.map((_, i) => i);
@@ -320,6 +329,14 @@ out.P14_rollFaces = {
   crossMoodFaces: globalGroups.filter((g) => new Set(g.map((i) => rollRows[i].mood)).size > 1).length,
   toneMeanSpread: +(Math.max(...rollRows.map((r) => r.toneMean)) - Math.min(...rollRows.map((r) => r.toneMean))).toFixed(1),
   archetypesUnder3Looks: perMoodLooks.filter((p) => p.looks <= 2).length,
+  fullScreenBg: {
+    equalsCard: +(rollRows.reduce((acc, r) => acc + r.bgEqualsCard, 0) / rollRows.length).toFixed(2),
+    labC: {
+      p50: +[...rollRows.map((r) => r.bgC)].sort((a, b) => a - b)[Math.floor(rollRows.length / 2)].toFixed(1),
+      p90: +[...rollRows.map((r) => r.bgC)].sort((a, b) => a - b)[Math.floor(rollRows.length * 0.9)].toFixed(1),
+      max: +Math.max(...rollRows.map((r) => r.bgC)).toFixed(1),
+    },
+  },
   perMood: perMoodLooks.sort((a, b) => a.looks - b.looks).map((p) => `${p.mood}:${p.looks}`).join(' '),
 };
 
@@ -337,6 +354,8 @@ const ACCEPTANCE = [
   { metric: 'P14.archetypesUnder3Looks', target: '≤ 4', value: out.P14_rollFaces.archetypesUnder3Looks, pass: out.P14_rollFaces.archetypesUnder3Looks <= 4 },
   // 深色可行窗口实测只有 ~8.5 点（由 tag 3.0 绑定），盘间均值跨度 ≥8 与盘内 8 点阶梯互斥；
   // 若日后放宽深色 tag 门槛，这里再回到 8。
+  // 连接页底色默认同步 secondaryGroupedBackground，卡片一偏色就是全屏"老化"
+  { metric: 'P14.fullScreenBg.labC.p90', target: '≤ 1.5', value: out.P14_rollFaces.fullScreenBg.labC.p90, pass: out.P14_rollFaces.fullScreenBg.labC.p90 <= 1.5 },
   { metric: 'P14.toneMeanSpread', target: '≥ 3', value: out.P14_rollFaces.toneMeanSpread, pass: out.P14_rollFaces.toneMeanSpread >= 3 },
 ];
 out.acceptance = { pass: ACCEPTANCE.every((a) => a.pass), checks: ACCEPTANCE };

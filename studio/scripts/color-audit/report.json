@@ -550,6 +550,14 @@
     "crossMoodFaces": 6,
     "toneMeanSpread": 3.4,
     "archetypesUnder3Looks": 4,
+    "fullScreenBg": {
+      "equalsCard": 1,
+      "labC": {
+        "p50": 0,
+        "p90": 0,
+        "max": 3.2
+      }
+    },
     "perMood": "rosePine:1 vintagePaper:1 everforestMoss:1 oledVivid:2 deepJewel:3 morandiMist:3 tokyoNeon:3 vividGlass:4 bubblegumPink:4 lavenderHaze:5 catppuccinPastel:6 industrialSignal:6 analogousHarmony:8 matchaCream:8 vividMonoGlass:9 paperBlueprint:9 triadicBalance:10 oledDuoPop:10 vaporwaveDream:10 cyberpunkNeon:10 dunhuangMineral:10 warmCoolSplit:10 tetradicHarmony:10 filmKodachrome:10 swissPoster:10 splitComplementPop:10 chromaticMono:10 complementaryDuo:10 solarizedClassic:10 polineArc:11"
   },
   "acceptance": {
@@ -613,6 +621,12 @@
         "metric": "P14.archetypesUnder3Looks",
         "target": "≤ 4",
         "value": 4,
+        "pass": true
+      },
+      {
+        "metric": "P14.fullScreenBg.labC.p90",
+        "target": "≤ 1.5",
+        "value": 0,
         "pass": true
       },
       {
