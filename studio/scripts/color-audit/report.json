@@ -284,6 +284,31 @@
     },
     "minWhiteIconContrast": 2.22
   },
+  "P18_freeSeed": {
+    "note": "导入的主题没有配方，用自身 accent 推主色相；对比\"沿用工作台默认种子\"的差异",
+    "hueGap": {
+      "n": 30,
+      "min": 0,
+      "p10": 0,
+      "p50": 0,
+      "p90": 0,
+      "max": 0,
+      "mean": 0,
+      "sd": 0
+    },
+    "effectVsDefaultSeed": {
+      "n": 30,
+      "min": 0,
+      "p10": 0.4,
+      "p50": 11.5,
+      "p90": 92,
+      "max": 124.2,
+      "mean": 30.2,
+      "sd": 36.6
+    },
+    "minWhiteIconContrast": 2.22,
+    "fallbackCount": 0
+  },
   "P3_panelDistinct": {
     "clusterCount": 30,
     "biggestCluster": 1,
@@ -586,6 +611,24 @@
   "acceptance": {
     "pass": false,
     "checks": [
+      {
+        "metric": "P18.hueGap.p90",
+        "target": "≤ 12（种子贴合 accent）",
+        "value": 0,
+        "pass": true
+      },
+      {
+        "metric": "P18.effectVsDefaultSeed.p50",
+        "target": "≥ 3（确实换了主色）",
+        "value": 11.5,
+        "pass": true
+      },
+      {
+        "metric": "P18.minWhiteIconContrast",
+        "target": "≥ 2.2",
+        "value": 2.22,
+        "pass": true
+      },
       {
         "metric": "P17.delta.p50",
         "target": "≥ 3（锚点已作废）",

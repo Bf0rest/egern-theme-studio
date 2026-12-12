@@ -190,6 +190,32 @@ out.P17_anchorSurfaceGuard = {
   minWhiteIconContrast: +p17Icon.toFixed(2),
 };
 
+// ---------- P18 无配方主题（导入）用自身 accent 当种子 ----------
+const sc = await import('../../src/theme/solverContext.ts');
+const p18 = rolled.slice(0, 30).map((r: any) => {
+  const seedHex = sc.inferSeedHex(r.theme.colors, 'dark');
+  const accentHue = sc.hexHue(r.theme.colors.accent.dark);
+  const seedHue = sc.hexHue(seedHex);
+  const withInferred = gen(r, 0, { seedHex, slotAnchors: undefined });
+  const withDefault = gen(r, 0, { seedHex: '#5956EB', slotAnchors: undefined });
+  const icon = Math.min(
+    ...WHITE_ICON_KEYS.map((k) => contrast('#FFFFFF', String(withInferred[k].dark))),
+  );
+  return {
+    hueGap: seedHue === null || accentHue === null ? 0 : Math.abs(((seedHue - accentHue + 540) % 360) - 180),
+    effect: paletteDelta(withDefault, withInferred, 'dark'),
+    icon,
+    fellBack: seedHex.toLowerCase() === '#5956eb',
+  };
+});
+out.P18_freeSeed = {
+  note: '导入的主题没有配方，用自身 accent 推主色相；对比"沿用工作台默认种子"的差异',
+  hueGap: stat(p18.map((x) => x.hueGap)),
+  effectVsDefaultSeed: stat(p18.map((x) => x.effect)),
+  minWhiteIconContrast: +Math.min(...p18.map((x) => x.icon)).toFixed(2),
+  fallbackCount: p18.filter((x) => x.fellBack).length,
+};
+
 // ---------- P3 不同原型进配色器后是否收敛成同一张脸 ----------
 // 面板首帧现在按 roll 锚点复现，P3 必须用同一条路径测量
 const panel = rolled.map((r) => gen(r, 0, { slotAnchors: r.recipe.slotAnchors }));
@@ -436,6 +462,9 @@ out.P14_rollFaces = {
 
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
+  { metric: 'P18.hueGap.p90', target: '≤ 12（种子贴合 accent）', value: out.P18_freeSeed.hueGap.p90, pass: out.P18_freeSeed.hueGap.p90 <= 12 },
+  { metric: 'P18.effectVsDefaultSeed.p50', target: '≥ 3（确实换了主色）', value: out.P18_freeSeed.effectVsDefaultSeed.p50, pass: out.P18_freeSeed.effectVsDefaultSeed.p50 >= 3 },
+  { metric: 'P18.minWhiteIconContrast', target: '≥ 2.2', value: out.P18_freeSeed.minWhiteIconContrast, pass: out.P18_freeSeed.minWhiteIconContrast >= 2.2 },
   { metric: 'P17.delta.p50', target: '≥ 3（锚点已作废）', value: p17Delta.p50, pass: p17Delta.p50 >= 3 },
   { metric: 'P17.minWhiteIconContrast', target: '≥ 2.2', value: +p17Icon.toFixed(2), pass: p17Icon >= 2.2 },
   { metric: 'P16_panelScope.maxDeltaE', target: '= 0', value: out.P16_panelScope.maxDeltaE, pass: out.P16_panelScope.maxDeltaE === 0 },

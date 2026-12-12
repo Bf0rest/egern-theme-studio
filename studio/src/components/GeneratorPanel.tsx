@@ -17,6 +17,7 @@ import type {
 } from '../theme/generator';
 import { generatePalette } from '../theme/generator';
 import type { SlotAnchors } from '../theme/generator';
+import { resolveSolveContext } from '../theme/solverContext';
 import { ColorPickerPopover } from './ColorPickerPopover';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -260,6 +261,14 @@ export function GeneratorPanel({
       if (resolvedLockGreen) semanticLockKeys.push('green');
     }
 
+    // 锚点是否还有效由 solverContext 判定：表面被手改过就退回按当前表面重解
+    const solve = resolveSolveContext({
+      colors: theme.colors,
+      mode,
+      anchors: slotAnchors ?? null,
+      recipeSeedHex: resolvedSeedSource === 'custom' ? resolvedSeedHex : null,
+    });
+
     const updates = generatePalette({
       theme,
       mode,
@@ -275,7 +284,7 @@ export function GeneratorPanel({
       chromaShift: overrides.chromaShift ?? chromaShift,
       locks,
       variation: overrides.variation ?? variation,
-      slotAnchors: slotAnchors ?? undefined,
+      slotAnchors: solve.anchors ?? undefined,
     });
 
     if (Object.keys(updates).length === 0) {
@@ -293,10 +302,7 @@ export function GeneratorPanel({
     applyPalette({ variation: nextVariation, preserveSurfaces: true, syncAccent: false });
   };
 
-  const rollHint =
-    surfaceStyle === 'keep'
-      ? '按当前配置换一批分类色'
-      : '按当前配置换一批（结构层与分类色）';
+  const rollHint = '按当前配置换一批分类色';
 
   return (
     <section className="side-panel generator-panel" aria-label="配色生成器">

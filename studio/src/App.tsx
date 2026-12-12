@@ -104,6 +104,7 @@ import {
   applyCategoryUpdates,
 } from './theme/model';
 import type { GeneratedPalette, RollScope, SlotAnchors } from './theme/generator';
+import { inferSeedHex } from './theme/solverContext';
 import {
   resolveExportThemeName,
   rollFullThemeWithRecipe,
@@ -830,7 +831,11 @@ export default function App() {
 
   const handleImport = useCallback(
     (imported: ThemeState) => {
-      const defaultControls = createDefaultGeneratorControls();
+      // 导入的主题没有配方：用它自己的 accent 当主色相，而不是工作台默认色
+      const defaultControls: GeneratorControlsState = {
+        ...createDefaultGeneratorControls(),
+        customSeed: inferSeedHex(imported.colors, mode),
+      };
       setLocks(createPresetLocks(false));
       lastRollMoodIdRef.current = null;
       setLastRollMoodId(null);
@@ -1018,7 +1023,8 @@ export default function App() {
       surfaceStyle: recipe.surfaceStyle,
       paletteStrategy: recipe.paletteStrategy,
       intensity: recipe.intensity,
-      syncAccent: true,
+      // accent 是用户满意度的来源：roll 之后面板不再顺手改写它
+      syncAccent: false,
       lockRedSemantic: recipe.lockRedSemantic,
       lockGreenSemantic: recipe.lockGreenSemantic,
       lightnessShift: 0,
