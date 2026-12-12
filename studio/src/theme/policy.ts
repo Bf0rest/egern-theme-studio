@@ -32,7 +32,7 @@ export const PALETTE_POLICY = {
     /** 单张盘的明度阶梯最大高度（再宽就不像"同层级的类别色"） */
     windowMaxSpan: { dark: 17, light: 24 },
     /** 每轮在窗口里挑的子窗口宽度：越窄盘间整体轻重差异越大 */
-    subWindowWidth: { dark: 7, light: 10 },
+    subWindowWidth: { dark: 6, light: 9 },
   },
 
   /** 浅色卡片底：只准是"纸/白"，不允许承载色相 */
@@ -60,6 +60,8 @@ export const PALETTE_POLICY = {
   roll: {
     /** 语义类：彩度包络系数区间（色相不动） */
     semanticChromaEnvelope: [0.78, 1.12] as const,
+    /** 面板「换一批」用的更宽彩度包络（roll 侧保持上面的窄区间） */
+    panelChromaEnvelope: [0.62, 1.28] as const,
     /** 语义类：非锚走廊每轮整体平移的幅度（±值，走廊间隙最小的 5° 决定上限） */
     semanticZoneShift: 10,
     /** 语义锚：这两条走廊不参与平移 */

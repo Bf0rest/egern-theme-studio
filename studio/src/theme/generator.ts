@@ -1313,8 +1313,14 @@ function generateSemanticColor(
   lightnessShift: number,
   chromaShift: number,
   variation: number,
+  zoneShift = 0,
+  chromaScale = 1,
+  toneSpread = 0,
+  toneFraction = 0,
 ): string {
   const chromaMult = 1 + chromaShift / 100;
+  // 正彩度微调在色域边缘会饱和，把富余量转成一点压深（同 tone 下能容纳更多彩度）
+  const chromaToneBias = chromaShift > 0 ? -Math.min(2.4, chromaShift * 0.06) : 0;
 
   // 色盲友好档：基于 Okabe & Ito (2008) 标准防混淆色相，不经 Blend.harmonize 偏移色相，
   // 并针对卡片/连接页/轨道/工具页层级求解。
@@ -1323,19 +1329,32 @@ function generateSemanticColor(
     const toneNoise =
       variation === 0
         ? 0
-        : (pseudoRandom(`cb:t:${key}:${mode}`, variation + 13) - 0.5) * 4;
+        : (pseudoRandom(`cb:t:${key}:${mode}`, variation + 13) - 0.5) * 14;
     const chromaNoise =
       variation === 0
         ? 0
-        : (pseudoRandom(`cb:c:${key}:${mode}`, variation + 29) - 0.5) * 8;
+        : (pseudoRandom(`cb:c:${key}:${mode}`, variation + 29) - 0.5) * 10;
+    // 色盲档色相必须钉在 Okabe-Ito 的安全角上，只允许 ±4° 的微漂
+    const hueNoise =
+      variation === 0
+        ? 0
+        : (pseudoRandom(`cb:h:${key}:${mode}`, variation + 47) - 0.5) * 12;
 
     const baseTone = mode === 'dark' ? spec.darkTone : spec.lightTone;
-    const targetTone = clamp(baseTone + lightnessShift + toneNoise, 16, 90);
-    const targetChroma = clamp((spec.chroma + chromaNoise) * chromaMult, 18, 92);
+    const targetTone = clamp(
+      baseTone + lightnessShift + toneNoise + toneSpread + chromaToneBias,
+      16,
+      90,
+    );
+    const targetChroma = clamp(
+      (spec.chroma + chromaNoise) * chromaMult * chromaScale,
+      18,
+      92,
+    );
 
     return formatCategoryHexForHierarchy(
       key,
-      spec.hue,
+      normalizeHue(spec.hue + hueNoise),
       targetChroma,
       targetTone,
       surfaces,
@@ -1360,11 +1379,14 @@ function generateSemanticColor(
       ? 0
       : pseudoRandom(`sem:c:${key}:${mode}:${style}`, variation + 29) - 0.5;
 
+  // red/green 是语义锚，不参与走廊平移
+  const anchored = key === 'red' || key === 'green';
+  const shift = anchored ? 0 : zoneShift;
   const halfSpan = (band.max - band.min) * 0.42 * config.hueJitterFactor;
   const rawHue = clamp(
     band.center + familyTilt * config.hueJitterFactor + hueNoise * 2 * halfSpan,
-    band.min,
-    band.max,
+    band.min + shift,
+    band.max + shift,
   );
 
   let targetHue = rawHue;
@@ -1375,14 +1397,19 @@ function generateSemanticColor(
     const hueDiff = ((harmonized.hue - rawHue + 540) % 360) - 180;
     targetHue = clamp(
       rawHue + hueDiff * config.accentHarmonizeWeight,
-      band.min,
-      band.max,
+      band.min + shift,
+      band.max + shift,
     );
   }
 
   const baseTone = mode === 'dark' ? config.darkTone : config.lightTone;
   const targetTone = clamp(
-    baseTone + band.toneOffset + lightnessShift + toneNoise * config.jitterTone * 2,
+    baseTone +
+      band.toneOffset +
+      lightnessShift +
+      toneNoise * config.jitterTone * 2 +
+      toneSpread +
+      chromaToneBias,
     18,
     90,
   );
@@ -1390,17 +1417,41 @@ function generateSemanticColor(
   const targetChroma = Math.max(
     key === 'red' ? 44 : 10,
     (config.chroma * band.chromaScale + chromaNoise * config.jitterChroma * 2) *
-      chromaMult,
+      chromaMult *
+      chromaScale,
   );
 
+  // 语义档的明度直接落在窗口内的"分数位置"上：legacy→window 的线性映射会把
+  // 靠近区间顶的 baseTone 全部压到天花板，导致每批的明度骨架完全一样。
+  const toneWin = resolveToneWindow(surfaces, mode, TOOLS_WHITE_ICON_KEYS.has(key));
+  if (toneWin) {
+    const baseFrac = mode === 'dark' ? 0.45 : 0.5;
+    const frac = clamp(baseFrac + toneFraction, 0.05, 0.95);
+    const windowTone = toneWin.lo + (toneWin.hi - toneWin.lo) * frac;
+    return formatCategoryHexForHierarchy(
+      key,
+      targetHue,
+      targetChroma,
+      windowTone,
+      surfaces,
+      mode,
+      key === 'red',
+      toneWin,
+      true,
+    );
+  }
+
+  // 拿不到可行窗口时（例如面板沿用了 roll 的深色卡片），仍在 baseTone 周围做相对阶梯，
+  // 否则同批 9 色会全部落在同一个 tone 上（明度骨架塌成一条线）。
   return formatCategoryHexForHierarchy(
     key,
     targetHue,
     targetChroma,
-    targetTone,
+    clamp(targetTone + toneFraction * 12, 20, 88),
     surfaces,
     mode,
     key === 'red',
+    null,
   );
 }
 
@@ -1792,6 +1843,28 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       variation === 0
         ? 0
         : (pseudoRandom(`sem:tilt:${mode}:${intensity}`, variation) - 0.5) * 28;
+    // 面板侧变异轴：每批的走廊平移（叠加主色相方向）+ 彩度包络 + 明度阶梯
+    const zoneFromVariation =
+      variation === 0
+        ? 0
+        : (pseudoRandom(`sem:zone:${mode}:${intensity}`, variation + 71) - 0.5) *
+          2 *
+          PALETTE_POLICY.roll.semanticZoneShift;
+    const zoneFromSeed = clamp(
+      ((((seedHue + 180) % 360) - 180) * 10) / 180,
+      -10,
+      10,
+    );
+    const semZoneShift = zoneFromVariation + zoneFromSeed;
+    const env = PALETTE_POLICY.roll.panelChromaEnvelope;
+    const semChromaScale =
+      variation === 0
+        ? 1
+        : env[0] + pseudoRandom(`sem:env:${mode}:${intensity}`, variation + 17) * (env[1] - env[0]);
+    const semToneSpreadTotal =
+      variation === 0
+        ? 0
+        : (pseudoRandom(`sem:ladder:${mode}:${intensity}`, variation + 37) - 0.5) * 9;
     for (const key of CATEGORY_KEYS) {
       if (immutable.has(key)) continue;
       const anchor = replayAnchors?.[key];
@@ -1809,6 +1882,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         );
         continue;
       }
+      const keyIndex = CATEGORY_KEYS.indexOf(key);
       working[key] = generateSemanticColor(
         key,
         mode,
@@ -1819,6 +1893,14 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         lightnessShift,
         chromaShift,
         variation,
+        semZoneShift,
+        semChromaScale,
+        (keyIndex / (CATEGORY_KEYS.length - 1) - 0.5) * semToneSpreadTotal,
+        (keyIndex / (CATEGORY_KEYS.length - 1) - 0.5) * 0.45 +
+          (variation === 0
+            ? 0
+            : (pseudoRandom(`sem:frac:${mode}:${intensity}`, variation + 59) - 0.5) * 0.5) +
+          lightnessShift * 0.02,
       );
     }
   } else {

@@ -46,6 +46,7 @@
 | `semanticZoneShift` | ±10° | 非锚走廊每轮整体平移；走廊最小间隙 5°，这是上限 |
 | `semanticAnchorKeys` | red / green | 不参与平移（延迟判级 + 连接圆点徽标要能认出红绿） |
 | `fixedGroupRotation` | ±28° | curated / 工业 / 蓝图 色组整体旋转，组内关系不变 |
+| `panelChromaEnvelope` | 0.62–1.28 | 面板「换一批」用的更宽彩度包络（roll 侧仍用 0.78–1.12） |
 | `dualMode.lightChromaFromDark` | 0.38 | **双模联动**：浅色结构面彩度 = 深色同键彩度 × 系数 |
 | `dualMode.lightChromaCap` | 8.5 | 浅色页面彩度天花板（高明度上彩度显得更浓） |
 
