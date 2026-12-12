@@ -212,46 +212,57 @@
     ]
   },
   "P2_roundTrip": {
+    "note": "面板首帧：带 roll 锚点复现",
     "n": 30,
-    "min": 4.4,
-    "p10": 7.3,
-    "p50": 17.8,
-    "p90": 37.2,
-    "max": 62.2,
-    "mean": 19.9,
-    "sd": 13.9,
+    "min": 0,
+    "p10": 0,
+    "p50": 0,
+    "p90": 1.6,
+    "max": 3.2,
+    "mean": 0.5,
+    "sd": 0.9,
+    "withoutAnchors": {
+      "n": 30,
+      "min": 4.4,
+      "p10": 7.3,
+      "p50": 17.8,
+      "p90": 37.2,
+      "max": 62.2,
+      "mean": 19.9,
+      "sd": 13.9
+    },
     "byStrategy": {
       "industrial": {
         "n": 2,
-        "mean": 14.8
+        "mean": 2.2
       },
       "chromaticMono": {
         "n": 6,
-        "mean": 13.3
+        "mean": 1.4
       },
       "semantic": {
         "n": 14,
-        "mean": 14.9
+        "mean": 0
       },
       "poline": {
         "n": 1,
-        "mean": 37.2
+        "mean": 0
       },
       "analogous": {
         "n": 1,
-        "mean": 19
+        "mean": 0
       },
       "splitComplementary": {
         "n": 4,
-        "mean": 45.9
+        "mean": 0.7
       },
       "triadic": {
         "n": 1,
-        "mean": 9.5
+        "mean": 0
       },
       "warmCool": {
         "n": 1,
-        "mean": 31
+        "mean": 0
       }
     }
   },
@@ -567,8 +578,8 @@
       {
         "metric": "P2_roundTrip.mean",
         "target": "≤ 8",
-        "value": 19.9,
-        "pass": false
+        "value": 0.5,
+        "pass": true
       },
       {
         "metric": "P3_panelDistinct.clusterCount",

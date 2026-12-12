@@ -16,6 +16,7 @@ import type {
   SurfaceStyle,
 } from '../theme/generator';
 import { generatePalette } from '../theme/generator';
+import type { SlotAnchors } from '../theme/generator';
 import { ColorPickerPopover } from './ColorPickerPopover';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -70,6 +71,8 @@ interface GeneratorPanelProps {
   canUndo: boolean;
   canRedo: boolean;
   hideHeader?: boolean;
+  /** roll 的实际色锚点：策略/浓淡未改时用它复现首帧 */
+  slotAnchors?: SlotAnchors | null;
   onChangeControls: (patch: Partial<GeneratorControlsState>) => void;
   onApply: (updates: ReturnType<typeof generatePalette>) => void;
   onToggleLock: (key: CategoryKey) => void;
@@ -193,6 +196,7 @@ export function GeneratorPanel({
   canUndo,
   canRedo,
   hideHeader = false,
+  slotAnchors,
   onChangeControls,
   onApply,
   onToggleLock,
@@ -271,6 +275,7 @@ export function GeneratorPanel({
       chromaShift: overrides.chromaShift ?? chromaShift,
       locks,
       variation: overrides.variation ?? variation,
+      slotAnchors: slotAnchors ?? undefined,
     });
 
     if (Object.keys(updates).length === 0) {

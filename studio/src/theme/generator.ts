@@ -49,6 +49,21 @@ export type PaletteIntensity = 'soft' | 'balanced' | 'vivid';
 export type SemanticStyle = PaletteIntensity | 'colorblind';
 export type CustomSemanticLockKey = 'red' | 'green';
 
+/** 单槽位的 HCT 锚点（roll 出来的实际色，用于面板"首帧延续"） */
+export interface SlotAnchor {
+  h: number;
+  c: number;
+  t: number;
+}
+
+export interface SlotAnchors {
+  /** 这些锚点属于哪个配方；只有策略/浓淡都没变时才拿来复现 */
+  paletteStrategy: PaletteStrategy;
+  intensity: PaletteIntensity;
+  dark: Partial<Record<CategoryKey, SlotAnchor>>;
+  light: Partial<Record<CategoryKey, SlotAnchor>>;
+}
+
 export interface ThemeRecipeSnapshot {
   seedSource: SeedSource;
   seedHex: string;
@@ -57,6 +72,8 @@ export interface ThemeRecipeSnapshot {
   intensity: PaletteIntensity;
   lockRedSemantic: boolean;
   lockGreenSemantic: boolean;
+  /** roll 的实际色锚点：面板在"策略与浓淡都未改"时用它复现首帧，而不是重新按法则推导 */
+  slotAnchors?: SlotAnchors;
 }
 
 export interface GenerateInput {
@@ -74,6 +91,8 @@ export interface GenerateInput {
   chromaShift: number;
   locks: ThemeLocks;
   variation: number;
+  /** 传入后：策略、浓淡、明度/彩度微调都没变且 variation=0 时，按 roll 的实际色复现首帧 */
+  slotAnchors?: SlotAnchors;
 }
 
 export type GeneratedPalette = Partial<Record<TokenKey, Partial<ModeColor>>>;
@@ -695,6 +714,7 @@ function formatCategoryHexForHierarchy(
   mode: Mode,
   enforceStrictRed = false,
   toneWindowOverride?: { lo: number; hi: number } | null,
+  toneIsWindowSpace = false,
 ): string {
   const rawHue = normalizeHue(hue);
   const pushDarker = shouldPushDarker(surfaces.cardHex, mode);
@@ -720,7 +740,8 @@ function formatCategoryHexForHierarchy(
   const whiteIconSafeMaxTone = needsWhiteIcon ? (toneWindow?.hi ?? 74) : 90;
   const maxTone = pushDarker ? 90 : whiteIconSafeMaxTone;
 
-  let tone = clamp(remapTone(targetTone, mode, toneWindow), minTone, maxTone);
+  const mappedTone = toneIsWindowSpace ? targetTone : remapTone(targetTone, mode, toneWindow);
+  let tone = clamp(mappedTone, minTone, maxTone);
   let currentChroma = Math.max(0, chroma);
   let candidate = formatHctHex(safeHue, currentChroma, tone);
 
@@ -1632,13 +1653,26 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     chromaShift,
     locks,
     variation,
+    slotAnchors,
   } = input;
 
+  // 首帧延续：策略、浓淡、明度/彩度微调都没变且未换批时，按 roll 的实际色复现，
+  // 而不是用压缩配方重新推导。任何一项改变都会让 anchors 失效、回到法则推导。
+  const replayAnchors =
+    slotAnchors &&
+    slotAnchors.paletteStrategy === paletteStrategy &&
+    slotAnchors.intensity === intensity &&
+    variation === 0 &&
+    lightnessShift === 0 &&
+    chromaShift === 0
+      ? slotAnchors[mode]
+      : undefined;
   const output: GeneratedPalette = {};
   const profile = INTENSITY_PROFILES[intensity];
   const chromaMult = 1 + chromaShift / 100;
 
   let surfaces = resolveSurfaceContext(theme, mode);
+  const anchorWindow = resolveToneWindow(surfaces, mode, false);
   let activePageHex =
     normalizeHex(theme.colors.groupedBackground[mode] ?? '') ??
     (mode === 'dark' ? '#000000' : '#F2F2F7');
@@ -1760,6 +1794,21 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         : (pseudoRandom(`sem:tilt:${mode}:${intensity}`, variation) - 0.5) * 28;
     for (const key of CATEGORY_KEYS) {
       if (immutable.has(key)) continue;
+      const anchor = replayAnchors?.[key];
+      if (anchor) {
+        working[key] = formatCategoryHexForHierarchy(
+          key,
+          anchor.h,
+          anchor.c,
+          anchor.t,
+          surfaces,
+          mode,
+          false,
+          anchorWindow,
+          true,
+        );
+        continue;
+      }
       working[key] = generateSemanticColor(
         key,
         mode,
@@ -1796,6 +1845,21 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       const effSlot = (slot + slotShift) % CATEGORY_KEYS.length;
       if (immutable.has(key)) continue;
 
+      const replay = replayAnchors?.[key];
+      if (replay) {
+        working[key] = formatCategoryHexForHierarchy(
+          key,
+          replay.h,
+          replay.c,
+          replay.t,
+          surfaces,
+          mode,
+          false,
+          anchorWindow,
+          true,
+        );
+        continue;
+      }
       if (lockedSemanticSet.has(key) && (key === 'red' || key === 'green')) {
         working[key] = generateCustomSemanticLockedSlot(
           key,
@@ -3004,6 +3068,7 @@ function moodToRecipeSnapshot(
   mood: RollMoodProfile,
   seedHue: number,
   adoptedKeys: ReadonlySet<AdoptableSemanticKey>,
+  colors?: ThemeState['colors'],
 ): ThemeRecipeSnapshot {
   let surfaceStyle: SurfaceStyle = 'standard';
   if (mood.surfaceMode === 'vividGlass') {
@@ -3059,6 +3124,27 @@ function moodToRecipeSnapshot(
     avgChroma <= 44 ? 'soft' : avgChroma >= 64 ? 'vivid' : 'balanced';
   const isSemantic = paletteStrategy === 'semantic';
 
+  // 记录 roll 的实际色：面板在"策略/浓淡/微调都没动"时按这些锚点复现首帧，
+  // 而不是拿压缩后的配方重新推导（后者会换一张脸）。
+  const slotAnchors: SlotAnchors | undefined = colors
+    ? {
+        paletteStrategy,
+        intensity,
+        dark: Object.fromEntries(
+          CATEGORY_KEYS.map((key) => {
+            const hct = Hct.fromInt(safeArgb(String(colors[key].dark)));
+            return [key, { h: hct.hue, c: hct.chroma, t: hct.tone }];
+          }),
+        ),
+        light: Object.fromEntries(
+          CATEGORY_KEYS.map((key) => {
+            const hct = Hct.fromInt(safeArgb(String(colors[key].light)));
+            return [key, { h: hct.hue, c: hct.chroma, t: hct.tone }];
+          }),
+        ),
+      }
+    : undefined;
+
   return {
     seedSource: 'custom',
     seedHex: formatHctHex(seedHue, 68, 55),
@@ -3067,6 +3153,7 @@ function moodToRecipeSnapshot(
     intensity,
     lockRedSemantic: isSemantic || adoptedKeys.has('red'),
     lockGreenSemantic: isSemantic || adoptedKeys.has('green'),
+    slotAnchors,
   };
 }
 
@@ -3784,7 +3871,7 @@ export function rollFullThemeWithRecipe(
         name: 'Untitled',
         colors: mergedColors,
       },
-      recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys),
+      recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys, mergedColors),
       moodId: mood.id,
     };
   }
@@ -3794,7 +3881,7 @@ export function rollFullThemeWithRecipe(
       name: 'Untitled',
       colors: nextColors,
     },
-    recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys),
+    recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys, nextColors),
     moodId: mood.id,
   };
 }

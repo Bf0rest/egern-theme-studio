@@ -103,7 +103,7 @@ import {
   withSyncedColor,
   applyCategoryUpdates,
 } from './theme/model';
-import type { GeneratedPalette, RollScope } from './theme/generator';
+import type { GeneratedPalette, RollScope, SlotAnchors } from './theme/generator';
 import {
   resolveExportThemeName,
   rollFullThemeWithRecipe,
@@ -275,6 +275,7 @@ export default function App() {
   const generatorControlsRef = useRef<GeneratorControlsState>(
     history.present.generatorControls,
   );
+  const lastRollAnchorsRef = useRef<SlotAnchors | null>(null);
   const lastRollMoodIdRef = useRef<string | null>(
     history.present.lastRollMoodId,
   );
@@ -719,6 +720,8 @@ export default function App() {
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
+      // 面板一旦真的改了色，roll 的锚点就失效，避免以后再用旧锚点覆盖
+      lastRollAnchorsRef.current = null;
       const nextTheme = applyCategoryUpdates(theme, updates, { syncs, mode });
       if (updates.background?.[mode]) {
         commitSnapshot({
@@ -969,6 +972,7 @@ export default function App() {
       controls={generatorControls}
       canUndo={history.past.length > 0}
       canRedo={history.future.length > 0}
+      slotAnchors={lastRollAnchorsRef.current}
       hideHeader={hideHeader}
       onChangeControls={handleChangeGeneratorControls}
       onApply={handleApplyGenerated}
@@ -1021,6 +1025,7 @@ export default function App() {
       chromaShift: 0,
       variation: 0,
     };
+    lastRollAnchorsRef.current = recipe.slotAnchors ?? null;
     lastRollMoodIdRef.current = moodId;
     setLastRollMoodId(moodId);
     generatorControlsRef.current = nextControls;

@@ -111,11 +111,14 @@ out.P1_recipeCollapse = {
 };
 
 // ---------- P2 roll → 配色器首帧的保真度 ----------
-const rt = rolled.map((r) => paletteDelta(r.theme.colors, gen(r, 0), 'dark'));
+const rt = rolled.map((r) => paletteDelta(r.theme.colors, gen(r, 0, { slotAnchors: r.recipe.slotAnchors }), 'dark'));
+const rtNoAnchor = rolled.map((r) => paletteDelta(r.theme.colors, gen(r, 0), 'dark'));
 const rtByStrategy: Record<string, number[]> = {};
 rolled.forEach((r, i) => { (rtByStrategy[r.recipe.paletteStrategy] ??= []).push(rt[i]); });
 out.P2_roundTrip = {
+  note: '面板首帧：带 roll 锚点复现',
   ...stat(rt),
+  withoutAnchors: stat(rtNoAnchor),
   byStrategy: Object.fromEntries(Object.entries(rtByStrategy).map(([k, v]) => [k, { n: v.length, mean: +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) }])),
 };
 
