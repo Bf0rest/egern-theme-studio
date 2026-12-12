@@ -190,6 +190,38 @@ out.P17_anchorSurfaceGuard = {
   minWhiteIconContrast: +p17Icon.toFixed(2),
 };
 
+// ---------- P19 面板只在结构层动作里写表面 ----------
+const { stripStructure } = await import('../../src/theme/generator.ts');
+const ALLOWED_OUTPUT = new Set<string>([...CATEGORY_KEYS, 'accent']);
+let p19Calls = 0;
+const p19Illegal = new Set<string>();
+let emitWhenPreserving = 0;
+let emitWhenDeriving = 0;
+for (const r of rolled.slice(0, 12)) {
+  for (const law of ['semantic', 'analogous', 'chromaticMono', 'triadic', 'splitComplementary', 'warmCool', 'poline', 'industrial', 'colorblind']) {
+    for (const variation of [0, 12345]) {
+      for (const sync of [true, false]) {
+        const keeping = gen(r, variation, { paletteStrategy: law, syncAccent: sync, preserveSurfaces: true }) as any;
+        p19Calls++;
+        if (Object.keys(keeping).some((k) => !ALLOWED_OUTPUT.has(k))) emitWhenPreserving++;
+        const scoped: any = stripStructure(keeping);
+        for (const key of Object.keys(scoped)) {
+          if (!ALLOWED_OUTPUT.has(key)) p19Illegal.add(key);
+        }
+        const deriving = gen(r, variation, { paletteStrategy: law, syncAccent: sync, preserveSurfaces: false, surfaceStyle: 'standard' }) as any;
+        if (Object.keys(deriving).some((k) => !ALLOWED_OUTPUT.has(k))) emitWhenDeriving++;
+      }
+    }
+  }
+}
+out.P19_panelScope = {
+  note: '分类色动作（preserveSurfaces）不得产出结构键；结构层动作（重推表面）才允许',
+  calls: p19Calls,
+  illegalAfterStrip: [...p19Illegal],
+  emittedWhilePreserving: emitWhenPreserving,
+  emittedWhileDeriving: emitWhenDeriving,
+};
+
 // ---------- P18 无配方主题（导入）用自身 accent 当种子 ----------
 const sc = await import('../../src/theme/solverContext.ts');
 const p18 = rolled.slice(0, 30).map((r: any) => {
@@ -462,6 +494,9 @@ out.P14_rollFaces = {
 
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
+  { metric: 'P19.illegalAfterStrip', target: '= 0', value: p19Illegal.size, pass: p19Illegal.size === 0 },
+  { metric: 'P19.emittedWhilePreserving', target: '= 0（分类色动作不写表面）', value: emitWhenPreserving, pass: emitWhenPreserving === 0 },
+  { metric: 'P19.emittedWhileDeriving', target: '> 0（结构层动作仍能写表面）', value: emitWhenDeriving, pass: emitWhenDeriving > 0 },
   { metric: 'P18.hueGap.p90', target: '≤ 12（种子贴合 accent）', value: out.P18_freeSeed.hueGap.p90, pass: out.P18_freeSeed.hueGap.p90 <= 12 },
   { metric: 'P18.effectVsDefaultSeed.p50', target: '≥ 3（确实换了主色）', value: out.P18_freeSeed.effectVsDefaultSeed.p50, pass: out.P18_freeSeed.effectVsDefaultSeed.p50 >= 3 },
   { metric: 'P18.minWhiteIconContrast', target: '≥ 2.2', value: out.P18_freeSeed.minWhiteIconContrast, pass: out.P18_freeSeed.minWhiteIconContrast >= 2.2 },

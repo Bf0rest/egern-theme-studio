@@ -17,6 +17,7 @@ import type {
 } from '../theme/generator';
 import { generatePalette } from '../theme/generator';
 import type { SlotAnchors } from '../theme/generator';
+import { stripStructure } from '../theme/generator';
 import { resolveSolveContext } from '../theme/solverContext';
 import { ColorPickerPopover } from './ColorPickerPopover';
 import { Badge } from './ui/badge';
@@ -287,12 +288,16 @@ export function GeneratorPanel({
       slotAnchors: solve.anchors ?? undefined,
     });
 
-    if (Object.keys(updates).length === 0) {
+    // 只有「结构层」控件能写表面：其余动作一律裁回分类色 + accent
+    const scoped =
+      (overrides.preserveSurfaces ?? false) ? stripStructure(updates) : updates;
+
+    if (Object.keys(scoped).length === 0) {
       onToast('没有可更新的配色，请先解锁');
       return;
     }
 
-    onApply(updates);
+    onApply(scoped);
   };
 
   const handleRoll = () => {
@@ -337,7 +342,7 @@ export function GeneratorPanel({
                   applyPalette({
                     seedSource: next,
                     variation: nextVariation,
-                    preserveSurfaces: false,
+                    preserveSurfaces: true,
                   });
                   return;
                 }
@@ -383,7 +388,7 @@ export function GeneratorPanel({
                     applyPalette({
                       seedSource: 'custom',
                       seedHex: nextSeed,
-                      preserveSurfaces: false,
+                      preserveSurfaces: true,
                     });
                   }}
                 />

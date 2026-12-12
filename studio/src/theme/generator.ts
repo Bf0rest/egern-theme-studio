@@ -99,6 +99,25 @@ export interface GenerateInput {
 
 export type GeneratedPalette = Partial<Record<TokenKey, Partial<ModeColor>>>;
 
+/** 面板只在「分类色动作」里允许写的内容：9 个分类色 + 显式联动的 accent */
+export type CategoryPalette = Partial<Record<CategoryKey, Partial<ModeColor>>> & {
+  accent?: Partial<ModeColor>;
+};
+
+/**
+ * 把生成结果裁回分类色 + accent。
+ * 结构层（背景/卡片/轨道）只有「结构层」控件能改——其余动作即便内部重推了表面，
+ * 也不允许把表面写回主题，否则又会出现「换个法则连背景一起变」。
+ */
+export function stripStructure(updates: GeneratedPalette): CategoryPalette {
+  const out: CategoryPalette = {};
+  for (const key of CATEGORY_KEYS) {
+    if (updates[key]) out[key] = updates[key];
+  }
+  if (updates.accent) out.accent = updates.accent;
+  return out;
+}
+
 export interface RollThemeResult {
   theme: ThemeState;
   recipe: ThemeRecipeSnapshot;
