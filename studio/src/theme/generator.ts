@@ -437,20 +437,21 @@ function formatLightCardHctHex(
   const safeTone = clamp(tone, 0, 100);
   if (safeTone >= 99) return '#FFFFFF';
   let safeChroma = Math.max(0, chroma);
-  // 卡片底是"纸"：全色相硬上限 + 暖黄/橄榄段额外压平，避免浅底泛黄像屏幕老化
-  if (safeHue >= 32 && safeHue <= 136) {
-    safeChroma = Math.min(safeChroma * 0.12, 1.2);
-  } else if (safeHue > 136 && safeHue <= 148) {
-    safeChroma = Math.min(safeChroma * 0.3, 2.0);
-  } else if (safeHue >= 20 && safeHue < 32) {
-    safeChroma = Math.min(safeChroma * 0.45, 2.2);
+  // 卡片底是"纸"：浅色下不着色，只靠明度往白/纸的方向走。
+  // 全色相压到几乎无彩，暖黄/橄榄段再往零压——任何可辨识的色相在卡片上都会被读成"屏幕老化"。
+  if (safeHue >= 20 && safeHue <= 148) {
+    safeChroma = Math.min(safeChroma * 0.04, 0.15);
+  } else {
+    safeChroma = Math.min(safeChroma * 0.08, 0.25);
   }
   safeChroma = Math.min(safeChroma, maxChroma);
   const hex = formatSurfaceHctHex(safeHue, safeChroma, safeTone);
+  // 亮度已经到"纸/白"这一档，任何超过 4/255 的通道差都会被读成泛色 → 直接中和。
+  // 用 RGB 通道差而不是 HCT chroma：tone ≥ 96 时 HCT chroma 数值不稳，会把 C*≈1.8 读成 0.4。
   const r = Number.parseInt(hex.slice(1, 3), 16);
   const g = Number.parseInt(hex.slice(3, 5), 16);
   const b = Number.parseInt(hex.slice(5, 7), 16);
-  if (safeTone >= 92 && Math.min(r - b, g - b) >= 4) {
+  if (Math.max(r, g, b) - Math.min(r, g, b) > 4) {
     return formatSurfaceHctHex(safeHue, 0, safeTone);
   }
   return hex;
@@ -467,9 +468,14 @@ function solveLightGlassCardHex(lightPageHex: string, targetTone: number): strin
       : solveGlassHex(lightPageHex, '#FFFFFF', targetTone);
   // 玻璃档允许保留一点染色，但同样设上限：卡片底再艳也不该抢过页面底
   const hct = Hct.fromInt(safeArgb(solved));
-  return hct.chroma > 5
-    ? formatSurfaceHctHex(hct.hue, 5, hct.tone)
-    : solved;
+  const cleanTone = Math.max(hct.tone, 97.5);
+  const sr = Number.parseInt(solved.slice(1, 3), 16);
+  const sg = Number.parseInt(solved.slice(3, 5), 16);
+  const sb = Number.parseInt(solved.slice(5, 7), 16);
+  // 玻璃档允许保留一点染色，但同样以 RGB 通道差为准（>6 才中和）
+  return Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > 6
+    ? formatSurfaceHctHex(hct.hue, 0, cleanTone)
+    : formatSurfaceHctHex(hct.hue, hct.chroma, cleanTone);
 }
 
 /**
@@ -1423,7 +1429,7 @@ function deriveSurfacesForStyle(
     const tertiaryTone = clamp(88 + Math.round(r2 * 3), 87, 91);
     return {
       pageHex: '#FFFFFF',
-      cardHex: formatLightCardHctHex(variedHue, chroma * 0.85, cardTone, 2.0),
+      cardHex: formatLightCardHctHex(variedHue, chroma * 0.85, cardTone, 0.2),
       tertiaryHex: formatLightCardHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -1442,11 +1448,11 @@ function deriveSurfacesForStyle(
     }
     const chroma = 10 + r2 * 10;
     const pageTone = clamp(88 + Math.round(r1 * 6 + lightnessShift * 0.15), 86, 95);
-    const cardTone = clamp(pageTone + 4 + Math.round(r2 * 2), 95, 99);
+    const cardTone = clamp(pageTone + 5 + Math.round(r2 * 2), 97.5, 100);
     const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 83, 91);
     return {
       pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-      cardHex: formatLightCardHctHex(variedHue, chroma * 0.5, cardTone, 2.2),
+      cardHex: formatLightCardHctHex(variedHue, chroma * 0.5, cardTone, 0.25),
       tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -1468,11 +1474,11 @@ function deriveSurfacesForStyle(
   const chromaRange = profile.lightSurfaceChroma;
   const chroma = chromaRange[0] + 3 + r2 * (chromaRange[1] - chromaRange[0] + 6);
   const pageTone = clamp(88 + Math.round(r1 * 7 + lightnessShift * 0.15), 86, 96);
-  const cardTone = clamp(pageTone + 4 + Math.round(r2 * 2), 96, 100);
+  const cardTone = clamp(pageTone + 5 + Math.round(r2 * 2), 97.5, 100);
   const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 84, 92);
   return {
     pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-    cardHex: formatLightCardHctHex(variedHue, chroma * 0.45, cardTone, 2.4),
+    cardHex: formatLightCardHctHex(variedHue, chroma * 0.45, cardTone, 0.25),
     tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
   };
 }
