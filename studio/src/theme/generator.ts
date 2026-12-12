@@ -555,6 +555,9 @@ const LEGACY_TONE_SPAN: Record<Mode, { lo: number; hi: number }> = {
 /** 新窗口的最大高度：过宽的阶梯会让类别色看起来像"深浅色卡"而不是同层级的分类色。 */
 const TONE_WINDOW_MAX_SPAN: Record<Mode, number> = { dark: 17, light: 24 };
 
+/** 浅色「雾纸」档的暖白卡片底：Lab C*≈1.2 / b*≈1.2，比纯白暖一点但不至于读出泛黄。 */
+const LIGHT_CARD_WARM_HEX = '#FFFDFB';
+
 const toneWindowCache = new Map<string, { lo: number; hi: number } | null>();
 
 /**
@@ -1425,7 +1428,7 @@ function deriveSurfacesForStyle(
       };
     }
     const chroma = r1 * 5;
-    const cardTone = clamp(94 + Math.round(r1 * 2), 93, 96);
+    const cardTone = clamp(96 + Math.round(r1 * 1.5), 95.5, 97.5);
     const tertiaryTone = clamp(88 + Math.round(r2 * 3), 87, 91);
     return {
       pageHex: '#FFFFFF',
@@ -1447,12 +1450,13 @@ function deriveSurfacesForStyle(
       };
     }
     const chroma = 10 + r2 * 10;
+    // 雾纸档页面保持柔和明度，卡片明度由暖白常量固定（不再随 r2 下探）
     const pageTone = clamp(88 + Math.round(r1 * 6 + lightnessShift * 0.15), 86, 95);
-    const cardTone = clamp(pageTone + 5 + Math.round(r2 * 2), 97.5, 100);
     const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 83, 91);
     return {
       pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-      cardHex: formatLightCardHctHex(variedHue, chroma * 0.5, cardTone, 0.25),
+      // 雾纸档保留极轻暖白，这是唯一允许卡片带温度的一档（实测在 iPhone 上可接受）
+      cardHex: LIGHT_CARD_WARM_HEX,
       tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -3169,7 +3173,7 @@ export function rollFullThemeWithRecipe(
     if (mood.surfaceMode === 'whitePageInverted' || useInvertedPastel) {
       // 极简白纸 / 反转粉彩卡：浅色纯白页面 + 干净冷彩/淡灰卡片 + 更沉内格轨道
       lightGroupedTone = 100;
-      lightCardTone = Math.round(randomRange(useInvertedPastel ? 92 : 94, useInvertedPastel ? 95 : 96));
+      lightCardTone = Math.round(randomRange(useInvertedPastel ? 96 : 97, useInvertedPastel ? 97 : 98));
       lightTertiaryTone = Math.round(randomRange(87, 90));
       lightCustomBgTone = lightCardTone;
       effectiveLightPageChroma = useInvertedPastel
@@ -3190,7 +3194,7 @@ export function rollFullThemeWithRecipe(
         : lightSurfaceChroma;
       lightCardTone = clamp(
         lightGroupedTone + Math.round(randomRange(mood.lightCardGap[0], mood.lightCardGap[1])),
-        96,
+        97.5,
         100,
       );
       lightTertiaryTone = clamp(
@@ -3200,7 +3204,7 @@ export function rollFullThemeWithRecipe(
       );
       lightCustomBgTone = clamp(
         lightCardTone - Math.round(randomRange(1, 3)),
-        93,
+        95.5,
         99,
       );
     }
