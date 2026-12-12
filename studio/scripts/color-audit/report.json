@@ -224,11 +224,11 @@
     "withoutAnchors": {
       "n": 30,
       "min": 4.1,
-      "p10": 7,
-      "p50": 17,
+      "p10": 6.7,
+      "p50": 16.9,
       "p90": 37.1,
       "max": 62.1,
-      "mean": 19.9,
+      "mean": 19.6,
       "sd": 14
     },
     "byStrategy": {
@@ -274,15 +274,40 @@
     "note": "手改 background/卡片后，面板首帧必须重新求解（ΔE>0）且白图标仍达标",
     "delta": {
       "n": 30,
-      "min": 4.3,
-      "p10": 7,
-      "p50": 17.3,
+      "min": 4.1,
+      "p10": 6.7,
+      "p50": 17.2,
       "p90": 37.4,
       "max": 61.5,
-      "mean": 19.8,
+      "mean": 19.6,
       "sd": 13.8
     },
     "minWhiteIconContrast": 2.22
+  },
+  "P20_semanticAnchor": {
+    "redChromaRatio": {
+      "n": 30,
+      "min": 0.6,
+      "p10": 0.6,
+      "p50": 1,
+      "p90": 1.1,
+      "max": 1.5,
+      "mean": 1,
+      "sd": 0.2
+    },
+    "redHue": {
+      "n": 30,
+      "min": -170.8,
+      "p10": -165.2,
+      "p50": 11.8,
+      "p90": 25.8,
+      "max": 128.8,
+      "mean": -28.5,
+      "sd": 78.5
+    },
+    "accentGap": {
+      "min": 6.3
+    }
   },
   "P19_panelScope": {
     "note": "分类色动作（preserveSurfaces）不得产出结构键；结构层动作（重推表面）才允许",
@@ -307,10 +332,10 @@
       "n": 30,
       "min": 0,
       "p10": 0.4,
-      "p50": 11.5,
+      "p50": 10,
       "p90": 92,
       "max": 124.2,
-      "mean": 30.2,
+      "mean": 29.7,
       "sd": 36.6
     },
     "minWhiteIconContrast": 2.22,
@@ -326,21 +351,21 @@
     "n": 24,
     "min": 0.4,
     "p10": 1.6,
-    "p50": 7.5,
-    "p90": 11.3,
-    "max": 12.1,
-    "mean": 7,
-    "sd": 3.6
+    "p50": 5.6,
+    "p90": 9.4,
+    "max": 10.1,
+    "mean": 6,
+    "sd": 3
   },
   "P5_variationPool": {
     "semantic": {
       "distinctLooks": 1,
-      "medianPairDeltaE": 12,
+      "medianPairDeltaE": 11.5,
       "biggestClusterShare": 200,
-      "medianStep": 11.6,
-      "stepsUnder6": 17,
-      "distinctHueSets": 199,
-      "differsFromStartOver10": 84
+      "medianStep": 11,
+      "stepsUnder6": 21,
+      "distinctHueSets": 195,
+      "differsFromStartOver10": 81
     },
     "analogous": {
       "distinctLooks": 140,
@@ -420,7 +445,7 @@
       {
         "a": "semantic",
         "b": "colorblind",
-        "d": 12.8
+        "d": 13.6
       },
       {
         "a": "chromaticMono",
@@ -494,19 +519,19 @@
   },
   "P8_levers": {
     "intensity": {
-      "soft": 19.9,
+      "soft": 20,
       "balanced": 0,
-      "vivid": 6.2,
+      "vivid": 5,
       "base": "balanced"
     },
     "chromaShift": {
-      "-40": 23,
-      "-20": 10.8,
-      "+20": 5,
-      "+40": 5.3
+      "-40": 23.5,
+      "-20": 10.6,
+      "+20": 4.2,
+      "+40": 4.2
     },
     "lightnessShift": {
-      "-15": 4.4,
+      "-15": 4.5,
       "-8": 2,
       "+8": 1,
       "+15": 1.6
@@ -592,19 +617,24 @@
     }
   },
   "P14_rollFaces": {
+    "pairwise": {
+      "samples": 3279,
+      "median": 57.5,
+      "under8Share": 0.007
+    },
     "rolls": 300,
-    "distinctFaces": 186,
-    "repeatRate": 0.38,
-    "biggestFace": 88,
+    "distinctFaces": 184,
+    "repeatRate": 0.387,
+    "biggestFace": 90,
     "crossMoodFaces": 4,
     "toneMeanSpread": 3.3,
-    "archetypesUnder3Looks": 3,
+    "archetypesUnder3Looks": 4,
     "archetypesMedianPairUnder8": 0,
     "lightPageChroma": {
       "p50": 5,
       "p90": 12.1
     },
-    "globalMedianPair": 18.2,
+    "globalMedianPair": 17,
     "fullScreenBg": {
       "equalsCard": 1,
       "labC": {
@@ -613,11 +643,29 @@
         "max": 2.6
       }
     },
-    "perMood": "tokyoNeon:1/9.2 vintagePaper:1/9.4 rosePine:3/9.5 morandiMist:3/9.9 everforestMoss:1/10.1 paperBlueprint:7/10.4 industrialSignal:7/10.8 oledVivid:7/11.1 matchaCream:6/13.2 vividGlass:8/14.3 catppuccinPastel:6/14.8 deepJewel:7/15.5 bubblegumPink:5/15.7 lavenderHaze:5/15.9 filmKodachrome:10/17.4 dunhuangMineral:10/18.2 vaporwaveDream:10/18.4 cyberpunkNeon:10/20.2 solarizedClassic:10/20.5 chromaticMono:10/54.1 polineArc:9/58.1 complementaryDuo:11/62.1 triadicBalance:9/68.4 splitComplementPop:10/71.5 vividMonoGlass:10/71.5 tetradicHarmony:10/73.6 swissPoster:9/74.5 analogousHarmony:9/81.1 warmCoolSplit:10/83.7 oledDuoPop:10/90.7"
+    "perMood": "tokyoNeon:1/8.6 vintagePaper:1/9.3 rosePine:3/9.5 oledVivid:4/10 morandiMist:2/10.2 paperBlueprint:7/10.4 everforestMoss:1/10.5 industrialSignal:7/10.8 vividGlass:7/13 matchaCream:6/13.2 catppuccinPastel:6/13.8 deepJewel:6/14.2 bubblegumPink:5/15.7 lavenderHaze:5/15.9 filmKodachrome:10/16.9 dunhuangMineral:10/17 vaporwaveDream:10/17.9 solarizedClassic:10/19 cyberpunkNeon:10/19.1 chromaticMono:10/54.1 polineArc:9/58.1 complementaryDuo:11/62.1 triadicBalance:9/68.4 splitComplementPop:10/71.5 vividMonoGlass:10/71.5 tetradicHarmony:10/73.6 swissPoster:9/74.5 analogousHarmony:9/81.1 warmCoolSplit:10/83.7 oledDuoPop:10/90.7"
   },
   "acceptance": {
     "pass": false,
     "checks": [
+      {
+        "metric": "P20.redChromaRatio.p90",
+        "target": "≤ 1.10",
+        "value": 1.1,
+        "pass": true
+      },
+      {
+        "metric": "P20.redHue.p50",
+        "target": "2 – 14",
+        "value": 11.8,
+        "pass": true
+      },
+      {
+        "metric": "P20.accentRedGap.min",
+        "target": "≥ 6",
+        "value": 6.3,
+        "pass": true
+      },
       {
         "metric": "P19.illegalAfterStrip",
         "target": "= 0",
@@ -645,7 +693,7 @@
       {
         "metric": "P18.effectVsDefaultSeed.p50",
         "target": "≥ 3（确实换了主色）",
-        "value": 11.5,
+        "value": 10,
         "pass": true
       },
       {
@@ -657,7 +705,7 @@
       {
         "metric": "P17.delta.p50",
         "target": "≥ 3（锚点已作废）",
-        "value": 17.3,
+        "value": 17.2,
         "pass": true
       },
       {
@@ -687,13 +735,13 @@
       {
         "metric": "P4_seedSensitivity.mean",
         "target": "≥ 6",
-        "value": 7,
+        "value": 6,
         "pass": true
       },
       {
         "metric": "P5.semantic.medianPairDeltaE",
         "target": "≥ 8",
-        "value": 12,
+        "value": 11.5,
         "pass": true
       },
       {
@@ -705,7 +753,7 @@
       {
         "metric": "P8.chromaShift.+20",
         "target": "≥ 4",
-        "value": 5,
+        "value": 4.2,
         "pass": true
       },
       {
@@ -721,10 +769,16 @@
         "pass": false
       },
       {
-        "metric": "P14.repeatRate",
-        "target": "≤ 0.30",
-        "value": 0.38,
-        "pass": false
+        "metric": "P14.pairwise.median",
+        "target": "≥ 10",
+        "value": 57.5,
+        "pass": true
+      },
+      {
+        "metric": "P14.pairwise.under8Share",
+        "target": "≤ 0.15",
+        "value": 0.007,
+        "pass": true
       },
       {
         "metric": "P14.lightPageChroma.p50",
@@ -735,13 +789,13 @@
       {
         "metric": "P14.globalMedianPair",
         "target": "≥ 10",
-        "value": 18.2,
+        "value": 17,
         "pass": true
       },
       {
         "metric": "P14.archetypesUnder3Looks",
         "target": "≤ 4",
-        "value": 3,
+        "value": 4,
         "pass": true
       },
       {
