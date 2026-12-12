@@ -1,0 +1,75 @@
+# 配色策略表（palette policy）
+
+单一事实源：`studio/src/theme/policy.ts` 的 `PALETTE_POLICY`。`generator.ts` 只读不写。
+每条数值都在 `studio/scripts/color-audit` 里有对应探针，改完必须跑审计 + 快照对比。
+
+## 一、对比度门槛（WCAG 比值）
+
+| 项 | 浅色 | 深色 | 依据 |
+|---|---|---|---|
+| `card` | 3.8 | 4.5 | 分类色 vs 卡片底，图表条是最大面积用法 |
+| `tag` | 3.5 | 3.0 | 连接页 tag 是 13pt semibold 小字，实色落在同色 12%/20% 底上 |
+| `iconDark` | — | 2.2 | Tools 页白图标是 56pt 方块里 ~30pt 实心字形（APCA Lc45 ≈ 2.2:1） |
+| `barOnTertiary` | 3.05 | 3.05 | 分类色在轨道（tertiary）上的可见度 |
+
+> 来源：2026-12 材质实测 + `color-logic.md` 的渲染口径（图表 90–92% 叠底、tag 12%/20%）。
+> 与 App 自带默认对比：`Untitled` 白图标 Lc 1.90–3.64、tag Lc 41–62；我们取的是"能保住可读性"的中间档。
+
+## 二、明度（tone）窗口
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| `legacySpan` | 深 55–61.5 / 浅 30–49.5 | mood 给的 targetTone 落在这里，映射进实际窗口时按比例 |
+| `windowMaxSpan` | 深 17 / 浅 24 | 单张盘内阶梯的最大高度，再宽就不像"同层级类别色" |
+| `subWindowWidth` | 深 7 / 浅 10 | 每轮在窗口里挑的子窗口；越窄，盘内阶梯越平但盘间差异越大 |
+
+**耦合关系**：`subWindowWidth` 与 `windowMaxSpan` 争同一段空间——盘内阶梯 + 盘间位移 ≤ 窗口高度。
+深色窗口实测只有约 8.5 点（由 `tag.dark = 3.0` 卡住上界、`card.dark = 4.5` 卡住下界），所以这两项不能同时放大。
+
+## 三、浅色卡片底（只准是纸/白）
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| `warmHueRange` | 20–148° | 最容易读成"屏幕老化"的暖黄/橄榄段 |
+| `maxChromaWarm` / `maxChromaCool` | 0.15 / 0.25 | HCT 彩度上限 |
+| `maxRgbSpread` | 4/255 | 生成后兜底：超过就直接中和（HCT chroma 在 tone≥96 时不可靠） |
+| `warmHex` | `#FFFDFB` | 雾纸档的暖白，唯一允许卡片带温度的档 |
+| `glassMaxRgbSpread` | 6/255 | 玻璃档保留一点染色 |
+
+**为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，卡片一偏色就是**全屏**泛色。实测 300 次 roll 中 `background === card` 占 100%，所以卡片围栏就是全屏围栏。
+
+## 四、一键配色的变异幅度
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| `semanticChromaEnvelope` | 0.78–1.12 | 语义类每轮的彩度包络（色相不动） |
+| `semanticZoneShift` | ±10° | 非锚走廊每轮整体平移；走廊最小间隙 5°，这是上限 |
+| `semanticAnchorKeys` | red / green | 不参与平移（延迟判级 + 连接圆点徽标要能认出红绿） |
+| `fixedGroupRotation` | ±28° | curated / 工业 / 蓝图 色组整体旋转，组内关系不变 |
+| `dualMode.lightChromaFromDark` | 0.38 | **双模联动**：浅色结构面彩度 = 深色同键彩度 × 系数 |
+| `dualMode.lightChromaCap` | 8.5 | 浅色页面彩度天花板（高明度上彩度显得更浓） |
+
+**耦合关系**：`semanticZoneShift` 与 `distinctness.roll.adjacent` 互相拉扯——平移越大越容易撞色，护栏就要挪得更多。
+**例外**：`vividGlass` 的浅色页面不受 `dualMode` 上限约束（彩色壁纸是该档的设计）。
+
+## 五、ΔE 去重护栏
+
+| 项 | 面板 | roll（深 / 浅） |
+|---|---|---|
+| 相邻最小 ΔE | 13（单色 9） | 12 / 13（单色 7 / 8） |
+| 全盘最小 ΔE | 9（单色 6） | 9 / 9（单色 5 / 5） |
+
+护栏只做**最小必要修正**：候选按扰动幅度升序试（明度 → 彩度 → 色相），拿第一个达标的组合就停，避免把阶梯和彩度包络抹平。
+
+## 六、变更协议
+
+1. 一次只动 policy 里的一项，改对应探针，独立 commit。
+2. 动之前先查上表的**耦合关系**，有没有方向相反的项；有就先把取舍写清楚。
+3. 反馈进来先归类：是"新规则"，还是"旧规则的值不对"？这几轮多数是后者。
+4. 验证两件套：
+   ```bash
+   pnpm audit:color                                  # 指标 + 验收表
+   node scripts/color-audit/snapshot.mjs --out after.json
+   diff before.json after.json                       # 纯重构必须完全一致
+   ```
+5. 纯重构（只搬数值、不改行为）必须 `cmp` 逐字节一致才算通过。

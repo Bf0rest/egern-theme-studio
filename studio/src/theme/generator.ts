@@ -7,6 +7,7 @@ import {
   hexFromArgb,
   TemperatureCache,
 } from '@material/material-color-utilities';
+import { PALETTE_POLICY } from './policy';
 import type {
   BackgroundModes,
   CategoryKey,
@@ -439,10 +440,11 @@ function formatLightCardHctHex(
   let safeChroma = Math.max(0, chroma);
   // 卡片底是"纸"：浅色下不着色，只靠明度往白/纸的方向走。
   // 全色相压到几乎无彩，暖黄/橄榄段再往零压——任何可辨识的色相在卡片上都会被读成"屏幕老化"。
-  if (safeHue >= 20 && safeHue <= 148) {
-    safeChroma = Math.min(safeChroma * 0.04, 0.15);
+  const [warmLo, warmHi] = PALETTE_POLICY.lightCard.warmHueRange;
+  if (safeHue >= warmLo && safeHue <= warmHi) {
+    safeChroma = Math.min(safeChroma * 0.04, PALETTE_POLICY.lightCard.maxChromaWarm);
   } else {
-    safeChroma = Math.min(safeChroma * 0.08, 0.25);
+    safeChroma = Math.min(safeChroma * 0.08, PALETTE_POLICY.lightCard.maxChromaCool);
   }
   safeChroma = Math.min(safeChroma, maxChroma);
   const hex = formatSurfaceHctHex(safeHue, safeChroma, safeTone);
@@ -451,7 +453,7 @@ function formatLightCardHctHex(
   const r = Number.parseInt(hex.slice(1, 3), 16);
   const g = Number.parseInt(hex.slice(3, 5), 16);
   const b = Number.parseInt(hex.slice(5, 7), 16);
-  if (Math.max(r, g, b) - Math.min(r, g, b) > 4) {
+  if (Math.max(r, g, b) - Math.min(r, g, b) > PALETTE_POLICY.lightCard.maxRgbSpread) {
     return formatSurfaceHctHex(safeHue, 0, safeTone);
   }
   return hex;
@@ -473,7 +475,7 @@ function solveLightGlassCardHex(lightPageHex: string, targetTone: number): strin
   const sg = Number.parseInt(solved.slice(3, 5), 16);
   const sb = Number.parseInt(solved.slice(5, 7), 16);
   // 玻璃档允许保留一点染色，但同样以 RGB 通道差为准（>6 才中和）
-  return Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > 6
+  return Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > PALETTE_POLICY.lightCard.glassMaxRgbSpread
     ? formatSurfaceHctHex(hct.hue, 0, cleanTone)
     : formatSurfaceHctHex(hct.hue, hct.chroma, cleanTone);
 }
@@ -535,11 +537,11 @@ function resolveReachableContrast(
 // 按 APCA 换算成 WCAG 比值的等价近似：白图标（Lc45）≈2.2:1，浅色 tag（Lc60）≈3.5:1，深色 tag（Lc35）≈3.4:1。
 // 审计脚本以 APCA 为最终口径；要改口径只需动这一组常量。
 // ---------------------------------------------------------------------------
-const ICON_MIN_RATIO = 2.2;
-const TAG_MIN_RATIO_LIGHT = 3.5;
-const TAG_MIN_RATIO_DARK = 3.0;
-const CARD_MIN_RATIO_DARK = 4.5;
-const CARD_MIN_RATIO_LIGHT = 3.8;
+const ICON_MIN_RATIO = PALETTE_POLICY.contrast.iconDark;
+const TAG_MIN_RATIO_LIGHT = PALETTE_POLICY.contrast.tag.light;
+const TAG_MIN_RATIO_DARK = PALETTE_POLICY.contrast.tag.dark;
+const CARD_MIN_RATIO_DARK = PALETTE_POLICY.contrast.card.dark;
+const CARD_MIN_RATIO_LIGHT = PALETTE_POLICY.contrast.card.light;
 
 const tagMinRatio = (mode: Mode): number =>
   mode === 'dark' ? TAG_MIN_RATIO_DARK : TAG_MIN_RATIO_LIGHT;
@@ -547,16 +549,14 @@ const cardMinRatio = (mode: Mode): number =>
   mode === 'dark' ? CARD_MIN_RATIO_DARK : CARD_MIN_RATIO_LIGHT;
 
 /** 历史明度骨架区间（mood 给的 targetTone 都落在其中），用于线性映射到新窗口。 */
-const LEGACY_TONE_SPAN: Record<Mode, { lo: number; hi: number }> = {
-  dark: { lo: 55, hi: 61.5 },
-  light: { lo: 30, hi: 49.5 },
-};
+const LEGACY_TONE_SPAN: Record<Mode, { lo: number; hi: number }> =
+  PALETTE_POLICY.tone.legacySpan;
 
 /** 新窗口的最大高度：过宽的阶梯会让类别色看起来像"深浅色卡"而不是同层级的分类色。 */
-const TONE_WINDOW_MAX_SPAN: Record<Mode, number> = { dark: 17, light: 24 };
+const TONE_WINDOW_MAX_SPAN: Record<Mode, number> = PALETTE_POLICY.tone.windowMaxSpan;
 
 /** 浅色「雾纸」档的暖白卡片底：Lab C*≈1.2 / b*≈1.2，比纯白暖一点但不至于读出泛黄。 */
-const LIGHT_CARD_WARM_HEX = '#FFFDFB';
+const LIGHT_CARD_WARM_HEX = PALETTE_POLICY.lightCard.warmHex;
 
 const toneWindowCache = new Map<string, { lo: number; hi: number } | null>();
 
@@ -610,7 +610,7 @@ function pickToneSubWindow(
   const win = resolveToneWindow(surfaces, mode, needsWhiteIcon);
   if (!win) return null;
   const span = win.hi - win.lo;
-  const width = Math.min(span, mode === 'dark' ? 7 : 10);
+  const width = Math.min(span, PALETTE_POLICY.tone.subWindowWidth[mode]);
   const lo = win.lo + (span - width) * Math.random();
   return { lo, hi: lo + width };
 }
@@ -1128,9 +1128,14 @@ function enforcePaletteDistinctness(
     const hueSteps =
       preserveHueFamily || isSemanticLocked || isAdopted
         ? [0, 6, -6, 12, -12]
-        : [0, 12, -12, 24, -24, 36, -36, 48, -48, 64, -64];
-    const toneSteps = mode === 'dark' ? [0, -4, 4, -8, 8, 12] : [0, -6, 6, -12, 12, -18];
-    const chromaSteps = preserveHueFamily ? [0, 12, -10, 22] : [0, 14, -14, 24];
+        : PALETTE_POLICY.distinctness.steps.hueFree;
+    const toneSteps =
+      mode === 'dark'
+        ? PALETTE_POLICY.distinctness.steps.toneDark
+        : PALETTE_POLICY.distinctness.steps.toneLight;
+    const chromaSteps = preserveHueFamily
+      ? PALETTE_POLICY.distinctness.steps.chromaMono
+      : PALETTE_POLICY.distinctness.steps.chromaFree;
 
     // 最小必要修正：候选按"扰动幅度"升序尝试（明度 → 彩度 → 色相），
     // 取第一个达标的组合就停。这样只修真正撞色的那一个，不会把阶梯和彩度包络抹平，
@@ -1463,7 +1468,13 @@ function deriveSurfacesForStyle(
       };
     }
     const darkMidSoft = (profile.darkSurfaceChroma[0] + profile.darkSurfaceChroma[1]) / 2;
-    const chroma = clamp(darkMidSoft * 0.45, 2.5, 10) + r2 * 2;
+    const chroma =
+      clamp(
+        darkMidSoft * PALETTE_POLICY.roll.dualMode.softMistFactor,
+        2.5,
+        PALETTE_POLICY.roll.dualMode.softMistCap,
+      ) +
+      r2 * 2;
     // 雾纸档页面保持柔和明度，卡片明度由暖白常量固定（不再随 r2 下探）
     const pageTone = clamp(88 + Math.round(r1 * 6 + lightnessShift * 0.15), 86, 95);
     const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 83, 91);
@@ -1491,7 +1502,13 @@ function deriveSurfacesForStyle(
 
   // 双模联动：浅色页面彩度由深色档推导（同一彩度在高明度上会显得浓得多）
   const darkMid = (profile.darkSurfaceChroma[0] + profile.darkSurfaceChroma[1]) / 2;
-  const chroma = clamp(darkMid * 0.38, 1.8, 8.5) + r2 * 1.5;
+  const chroma =
+    clamp(
+      darkMid * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
+      1.8,
+      PALETTE_POLICY.roll.dualMode.lightChromaCap,
+    ) +
+    r2 * 1.5;
   const pageTone = clamp(88 + Math.round(r1 * 7 + lightnessShift * 0.15), 86, 96);
   const cardTone = clamp(pageTone + 5 + Math.round(r2 * 2), 97.5, 100);
   const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 84, 92);
@@ -1903,8 +1920,12 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       enforcePaletteDistinctness(working, surfaces, mode, immutable, {
         lockedSemanticKeys: lockedSemanticSet,
         preserveHueFamily: isMonoLike,
-        minAdjacentDeltaE: isMonoLike ? 9 : 13,
-        minPairDeltaE: isMonoLike ? 6 : 9,
+        minAdjacentDeltaE: isMonoLike
+          ? PALETTE_POLICY.distinctness.panel.adjacent.mono
+          : PALETTE_POLICY.distinctness.panel.adjacent.default,
+        minPairDeltaE: isMonoLike
+          ? PALETTE_POLICY.distinctness.panel.pair.mono
+          : PALETTE_POLICY.distinctness.panel.pair.default,
         targetContrast: 4.5,
       });
     }
@@ -2755,7 +2776,10 @@ function hueDistance(a: number, b: number): number {
  * seedHueRange 太窄而得到几乎固定的旋转角（实测 blueprint 只有 ±3°）。
  */
 function fixedGroupRotation(): number {
-  return randomRange(-28, 28);
+  return randomRange(
+    -PALETTE_POLICY.roll.fixedGroupRotation,
+    PALETTE_POLICY.roll.fixedGroupRotation,
+  );
 }
 
 function drawNextMood(): RollMoodProfile {
@@ -3187,7 +3211,11 @@ export function rollFullThemeWithRecipe(
     // 双模联动：浅色页面底的彩度由深色档推导，而不是各画各的。
     // 同一组彩度搬到高明度会显得浓得多（深色 L*≈9 的 C*19 看起来是"深底微染"，
     // 浅色 L*≈92 的 C*19 就是一片彩色壁纸），所以浅色取深色的 ~0.38 并封顶。
-    const linkedLightChroma = clamp(darkSurfaceChroma * 0.38, 1.8, 8.5);
+    const linkedLightChroma = clamp(
+      darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
+      1.8,
+      PALETTE_POLICY.roll.dualMode.lightChromaCap,
+    );
     let effectiveLightPageChroma = linkedLightChroma;
     if (mood.surfaceMode === 'whitePageInverted' || useInvertedPastel) {
       // 极简白纸 / 反转粉彩卡：浅色纯白页面 + 干净冷彩/淡灰卡片 + 更沉内格轨道
@@ -3362,8 +3390,13 @@ export function rollFullThemeWithRecipe(
   const rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>> = {};
 
   // 每轮一个彩度包络 + 一个非锚走廊平移量：给语义类原型提供两条安全的变异轴
-  const rollChromaScale = 0.78 + Math.random() * 0.34;
-  const rollSemanticShift = (Math.random() - 0.5) * 20;
+  const rollChromaScale =
+    PALETTE_POLICY.roll.semanticChromaEnvelope[0] +
+    Math.random() *
+      (PALETTE_POLICY.roll.semanticChromaEnvelope[1] -
+        PALETTE_POLICY.roll.semanticChromaEnvelope[0]);
+  const rollSemanticShift =
+    (Math.random() - 0.5) * PALETTE_POLICY.roll.semanticZoneShift * 2;
 
   // Stage 1: 按当前原型策略原生生成所有未锁定分类槽位候选色。
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
@@ -3703,15 +3736,23 @@ export function rollFullThemeWithRecipe(
     lockedSemanticKeys: rollSemanticLocks,
     adoptedSemanticKeys: adoptedKeys,
     preserveHueFamily: isMonoOrMuted,
-    minAdjacentDeltaE: isMonoOrMuted ? 7 : 12,
-    minPairDeltaE: isMonoOrMuted ? 5 : 9,
+    minAdjacentDeltaE: isMonoOrMuted
+      ? PALETTE_POLICY.distinctness.roll.adjacent.mono
+      : PALETTE_POLICY.distinctness.roll.adjacent.default,
+    minPairDeltaE: isMonoOrMuted
+      ? PALETTE_POLICY.distinctness.roll.pair.mono
+      : PALETTE_POLICY.distinctness.roll.pair.default,
   });
   enforcePaletteDistinctness(lightWorking, lightSurfaces, 'light', lockedKeys, {
     lockedSemanticKeys: rollSemanticLocks,
     adoptedSemanticKeys: adoptedKeys,
     preserveHueFamily: isMonoOrMuted,
-    minAdjacentDeltaE: isMonoOrMuted ? 8 : 13,
-    minPairDeltaE: isMonoOrMuted ? 5 : 9,
+    minAdjacentDeltaE: isMonoOrMuted
+      ? PALETTE_POLICY.distinctness.roll.adjacentLightMono
+      : PALETTE_POLICY.distinctness.roll.adjacentLight,
+    minPairDeltaE: isMonoOrMuted
+      ? PALETTE_POLICY.distinctness.roll.pair.mono
+      : PALETTE_POLICY.distinctness.roll.pairLight,
   });
 
   for (const key of CATEGORY_KEYS) {

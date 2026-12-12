@@ -13,7 +13,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "audit:color": "node scripts/color-audit/run.mjs"
+    "audit:color": "node scripts/color-audit/run.mjs",
+    "audit:snapshot": "node scripts/color-audit/snapshot.mjs"
   },
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",
