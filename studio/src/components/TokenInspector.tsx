@@ -89,17 +89,17 @@ const TOKEN_LABELS: Record<TokenKey, string> = {
   background: '连接页底色',
   secondaryGroupedBackground: '卡片底色',
   tertiaryGroupedBackground: '轨道与策略组内格',
-  tabBarBackground: '底部导航栏',
-  accent: '按钮与导航栏图标',
-  blue: '蓝色',
-  green: '绿色',
-  orange: '橙色',
-  purple: '紫色',
-  red: '红色',
-  cyan: '青色',
-  indigo: '靛蓝',
-  teal: '青绿',
-  yellow: '黄色',
+  tabBarBackground: '标签栏',
+  accent: '按钮与标签栏图标',
+  blue: 'blue',
+  green: 'green',
+  orange: 'orange',
+  purple: 'purple',
+  red: 'red',
+  cyan: 'cyan',
+  indigo: 'indigo',
+  teal: 'teal',
+  yellow: 'yellow',
 };
 
 const STRUCTURE_PRIMARY_KEYS: readonly TokenKey[] = [
@@ -249,14 +249,14 @@ export function TokenInspector({
                     className="group-sync-toggle"
                     title={
                       accentSynced
-                        ? '关闭按钮与导航栏图标的深浅同步'
-                        : '开启按钮与导航栏图标的深浅同步'
+                        ? '关闭按钮与标签栏图标的深浅同步'
+                        : '开启按钮与标签栏图标的深浅同步'
                     }
                   >
                     <span>深浅同步</span>
                     <Switch
                       checked={accentSynced}
-                      aria-label="按钮与导航栏图标深浅同步"
+                      aria-label="按钮与标签栏图标深浅同步"
                       onCheckedChange={() => onToggleSync('accent')}
                     />
                   </div>
@@ -361,10 +361,9 @@ export function TokenInspector({
       <AlertDialog open={tabBarHintOpen} onOpenChange={setTabBarHintOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>此项在 iOS 26 及以上版本不生效</AlertDialogTitle>
+            <AlertDialogTitle>此项仅在旧版 iOS 上有效</AlertDialogTitle>
             <AlertDialogDescription>
-              iOS 26 起底部导航栏采用系统液态玻璃，自定义颜色会被系统忽略，仅在旧版
-              iOS 上有效，因此预览不会发生变化。
+              iOS 26 起标签栏采用系统液态玻璃样式，自定义颜色会被忽略，因此不会发生变化。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -58,8 +58,8 @@ blue, green, orange, purple, red, cyan, indigo, teal, yellow
 
 | 层 | 键 | 职责 |
 |---|---|---|
-| 结构层（5） | `groupedBackground` `background` `secondaryGroupedBackground` `tertiaryGroupedBackground` `tabBarBackground` | 页面底、连接页底、卡片、内层/轨道、底栏 |
-| 控件层（1） | `accent` | 按钮与导航栏图标（主按钮、浮动 `+`、底栏选中、测速图标、开关与设置页选中态） |
+| 结构层（5） | `groupedBackground` `background` `secondaryGroupedBackground` `tertiaryGroupedBackground` `tabBarBackground` | 页面底、连接页底、卡片、内层/轨道、标签栏 |
+| 控件层（1） | `accent` | 按钮与标签栏图标（主按钮、浮动 `+`、标签栏选中、测速图标、开关与设置页选中态） |
 | 分类层（9） | `blue` `green` `orange` `purple` `red` `cyan` `indigo` `teal` `yellow` | 图表顺位循环 + 工具图标固定映射 |
 
 `background` 的实测归属：Connections/连接页背景（入口为 All / Active / Rule 卡片）以及 DNS 饼图扇区分隔线颜色。
@@ -161,7 +161,7 @@ TabBar [tabBarBackground（默认 null）]
 - 一级文本：浅色固定 `#000000`，深色固定 `#FFFFFF`。
 - 分组小标题 / 次要值：系统 `secondaryLabel` 半透明叠加（浅色约 60% `rgb(60,60,67)`，深色约 60% `rgb(235,235,245)`）。
 - 分组列表分割线：系统半透明 `separator`（浅色约 `rgba(60,60,67,0.12)`，叠 `#FFFFFF` 约 `#E7E7E8`；深色约 `rgba(84,84,88,0.50)`，叠 `#1C1C1D` 约 `#38383A`、叠 `#000000` 约 `#2A2A2B`）；Egern 15 键无 `separator` 键，不可单独改色。
-- `tabBarBackground`：在 iOS 27 液态玻璃悬浮底栏下填入色值无可见变化（该键主要兼容旧版 iOS 底栏，iOS 27 建议保持 `null`）。
+- `tabBarBackground`：在 iOS 27 液态玻璃悬浮标签栏下填入色值无可见变化（该键主要兼容旧版 iOS 标签栏，iOS 27 建议保持 `null`）。
 
 结构层可读性约束（色相与饱和度可按主题风格自由发挥，但须守住明度对比）：
 
