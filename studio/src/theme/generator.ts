@@ -511,6 +511,99 @@ function resolveReachableContrast(
   return Math.min(requestedRatio, Math.max(2.6, ceiling * 0.86));
 }
 
+// ---------------------------------------------------------------------------
+// 材质口径（2026-12 实测校准，见 studio/scripts/color-audit）
+// Tools 图标 = 56pt 方块 + ~30pt 白色实心图标；tag = 13pt semibold 小字，底为同色 12%/20% 叠底。
+// 按 APCA 换算成 WCAG 比值的等价近似：白图标（Lc45）≈2.2:1，浅色 tag（Lc60）≈3.5:1，深色 tag（Lc35）≈3.4:1。
+// 审计脚本以 APCA 为最终口径；要改口径只需动这一组常量。
+// ---------------------------------------------------------------------------
+const ICON_MIN_RATIO = 2.2;
+const TAG_MIN_RATIO_LIGHT = 3.5;
+const TAG_MIN_RATIO_DARK = 3.0;
+const CARD_MIN_RATIO_DARK = 4.5;
+const CARD_MIN_RATIO_LIGHT = 3.8;
+
+const tagMinRatio = (mode: Mode): number =>
+  mode === 'dark' ? TAG_MIN_RATIO_DARK : TAG_MIN_RATIO_LIGHT;
+const cardMinRatio = (mode: Mode): number =>
+  mode === 'dark' ? CARD_MIN_RATIO_DARK : CARD_MIN_RATIO_LIGHT;
+
+/** 历史明度骨架区间（mood 给的 targetTone 都落在其中），用于线性映射到新窗口。 */
+const LEGACY_TONE_SPAN: Record<Mode, { lo: number; hi: number }> = {
+  dark: { lo: 55, hi: 61.5 },
+  light: { lo: 30, hi: 49.5 },
+};
+
+/** 新窗口的最大高度：过宽的阶梯会让类别色看起来像"深浅色卡"而不是同层级的分类色。 */
+const TONE_WINDOW_MAX_SPAN: Record<Mode, number> = { dark: 17, light: 24 };
+
+const toneWindowCache = new Map<string, { lo: number; hi: number } | null>();
+
+/**
+ * 求解当前底面上的可行 tone 窗口。对比度只作下限，窗口两端由材质门槛决定；
+ * 对比度只取决于亮度，所以用中性色采样一次即可复用（按表面+模式缓存）。
+ */
+function resolveToneWindow(
+  surfaces: SurfaceContext,
+  mode: Mode,
+  needsWhiteIcon: boolean,
+): { lo: number; hi: number } | null {
+  const cacheKey = `${mode}|${surfaces.cardHex}|${surfaces.tertiaryHex}|${surfaces.rootBgHex}|${needsWhiteIcon}`;
+  const hit = toneWindowCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+
+  const pass: number[] = [];
+  for (let t = 8; t <= 92; t += 0.5) {
+    const hex = formatHctHex(254, 60, t);
+    if (contrastRatio(hex, surfaces.cardHex) < cardMinRatio(mode)) continue;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) continue;
+    if (tagContrastRatio(hex, surfaces.rootBgHex, mode) < tagMinRatio(mode)) continue;
+    if (needsWhiteIcon && contrastRatio('#FFFFFF', hex) < ICON_MIN_RATIO) continue;
+    pass.push(t);
+  }
+
+  let result: { lo: number; hi: number } | null = null;
+  if (pass.length) {
+    const lo0 = pass[0];
+    const hi0 = pass[pass.length - 1];
+    const maxSpan = TONE_WINDOW_MAX_SPAN[mode];
+    // 深色以底面下限为锚（向下贴地板），浅色以天花板为锚（向上贴天花板），
+    // 避免同一副骨架里出现"近白/近黑"的离群分类色。
+    const lo = mode === 'dark' ? lo0 : Math.max(lo0, hi0 - maxSpan);
+    const hi = mode === 'dark' ? Math.min(hi0, lo0 + maxSpan) : hi0;
+    result = { lo, hi };
+  }
+  toneWindowCache.set(cacheKey, result);
+  return result;
+}
+
+/** 把旧骨架区间里的 tone 线性映射进新窗口，保留各色之间的相对层次。 */
+function remapTone(
+  tone: number,
+  mode: Mode,
+  win: { lo: number; hi: number } | null,
+): number {
+  if (!win) return tone;
+  const legacy = LEGACY_TONE_SPAN[mode];
+  const ratio = clamp((tone - legacy.lo) / (legacy.hi - legacy.lo), 0, 1);
+  return win.lo + (win.hi - win.lo) * ratio;
+}
+
+/** 把历史"对比度档位"换算成窗口内的 tone 档位（0 = 窗口底，1 = 窗口顶）。 */
+function ladderTone(
+  step: number,
+  stepMax: number,
+  surfaces: SurfaceContext,
+  mode: Mode,
+  needsWhiteIcon: boolean,
+): number {
+  const win = resolveToneWindow(surfaces, mode, needsWhiteIcon);
+  const legacy = LEGACY_TONE_SPAN[mode];
+  const base = win ? win.lo : legacy.lo;
+  const ceil = win ? win.hi : legacy.hi;
+  return base + (ceil - base) * clamp(step / stepMax, 0, 1);
+}
+
 /**
  * 以 HCT 生成候选 hex 后，用真实 WCAG 对比度对最终 hex 复算；
  * 若低于安全阈值，则按精确方向逐级调整 tone（黄绿色带同步收敛 chroma）。
@@ -566,10 +659,11 @@ function formatCategoryHexForHierarchy(
 ): string {
   const rawHue = normalizeHue(hue);
   const pushDarker = shouldPushDarker(surfaces.cardHex, mode);
-  const targetRatio = pushDarker ? 3.8 : 4.5;
+  const targetRatio = cardMinRatio(mode);
   const safeCardRatio = resolveReachableContrast(surfaces.cardHex, targetRatio, pushDarker);
-  const safeTagRatio = resolveReachableContrast(surfaces.rootBgHex, targetRatio, pushDarker);
+  const safeTagRatio = resolveReachableContrast(surfaces.rootBgHex, tagMinRatio(mode), pushDarker);
   const needsWhiteIcon = mode === 'dark' && !pushDarker && TOOLS_WHITE_ICON_KEYS.has(key);
+  const toneWindow = resolveToneWindow(surfaces, mode, needsWhiteIcon);
   // 深色工具页白图标色若落入 DislikeAnalyzer 的黄绿弹跳区（89°–112°），会被强行弹到 tone 70 压低白图标对比；
   // 轻移到干净暖金（84°）或嫩叶绿（116°）即可保持鲜活同时守住 3.0:1 白图标对比。
   const safeHue =
@@ -580,11 +674,11 @@ function formatCategoryHexForHierarchy(
       : rawHue;
 
   const minTone = 10;
-  // 深色模式下对工具页 8 个承载白图标的分类色限制上限，保证白图标对比度处于 3.0:1 甜蜜区
-  const whiteIconSafeMaxTone = needsWhiteIcon ? 61.2 : 90;
+  // 深色模式下对工具页 8 个承载白图标的分类色使用材质窗口上限（白图标 Lc45 ≈ 2.2:1）
+  const whiteIconSafeMaxTone = needsWhiteIcon ? (toneWindow?.hi ?? 74) : 90;
   const maxTone = pushDarker ? 90 : whiteIconSafeMaxTone;
 
-  let tone = clamp(targetTone, minTone, maxTone);
+  let tone = clamp(remapTone(targetTone, mode, toneWindow), minTone, maxTone);
   let currentChroma = Math.max(0, chroma);
   let candidate = formatHctHex(safeHue, currentChroma, tone);
 
@@ -770,10 +864,10 @@ function formatHctHexAtTargetContrast(
   targetRatio: number,
   preferredMode: Mode,
   toneOffset = 0,
+  targetTone?: number,
 ): string {
   const rawHue = normalizeHue(hue);
   const pushDarker = shouldPushDarker(surfaces.cardHex, preferredMode);
-  const isMonoStep = targetRatio > 5.65;
   const needsWhiteIcon =
     preferredMode === 'dark' && !pushDarker && TOOLS_WHITE_ICON_KEYS.has(key);
   const safeHue =
@@ -791,19 +885,21 @@ function formatHctHexAtTargetContrast(
   );
   const cardFloor = resolveReachableContrast(
     surfaces.cardHex,
-    preferredMode === 'light' && pushDarker ? 3.8 : 4.5,
+    cardMinRatio(preferredMode),
     pushDarker,
   );
   const safeTagFloor = resolveReachableContrast(
     surfaces.rootBgHex,
-    preferredMode === 'light' && pushDarker ? 3.8 : 4.5,
+    tagMinRatio(preferredMode),
     pushDarker,
   );
   const bgTone = Hct.fromInt(safeArgb(surfaces.cardHex)).tone;
   const minTone = 10;
   let maxTone = 94;
   if (needsWhiteIcon) {
-    const iconCap = isMonoStep ? 68 : 61.5;
+    // 白图标上限来自材质窗口（Lc45 ≈ 2.2:1），不再依赖 targetRatio 是否越过 5.65 的分支
+    const iconWindow = resolveToneWindow(surfaces, preferredMode, true);
+    const iconCap = iconWindow?.hi ?? 74;
     const cappedHex = formatHctHex(safeHue, Math.max(0, chroma), iconCap);
     if (contrastRatio(cappedHex, surfaces.cardHex) >= cardFloor) {
       maxTone = iconCap;
@@ -864,11 +960,13 @@ function formatHctHexAtTargetContrast(
     break;
   }
 
-  const adjustedTone = clamp(
-    solvedTone + toneOffset,
-    minTone,
-    toneOffset > 0 ? 94 : maxTone,
-  );
+  // 目标 tone 优先：区间内取目标值，只有越界才被夹到可行边界。
+  const feasibleLow = pushDarker ? minTone : solvedTone;
+  const feasibleHigh = pushDarker ? solvedTone : maxTone;
+  const adjustedTone =
+    targetTone === undefined
+      ? clamp(solvedTone + toneOffset, minTone, toneOffset > 0 ? 94 : maxTone)
+      : clamp(targetTone + toneOffset, feasibleLow, feasibleHigh);
   let candidate = formatHctHex(safeHue, workingChroma, adjustedTone);
 
   const fallbackTarget = needsWhiteIcon ? cardFloor : safeTarget;
@@ -886,9 +984,8 @@ function formatHctHexAtTargetContrast(
 
   if (
     needsWhiteIcon &&
-    !isMonoStep &&
     toneOffset === 0 &&
-    contrastRatio('#FFFFFF', candidate) < 3.0
+    contrastRatio('#FFFFFF', candidate) < ICON_MIN_RATIO
   ) {
     let iconTone = Hct.fromInt(safeArgb(candidate)).tone;
     for (let i = 0; i < 16; i += 1) {
@@ -901,7 +998,7 @@ function formatHctHexAtTargetContrast(
       ) {
         iconTone = lowerTone;
         candidate = trial;
-        if (contrastRatio('#FFFFFF', candidate) >= 3.0) break;
+        if (contrastRatio('#FFFFFF', candidate) >= ICON_MIN_RATIO) break;
       } else {
         break;
       }
@@ -1024,9 +1121,10 @@ function enforcePaletteDistinctness(
                   nextHue,
                   nextChroma,
                   surfaces,
-                  targetContrast + Math.max(0, dt * 0.14),
+                  targetContrast,
                   mode,
                   0,
+                  baseHct.tone + dt,
                 )
               : formatCategoryHexForHierarchy(
                   key,
@@ -1429,9 +1527,16 @@ function generateCustomSemanticLockedSlot(
     targetHue,
     chroma,
     surfaces,
-    4.5 + MULTI_HUE_CONTRAST_STEPS[slot],
+    cardMinRatio(mode),
     mode,
     lightnessShift,
+    ladderTone(
+      MULTI_HUE_CONTRAST_STEPS[slot],
+      0.95,
+      surfaces,
+      mode,
+      mode === 'dark' && TOOLS_WHITE_ICON_KEYS.has(key),
+    ),
   );
   return key === 'red' ? clampFinalRedHue(hex) : hex;
 }
@@ -1716,14 +1821,23 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         step = MONO_CONTRAST_STEPS[effSlot];
       }
 
+      // 明度阶梯改为窗口内的 tone 档位（对比度只作下限），不再是"4.5 + 档位"的比值阶梯
+      const ladder = ladderTone(
+        step,
+        isMonoLike ? 2.8 : 1.15,
+        surfaces,
+        mode,
+        mode === 'dark' && TOOLS_WHITE_ICON_KEYS.has(key),
+      );
       working[key] = formatHctHexAtTargetContrast(
         key,
         hue,
         chroma,
         surfaces,
-        4.5 + step,
+        cardMinRatio(mode),
         mode,
         lightnessShift,
+        ladder,
       );
     }
 

@@ -42,6 +42,7 @@ const WHITE_ICON_KEYS = ['blue', 'green', 'orange', 'purple', 'red', 'cyan', 'in
 const DARK_CARD = '#1C1C1E';
 const WHITE_ICON_MIN_RATIO = 3.0;
 const WHITE_ICON_TONE_CAP = 61.2;
+const ICON_MIN_RATIO = 2.2; // 材质口径：白图标 Lc45 ≈ 2.2:1
 
 // ---------- 色彩数学 ----------
 const lin = (v: number) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
@@ -189,6 +190,7 @@ const lightTones: number[] = [];
 const darkTones: number[] = [];
 let violations = 0;
 let sampled = 0;
+let worstIconRatio = Infinity;
 for (const r of rolled) {
   for (let k = 0; k < 6; k++) {
     const v = k === 0 ? 0 : Math.floor(Math.random() * 1e6) + 1;
@@ -199,8 +201,9 @@ for (const r of rolled) {
       darkTones.push(mcu.Hct.fromInt(mcu.argbFromHex(p[key].dark)).tone);
       if (WHITE_ICON_KEYS.includes(key)) {
         sampled++;
-        const t = mcu.Hct.fromInt(mcu.argbFromHex(p[key].dark)).tone;
-        if (t > WHITE_ICON_TONE_CAP) violations++;
+        const ratio = contrast('#FFFFFF', p[key].dark);
+        worstIconRatio = Math.min(worstIconRatio, ratio);
+        if (ratio < ICON_MIN_RATIO) violations++;
       }
     }
   }
@@ -210,7 +213,14 @@ out.P7_toneWindows = {
   light: stat(lightTones),
   dark: stat(darkTones),
   contrastIsocline: { lightMaxToneFor45OnWhite: lightMax, darkMinToneFor45OnCard: 55, darkMaxToneForWhiteIcon3: WHITE_ICON_TONE_CAP },
-  whiteIconViolations: { sampled, count: violations, share: +(violations / sampled).toFixed(3), cap: WHITE_ICON_TONE_CAP },
+  whiteIconViolations: {
+    sampled,
+    count: violations,
+    share: +(violations / sampled).toFixed(3),
+    minRatio: ICON_MIN_RATIO,
+    worstContrast: +worstIconRatio.toFixed(2),
+    worstTone: +Math.max(...darkTones).toFixed(1),
+  },
   whiteIconWorstTone: +Math.max(...darkTones).toFixed(1),
 };
 
@@ -275,6 +285,44 @@ out.P10_mono = {
   byMood: Object.fromEntries(Object.entries(byMood).map(([m, set]) => [m, { n: set.length, looks10: median(set.map((r) => r.looks10)), hueSpan: +median(set.map((r) => r.hueSpan)).toFixed(0) }])),
 };
 
+// ---------- P14 一键配色的"脸"：每原型 10 次 + 全局去重 ----------
+const BAGS = 10;
+const rollRows: Array<{ mood: string; cols: string[]; toneMean: number }> = [];
+for (let i = 0; i < BAGS * 30; i++) {
+  const r = rollFullThemeWithRecipe(
+    createPresetTheme(), createPresetLocks(false),
+    { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' },
+    createPresetSyncs(false), 'dark', 'both',
+  );
+  const cols = CATEGORY_KEYS.map((k: string) => r.theme.colors[k].dark);
+  rollRows.push({ mood: r.moodId, cols, toneMean: cols.reduce((acc: number, c: string) => acc + mcu.Hct.fromInt(mcu.argbFromHex(c)).tone, 0) / cols.length });
+}
+const clusterBy = (rows: Array<{ cols: string[] }>, thr: number) => {
+  const par = rows.map((_, i) => i);
+  const find = (i: number): number => (par[i] === i ? i : (par[i] = find(par[i])));
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    const m = CATEGORY_KEYS.reduce((acc: number, _k: string, idx: number) => acc + dE(rows[i].cols[idx], rows[j].cols[idx]), 0) / 9;
+    if (m < thr) par[find(i)] = find(j);
+  }
+  const groups = new Map<number, number[]>();
+  rows.forEach((_, i) => { const r = find(i); (groups.get(r) ?? groups.set(r, []).get(r)!).push(i); });
+  return [...groups.values()];
+};
+const globalGroups = clusterBy(rollRows, 8);
+const byMoodRoll = new Map<string, Array<{ cols: string[] }>>();
+rollRows.forEach((r) => (byMoodRoll.get(r.mood) ?? byMoodRoll.set(r.mood, []).get(r.mood)!).push(r));
+const perMoodLooks = [...byMoodRoll.entries()].map(([mood, rows]) => ({ mood, looks: clusterBy(rows, 8).length }));
+out.P14_rollFaces = {
+  rolls: rollRows.length,
+  distinctFaces: globalGroups.length,
+  repeatRate: +(1 - globalGroups.length / rollRows.length).toFixed(3),
+  biggestFace: Math.max(...globalGroups.map((g) => g.length)),
+  crossMoodFaces: globalGroups.filter((g) => new Set(g.map((i) => rollRows[i].mood)).size > 1).length,
+  toneMeanSpread: +(Math.max(...rollRows.map((r) => r.toneMean)) - Math.min(...rollRows.map((r) => r.toneMean))).toFixed(1),
+  archetypesUnder3Looks: perMoodLooks.filter((p) => p.looks <= 2).length,
+  perMood: perMoodLooks.sort((a, b) => a.looks - b.looks).map((p) => `${p.mood}:${p.looks}`).join(' '),
+};
+
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
   { metric: 'P2_roundTrip.mean', target: '≤ 8', value: out.P2_roundTrip.mean, pass: out.P2_roundTrip.mean <= 8 },
@@ -285,6 +333,9 @@ const ACCEPTANCE = [
   { metric: 'P8.chromaShift.+20', target: '≥ 8', value: out.P8_levers.chromaShift['+20'], pass: out.P8_levers.chromaShift['+20'] >= 8 },
   { metric: 'P7.whiteIconViolations', target: '0', value: out.P7_toneWindows.whiteIconViolations.count, pass: violations === 0 },
   { metric: 'P10_mono.looksAt10.median', target: '≥ 6（单色系盘内可辨色）', value: median(monoRows.map((r) => r.looks10)), pass: median(monoRows.map((r) => r.looks10)) >= 6 },
+  { metric: 'P14.distinctFaces', target: '≥ 200 / 300', value: out.P14_rollFaces.distinctFaces, pass: out.P14_rollFaces.distinctFaces >= 200 },
+  { metric: 'P14.archetypesUnder3Looks', target: '≤ 4', value: out.P14_rollFaces.archetypesUnder3Looks, pass: out.P14_rollFaces.archetypesUnder3Looks <= 4 },
+  { metric: 'P14.toneMeanSpread', target: '≥ 8', value: out.P14_rollFaces.toneMeanSpread, pass: out.P14_rollFaces.toneMeanSpread >= 8 },
 ];
 out.acceptance = { pass: ACCEPTANCE.every((a) => a.pass), checks: ACCEPTANCE };
 
