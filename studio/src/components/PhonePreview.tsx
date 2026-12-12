@@ -71,7 +71,7 @@ export const PHONE_LOGICAL_HEIGHT = 904;
 export function computeFitScale(availWidth: number, availHeight: number): number {
   const compact = availWidth < 600;
   const usableW = Math.max(120, availWidth - (compact ? 24 : 44));
-  const usableH = Math.max(120, availHeight - (compact ? 24 : 64));
+  const usableH = Math.max(120, availHeight - (compact ? 24 : 60));
   const raw = Math.min(
     1,
     usableW / PHONE_LOGICAL_WIDTH,
@@ -159,6 +159,22 @@ export function PhonePreview({
       : fallback;
   };
 
+  const centerStageView = (
+    instance: ReactZoomPanPinchRef,
+    scale: number,
+    animationTime = 0,
+    animationType: 'easeOut' = 'easeOut',
+  ) => {
+    const stage = stageRef.current;
+    if (stage && stage.clientWidth > 0 && stage.clientHeight > 0) {
+      const posX = Math.round((stage.clientWidth - PHONE_LOGICAL_WIDTH * scale) / 2);
+      const posY = Math.round((stage.clientHeight - PHONE_LOGICAL_HEIGHT * scale) / 2);
+      instance.setTransform(posX, posY, scale, animationTime, animationType);
+      return;
+    }
+    instance.centerView(scale, animationTime, animationType);
+  };
+
   const measureFitScale = (): number | null => {
     const stage = stageRef.current;
     if (!stage) return null;
@@ -196,7 +212,7 @@ export function PhonePreview({
 
       hasMeasuredRef.current = true;
       suppressHudRef.current = true;
-      zoom.centerView(nextFit, 0);
+      centerStageView(zoom, nextFit, 0);
       const rendered = readRenderedScale(nextFit);
       syncScaleUi(rendered, nextFit);
       if (hudRafId !== null) window.cancelAnimationFrame(hudRafId);
@@ -242,7 +258,7 @@ export function PhonePreview({
     if (!zoom) return;
     suppressHudRef.current = true;
     setZoomHudVisible(false);
-    zoom.centerView(nextFit, 0);
+    centerStageView(zoom, nextFit, 0);
     const rendered = readRenderedScale(nextFit);
     syncScaleUi(rendered, nextFit);
     const rafId = window.requestAnimationFrame(() => {
@@ -413,7 +429,7 @@ export function PhonePreview({
     const instance = zoomRef.current;
     if (!instance) return;
     const duration = prefersReducedMotion() ? 0 : 200;
-    instance.centerView(nextFit, duration, 'easeOut');
+    centerStageView(instance, nextFit, duration, 'easeOut');
     window.setTimeout(() => {
       const rendered = readRenderedScale(nextFit);
       syncScaleUi(rendered, nextFit);
@@ -540,7 +556,7 @@ export function PhonePreview({
         onInit={(ctx) => {
           const nextFit = measureFitScale() ?? fitScaleRef.current;
           suppressHudRef.current = true;
-          ctx.centerView(nextFit, 0);
+          centerStageView(ctx, nextFit, 0);
           const rendered =
             Number.isFinite(ctx.state?.scale) && ctx.state.scale > 0
               ? ctx.state.scale
@@ -560,8 +576,10 @@ export function PhonePreview({
         }}
       >
         <TransformComponent>
-          <div className="phone-shell-frame">
-            <span className="phone-antenna phone-antenna--tl" aria-hidden="true" />
+          <div className="phone-shell-unit">
+            <div className="phone-shell-shadow" aria-hidden="true" />
+            <div className="phone-shell-frame">
+              <span className="phone-antenna phone-antenna--tl" aria-hidden="true" />
             <span className="phone-antenna phone-antenna--tr" aria-hidden="true" />
             <span className="phone-antenna phone-antenna--bl" aria-hidden="true" />
             <span className="phone-antenna phone-antenna--br" aria-hidden="true" />
@@ -680,6 +698,7 @@ export function PhonePreview({
                 </div>
               </div>
             </div>
+          </div>
           </div>
         </TransformComponent>
       </TransformWrapper>

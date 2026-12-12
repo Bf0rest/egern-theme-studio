@@ -9,6 +9,7 @@ import {
 import {
   Dice5,
   Dices,
+  Info,
   Menu,
   Moon,
   Palette,
@@ -253,7 +254,7 @@ export default function App() {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [mobileSheetClosing, setMobileSheetClosing] = useState(false);
   const prevMobileSheetOpenRef = useRef(false);
-  const [rollMode, setRollMode] = useState<RollMode>('dual');
+  const [rollMode, setRollMode] = useState<RollMode>('single');
   const [mobileCustom, setMobileCustom] = useState(false);
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
   const [exportWarningMissingMode, setExportWarningMissingMode] =
@@ -895,6 +896,20 @@ export default function App() {
 
   const RollIcon = rollMode === 'dual' ? Dices : Dice5;
 
+  const rollModeHintText =
+    rollMode === 'single'
+      ? `当前为单模配色，仅修改${mode === 'dark' ? '深色' : '浅色'}模式下的UI配色`
+      : '当前为双模配色，深/浅模式下的UI配色会被同时修改';
+
+  const rollModeHint = (
+    <div className="stage-roll-hint" role="status" aria-live="polite">
+      <p className="stage-roll-hint-text">
+        <Info className="stage-roll-hint-icon" aria-hidden="true" />
+        <span>{rollModeHintText}</span>
+      </p>
+    </div>
+  );
+
   const mobileModeMenu =
     tier === 'mobile' ? (
       <DropdownMenu modal={false}>
@@ -930,13 +945,13 @@ export default function App() {
               }
             }}
           >
-            <DropdownMenuRadioItem value="dual">
-              <Dices className="size-4 text-muted-foreground" aria-hidden="true" />
-              <span>双模配色</span>
-            </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="single">
               <Dice5 className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>单模配色</span>
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="dual">
+              <Dices className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span>双模配色</span>
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="custom">
               <Palette className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -1020,6 +1035,8 @@ export default function App() {
                     onToggleMode={handleTogglePreviewMode}
                   />
                 </div>
+
+                {!mobileCustom ? rollModeHint : null}
 
                 <Button
                   type="button"
@@ -1223,6 +1240,8 @@ export default function App() {
               <section className="stage-panel" aria-label="iPhone 预览舞台">
                 {stageContent}
 
+                {rollModeHint}
+
                 <div className="stage-bottom-bar">
                   <div
                     className="grid w-[396px] max-w-[calc(100vw-32px)] grid-cols-[1fr_1.45fr_1fr] gap-2.5"
@@ -1306,19 +1325,19 @@ export default function App() {
                               }
                             }}
                           >
-                            <DropdownMenuRadioItem value="dual">
-                              <Dices
-                                className="size-4 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                              <span>双模配色</span>
-                            </DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="single">
                               <Dice5
                                 className="size-4 text-muted-foreground"
                                 aria-hidden="true"
                               />
                               <span>单模配色</span>
+                            </DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="dual">
+                              <Dices
+                                className="size-4 text-muted-foreground"
+                                aria-hidden="true"
+                              />
+                              <span>双模配色</span>
                             </DropdownMenuRadioItem>
                           </DropdownMenuRadioGroup>
                         </DropdownMenuContent>

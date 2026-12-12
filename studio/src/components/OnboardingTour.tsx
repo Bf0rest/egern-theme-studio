@@ -14,12 +14,12 @@ const MOBILE_STEPS: readonly TourStep[] = [
   {
     selector: '[data-tour="mobile-mode-menu"]',
     placement: 'bottom',
-    text: '切换配色模式，默认：双模',
+    text: '切换配色模式，默认：单模',
   },
   {
     selector: '[data-tour="mobile-roll"]',
     placement: 'top',
-    text: '点击随机生成配色，默认：双模',
+    text: '点击随机生成配色，默认：单模',
   },
   {
     selector: '[data-tour="mobile-mode-fab"]',
@@ -32,12 +32,12 @@ const WIDE_STEPS: readonly TourStep[] = [
   {
     selector: '[data-tour="pc-roll-menu"]',
     placement: 'top',
-    text: '切换配色模式，默认：双模',
+    text: '切换配色模式，默认：单模',
   },
   {
     selector: '[data-tour="pc-roll"]',
     placement: 'top',
-    text: '点击随机生成配色，默认：双模',
+    text: '点击随机生成配色，默认：单模',
   },
   {
     selector: '[data-tour="pc-mode-tabs"]',

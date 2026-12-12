@@ -153,7 +153,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0;
   padding: 10px 0 calc(14px + env(safe-area-inset-bottom, 0px));
   background: var(--card);
   position: relative;
@@ -164,6 +164,42 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.stage-roll-hint {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage-roll-hint-text {
+  margin: 0;
+  max-width: 100%;
+}
+
+.stage-roll-hint-icon {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -1.5px;
+  flex-shrink: 0;
+}
+
+.stage-panel > .stage-roll-hint {
+  padding: 0 16px 16px;
+}
+
+.mobile-preview-stage > .stage-roll-hint {
+  padding: 6px 16px 10px;
 }
 
 .stage-bottom-bar {
@@ -569,6 +605,11 @@ body {
   background: transparent;
 }
 
+.mobile-preview-stage .phone-canvas-stage.is-zoomed,
+.mobile-preview-stage .phone-canvas-stage.is-zoomed .react-transform-wrapper {
+  overflow: hidden;
+}
+
 .mobile-mode-fab {
   position: absolute;
   top: 10px;
@@ -655,6 +696,15 @@ body {
   background: var(--background);
   box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.45);
   overflow: hidden;
+}
+
+.mobile-tool-drawer[data-vaul-drawer] {
+  --initial-transform: calc(100% + 48px);
+}
+
+.mobile-tool-drawer[data-vaul-drawer][data-state='closed'] {
+  animation-fill-mode: forwards;
+  pointer-events: none;
 }
 
 .mobile-sheet-header {
@@ -746,6 +796,10 @@ body {
   --webapp-stage-inset: 18px;
 }
 
+:root.is-standalone .mobile-preview-stage > .stage-roll-hint {
+  padding: 6px 16px 2px;
+}
+
 @media (display-mode: standalone),
   (display-mode: minimal-ui),
   (display-mode: fullscreen) {
@@ -756,6 +810,10 @@ body {
       env(safe-area-inset-bottom, 0px) - 14px
     );
     --webapp-stage-inset: 18px;
+  }
+
+  .mobile-preview-stage > .stage-roll-hint {
+    padding: 6px 16px 2px;
   }
 }
 
@@ -779,6 +837,12 @@ body {
       env(safe-area-inset-bottom, 0px) - 14px
     );
     --webapp-stage-inset: 0px;
+  }
+
+  .mobile-preview-stage > .stage-roll-hint,
+  :root.is-standalone .mobile-preview-stage > .stage-roll-hint {
+    padding: 2px 12px 4px;
+    font-size: 10.5px;
   }
 }
 

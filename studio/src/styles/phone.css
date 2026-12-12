@@ -29,14 +29,36 @@
   overflow: visible;
 }
 
+.phone-shell-unit {
+  position: relative;
+  width: 432px;
+  height: 904px;
+  flex: none;
+  isolation: isolate;
+}
+
+.phone-shell-shadow {
+  position: absolute;
+  inset: 6px;
+  border-radius: 71px;
+  background: #08080a;
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  z-index: 0;
+  backface-visibility: hidden;
+}
+
 .phone-shell-frame {
   position: relative;
+  z-index: 1;
   width: 432px;
   height: 904px;
   flex: none;
   box-sizing: border-box;
   border-radius: 77px;
   padding: 4px;
+  isolation: isolate;
+  background-clip: padding-box;
   background: linear-gradient(
     145deg,
     #4a4d55 0%,
@@ -47,7 +69,6 @@
   );
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.09),
-    0 20px 46px -4px rgba(0, 0, 0, 0.72),
     inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 
@@ -123,6 +144,8 @@
   height: 874px;
   border-radius: 56px;
   overflow: hidden;
+  isolation: isolate;
+  contain: layout paint;
   background: var(--page-bg);
 }
 
@@ -142,6 +165,13 @@
 }
 
 @media (prefers-color-scheme: light) {
+  .phone-shell-shadow {
+    background: #c4c8d0;
+    box-shadow:
+      0 16px 32px rgba(0, 0, 0, 0.16),
+      0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+
   .phone-shell-frame {
     background: linear-gradient(
       145deg,
@@ -153,8 +183,6 @@
     );
     box-shadow:
       0 0 0 1px rgba(0, 0, 0, 0.14),
-      0 14px 34px -6px rgba(0, 0, 0, 0.2),
-      0 4px 12px rgba(0, 0, 0, 0.08),
       inset 0 0 0 1px rgba(255, 255, 255, 0.85);
   }
 
@@ -252,15 +280,15 @@
 
 .phone-navbar {
   position: absolute;
-  top: var(--nav-top);
+  top: calc(var(--nav-top) - 4px);
   left: 0;
   right: 0;
   z-index: 31;
-  height: var(--nav-h);
+  height: calc(var(--nav-h) + 8px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 4px 16px;
   transform: translate3d(0, 0, 0);
 }
 
