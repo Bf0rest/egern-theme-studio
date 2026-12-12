@@ -320,7 +320,14 @@ const clusterBy = (rows: Array<{ cols: string[] }>, thr: number) => {
 const globalGroups = clusterBy(rollRows, 8);
 const byMoodRoll = new Map<string, Array<{ cols: string[] }>>();
 rollRows.forEach((r) => (byMoodRoll.get(r.mood) ?? byMoodRoll.set(r.mood, []).get(r.mood)!).push(r));
-const perMoodLooks = [...byMoodRoll.entries()].map(([mood, rows]) => ({ mood, looks: clusterBy(rows, 8).length }));
+const perMoodLooks = [...byMoodRoll.entries()].map(([mood, rows]) => {
+  const ds: number[] = [];
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    ds.push(CATEGORY_KEYS.reduce((acc: number, _k: string, idx: number) => acc + dE(rows[i].cols[idx], rows[j].cols[idx]), 0) / 9);
+  }
+  ds.sort((a, b) => a - b);
+  return { mood, looks: clusterBy(rows, 8).length, medianPair: ds.length ? +ds[Math.floor(ds.length / 2)].toFixed(1) : 0 };
+});
 out.P14_rollFaces = {
   rolls: rollRows.length,
   distinctFaces: globalGroups.length,
@@ -329,6 +336,9 @@ out.P14_rollFaces = {
   crossMoodFaces: globalGroups.filter((g) => new Set(g.map((i) => rollRows[i].mood)).size > 1).length,
   toneMeanSpread: +(Math.max(...rollRows.map((r) => r.toneMean)) - Math.min(...rollRows.map((r) => r.toneMean))).toFixed(1),
   archetypesUnder3Looks: perMoodLooks.filter((p) => p.looks <= 2).length,
+  // 传递闭包会把"链式相邻"都并成一簇，簇数会低估；两两中位 ΔE 才是"这两轮像不像"的直接答案
+  archetypesMedianPairUnder8: perMoodLooks.filter((p) => p.medianPair < 8).length,
+  globalMedianPair: +([...perMoodLooks.map((p) => p.medianPair)].sort((a, b) => a - b)[Math.floor(perMoodLooks.length / 2)]).toFixed(1),
   fullScreenBg: {
     equalsCard: +(rollRows.reduce((acc, r) => acc + r.bgEqualsCard, 0) / rollRows.length).toFixed(2),
     labC: {
@@ -337,7 +347,7 @@ out.P14_rollFaces = {
       max: +Math.max(...rollRows.map((r) => r.bgC)).toFixed(1),
     },
   },
-  perMood: perMoodLooks.sort((a, b) => a.looks - b.looks).map((p) => `${p.mood}:${p.looks}`).join(' '),
+  perMood: perMoodLooks.sort((a, b) => a.medianPair - b.medianPair).map((p) => `${p.mood}:${p.looks}/${p.medianPair}`).join(' '),
 };
 
 // ---------- 验收线（回归用） ----------
@@ -350,7 +360,8 @@ const ACCEPTANCE = [
   { metric: 'P8.chromaShift.+20', target: '≥ 8', value: out.P8_levers.chromaShift['+20'], pass: out.P8_levers.chromaShift['+20'] >= 8 },
   { metric: 'P7.whiteIconViolations', target: '0', value: out.P7_toneWindows.whiteIconViolations.count, pass: violations === 0 },
   { metric: 'P10_mono.looksAt10.median', target: '≥ 6（单色系盘内可辨色）', value: median(monoRows.map((r) => r.looks10)), pass: median(monoRows.map((r) => r.looks10)) >= 6 },
-  { metric: 'P14.distinctFaces', target: '≥ 200 / 300', value: out.P14_rollFaces.distinctFaces, pass: out.P14_rollFaces.distinctFaces >= 200 },
+  { metric: 'P14.repeatRate', target: '≤ 0.30', value: out.P14_rollFaces.repeatRate, pass: out.P14_rollFaces.repeatRate <= 0.3 },
+  { metric: 'P14.globalMedianPair', target: '≥ 10', value: out.P14_rollFaces.globalMedianPair, pass: out.P14_rollFaces.globalMedianPair >= 10 },
   { metric: 'P14.archetypesUnder3Looks', target: '≤ 4', value: out.P14_rollFaces.archetypesUnder3Looks, pass: out.P14_rollFaces.archetypesUnder3Looks <= 4 },
   // 深色可行窗口实测只有 ~8.5 点（由 tag 3.0 绑定），盘间均值跨度 ≥8 与盘内 8 点阶梯互斥；
   // 若日后放宽深色 tag 门槛，这里再回到 8。

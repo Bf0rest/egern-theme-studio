@@ -213,13 +213,13 @@
   },
   "P2_roundTrip": {
     "n": 30,
-    "min": 3.7,
-    "p10": 5.2,
-    "p50": 12.6,
-    "p90": 46.8,
-    "max": 77.6,
-    "mean": 20,
-    "sd": 17.5,
+    "min": 4.4,
+    "p10": 7.3,
+    "p50": 17.8,
+    "p90": 37.2,
+    "max": 62.2,
+    "mean": 19.9,
+    "sd": 13.9,
     "byStrategy": {
       "industrial": {
         "n": 2,
@@ -227,56 +227,51 @@
       },
       "chromaticMono": {
         "n": 6,
-        "mean": 11.7
+        "mean": 13.3
       },
       "semantic": {
         "n": 14,
-        "mean": 12.7
+        "mean": 14.9
       },
       "poline": {
         "n": 1,
-        "mean": 77.6
+        "mean": 37.2
       },
       "analogous": {
         "n": 1,
-        "mean": 30.5
+        "mean": 19
       },
       "splitComplementary": {
         "n": 4,
-        "mean": 42.3
+        "mean": 45.9
       },
       "triadic": {
         "n": 1,
-        "mean": 12.9
+        "mean": 9.5
       },
       "warmCool": {
         "n": 1,
-        "mean": 33
+        "mean": 31
       }
     }
   },
   "P3_panelDistinct": {
-    "clusterCount": 22,
-    "biggestCluster": 5,
+    "clusterCount": 21,
+    "biggestCluster": 6,
     "duplicatedGroups": [
       [
-        "chromaticMono",
-        "lavenderHaze"
-      ],
-      [
-        "filmKodachrome",
+        "vintagePaper",
         "solarizedClassic",
         "dunhuangMineral",
         "rosePine",
+        "vaporwaveDream",
         "catppuccinPastel"
       ],
       [
-        "vintagePaper",
-        "vaporwaveDream"
-      ],
-      [
+        "deepJewel",
         "cyberpunkNeon",
         "oledVivid",
+        "tokyoNeon",
         "vividGlass"
       ]
     ]
@@ -284,78 +279,78 @@
   "P4_seedSensitivity": {
     "note": "semantic 法则下把主色相转满 360°（24 档）的平均逐键 ΔE",
     "n": 24,
-    "min": 0.3,
-    "p10": 2.8,
-    "p50": 8.5,
-    "p90": 13.5,
-    "max": 14.4,
-    "mean": 8,
-    "sd": 4.1
+    "min": 0.4,
+    "p10": 1.2,
+    "p50": 7.8,
+    "p90": 13.7,
+    "max": 14.2,
+    "mean": 7.8,
+    "sd": 4.2
   },
   "P5_variationPool": {
     "semantic": {
       "distinctLooks": 1,
       "biggestClusterShare": 200,
-      "medianStep": 7.1,
+      "medianStep": 6.9,
       "stepsUnder6": 54,
-      "distinctHueSets": 194,
+      "distinctHueSets": 195,
       "differsFromStartOver10": 0
     },
     "analogous": {
-      "distinctLooks": 117,
-      "biggestClusterShare": 17,
-      "medianStep": 64.4,
+      "distinctLooks": 140,
+      "biggestClusterShare": 14,
+      "medianStep": 64.6,
       "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 174
+      "differsFromStartOver10": 176
     },
     "triadic": {
-      "distinctLooks": 92,
-      "biggestClusterShare": 19,
-      "medianStep": 86.6,
-      "stepsUnder6": 1,
+      "distinctLooks": 42,
+      "biggestClusterShare": 29,
+      "medianStep": 89.4,
+      "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 179
+      "differsFromStartOver10": 177
     },
     "splitComplementary": {
-      "distinctLooks": 89,
-      "biggestClusterShare": 15,
-      "medianStep": 68.5,
-      "stepsUnder6": 0,
+      "distinctLooks": 42,
+      "biggestClusterShare": 27,
+      "medianStep": 81.9,
+      "stepsUnder6": 1,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 183
+      "differsFromStartOver10": 182
     },
     "poline": {
-      "distinctLooks": 153,
-      "biggestClusterShare": 4,
-      "medianStep": 61.7,
+      "distinctLooks": 168,
+      "biggestClusterShare": 6,
+      "medianStep": 64.6,
       "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 197
+      "differsFromStartOver10": 196
     },
     "chromaticMono": {
-      "distinctLooks": 27,
-      "biggestClusterShare": 29,
-      "medianStep": 24.7,
-      "stepsUnder6": 2,
+      "distinctLooks": 11,
+      "biggestClusterShare": 28,
+      "medianStep": 24.4,
+      "stepsUnder6": 3,
       "distinctHueSets": 200,
       "differsFromStartOver10": 180
     },
     "warmCool": {
-      "distinctLooks": 177,
-      "biggestClusterShare": 5,
-      "medianStep": 56.8,
-      "stepsUnder6": 1,
+      "distinctLooks": 162,
+      "biggestClusterShare": 10,
+      "medianStep": 57.3,
+      "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 189
+      "differsFromStartOver10": 187
     },
     "industrial": {
       "distinctLooks": 7,
-      "biggestClusterShare": 41,
-      "medianStep": 12.9,
-      "stepsUnder6": 11,
+      "biggestClusterShare": 42,
+      "medianStep": 12.5,
+      "stepsUnder6": 12,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 162
+      "differsFromStartOver10": 171
     },
     "colorblind": {
       "distinctLooks": 1,
@@ -371,62 +366,62 @@
       {
         "a": "semantic",
         "b": "colorblind",
-        "d": 15.2
+        "d": 11.2
+      },
+      {
+        "a": "chromaticMono",
+        "b": "industrial",
+        "d": 25.3
       },
       {
         "a": "triadic",
         "b": "splitComplementary",
-        "d": 26.6
+        "d": 29.5
       },
       {
         "a": "poline",
         "b": "warmCool",
-        "d": 38.9
-      },
-      {
-        "a": "splitComplementary",
-        "b": "warmCool",
-        "d": 43.3
+        "d": 35.1
       }
     ],
     "farthest": [
       {
-        "a": "triadic",
-        "b": "colorblind",
-        "d": 83.4
-      },
-      {
-        "a": "semantic",
+        "a": "analogous",
         "b": "splitComplementary",
-        "d": 86.1
+        "d": 77.6
       },
       {
-        "a": "semantic",
-        "b": "triadic",
-        "d": 87.6
+        "a": "analogous",
+        "b": "colorblind",
+        "d": 78.6
+      },
+      {
+        "a": "warmCool",
+        "b": "colorblind",
+        "d": 80.6
       }
     ]
   },
   "P7_toneWindows": {
     "light": {
       "n": 1620,
-      "min": 9.9,
-      "p10": 27.5,
-      "p50": 37.4,
+      "min": 14.6,
+      "p10": 27.7,
+      "p50": 37.3,
       "p90": 43.9,
       "max": 50.5,
-      "mean": 36.7,
-      "sd": 6
+      "mean": 36.8,
+      "sd": 5.8
     },
     "dark": {
       "n": 1620,
-      "min": 53.6,
-      "p10": 57.5,
+      "min": 54,
+      "p10": 57.7,
       "p50": 61.1,
-      "p90": 68.4,
-      "max": 76,
-      "mean": 62.3,
-      "sd": 4.2
+      "p90": 68.6,
+      "max": 75.6,
+      "mean": 62.4,
+      "sd": 4.3
     },
     "contrastIsocline": {
       "lightMaxToneFor45OnWhite": 49.5,
@@ -438,127 +433,129 @@
       "count": 0,
       "share": 0,
       "minRatio": 2.2,
-      "worstContrast": 2.21,
-      "worstTone": 76
+      "worstContrast": 2.22,
+      "worstTone": 75.6
     },
-    "whiteIconWorstTone": 76
+    "whiteIconWorstTone": 75.6
   },
   "P8_levers": {
     "intensity": {
-      "soft": 21.2,
+      "soft": 20.6,
       "balanced": 0,
-      "vivid": 8.7,
+      "vivid": 7.3,
       "base": "balanced"
     },
     "chromaShift": {
-      "-40": 24.7,
-      "-20": 12,
-      "+20": 5.2,
-      "+40": 8.7
+      "-40": 23.7,
+      "-20": 11.4,
+      "+20": 5.1,
+      "+40": 5.4
     },
     "lightnessShift": {
-      "-15": 8.3,
+      "-15": 7.6,
       "-8": 5.6,
       "+8": 0.6,
-      "+15": 0.8
+      "+15": 0.7
     }
   },
   "P9_surfaceChurn": {
     "n": 50,
-    "min": 1,
-    "p10": 2,
-    "p50": 3.3,
+    "min": 0.6,
+    "p10": 1.8,
+    "p50": 3.1,
     "p90": 4.3,
-    "max": 5,
-    "mean": 3.3,
+    "max": 4.9,
+    "mean": 3,
     "sd": 0.9
   },
   "P10_mono": {
     "samples": 120,
     "hueSpan": {
       "n": 120,
-      "min": 23.5,
-      "p10": 31.7,
-      "p50": 36.2,
-      "p90": 39.9,
-      "max": 57.1,
-      "mean": 36.2,
-      "sd": 4.3
+      "min": 26.1,
+      "p10": 32.5,
+      "p50": 38.5,
+      "p90": 45.8,
+      "max": 50.3,
+      "mean": 38.7,
+      "sd": 5
     },
     "toneSpan": {
       "n": 120,
-      "min": 3.1,
-      "p10": 5.6,
-      "p50": 8,
-      "p90": 12.6,
-      "max": 17,
-      "mean": 8.5,
-      "sd": 2.8
+      "min": 2.5,
+      "p10": 4.4,
+      "p50": 6.8,
+      "p90": 10.5,
+      "max": 15.3,
+      "mean": 7.4,
+      "sd": 2.7
     },
     "looksAt10": {
-      "median": 5,
+      "median": 4,
       "histogram": {
-        "1": 4,
-        "2": 6,
+        "1": 9,
+        "2": 15,
         "3": 19,
-        "4": 29,
-        "5": 24,
-        "6": 24,
-        "7": 10,
-        "8": 4
+        "4": 25,
+        "5": 21,
+        "6": 14,
+        "7": 11,
+        "8": 6
       }
     },
     "looksAt6Median": 9,
     "byMood": {
-      "chromaticMono": {
-        "n": 20,
-        "looks10": 4,
-        "hueSpan": 36
-      },
       "bubblegumPink": {
         "n": 20,
         "looks10": 6,
-        "hueSpan": 37
+        "hueSpan": 38
+      },
+      "chromaticMono": {
+        "n": 20,
+        "looks10": 4,
+        "hueSpan": 38
       },
       "vividMonoGlass": {
         "n": 20,
-        "looks10": 5,
-        "hueSpan": 37
-      },
-      "matchaCream": {
-        "n": 20,
-        "looks10": 5,
+        "looks10": 4,
         "hueSpan": 38
       },
       "swissPoster": {
         "n": 20,
         "looks10": 5,
-        "hueSpan": 35
+        "hueSpan": 38
+      },
+      "matchaCream": {
+        "n": 20,
+        "looks10": 4,
+        "hueSpan": 40
       },
       "lavenderHaze": {
         "n": 20,
-        "looks10": 4,
-        "hueSpan": 35
+        "looks10": 3,
+        "hueSpan": 39
       }
     }
   },
   "P14_rollFaces": {
     "rolls": 300,
-    "distinctFaces": 182,
-    "repeatRate": 0.393,
-    "biggestFace": 91,
+    "distinctFaces": 189,
+    "repeatRate": 0.37,
+    "biggestFace": 86,
     "crossMoodFaces": 6,
-    "toneMeanSpread": 3.4,
+    "toneMeanSpread": 2.7,
     "archetypesUnder3Looks": 4,
+    "archetypesMedianPairUnder8": 0,
+    "globalMedianPair": 18.3,
     "fullScreenBg": {
       "equalsCard": 1,
       "labC": {
         "p50": 0,
         "p90": 0,
-        "max": 3.2
+        "max": 2.6
       }
     },
-    "perMood": "rosePine:1 vintagePaper:1 everforestMoss:1 oledVivid:2 deepJewel:3 morandiMist:3 tokyoNeon:3 vividGlass:4 bubblegumPink:4 lavenderHaze:5 catppuccinPastel:6 industrialSignal:6 analogousHarmony:8 matchaCream:8 vividMonoGlass:9 paperBlueprint:9 triadicBalance:10 oledDuoPop:10 vaporwaveDream:10 cyberpunkNeon:10 dunhuangMineral:10 warmCoolSplit:10 tetradicHarmony:10 filmKodachrome:10 swissPoster:10 splitComplementPop:10 chromaticMono:10 complementaryDuo:10 solarizedClassic:10 polineArc:11"
+    "perMood": "tokyoNeon:1/9.3 vintagePaper:1/9.4 rosePine:3/9.5 morandiMist:2/9.9 industrialSignal:8/10.2 everforestMoss:1/10.3 paperBlueprint:8/10.4 oledVivid:7/11.1 matchaCream:6/13.3 vividGlass:8/14.1 catppuccinPastel:6/14.9 deepJewel:7/15.6 bubblegumPink:4/15.7 lavenderHaze:6/15.8 filmKodachrome:10/17.5 dunhuangMineral:10/18.3 vaporwaveDream:10/18.4 cyberpunkNeon:10/19.9 solarizedClassic:10/20.3 chromaticMono:10/54 polineArc:10/58.1 complementaryDuo:11/62 triadicBalance:9/68.2 splitComplementPop:10/71.3 vividMonoGlass:10/72.2 tetradicHarmony:10/73.9 swissPoster:9/74.5 analogousHarmony:9/81.2 warmCoolSplit:10/83.5 oledDuoPop:10/89.1"
   },
   "acceptance": {
     "pass": false,
@@ -566,19 +563,19 @@
       {
         "metric": "P2_roundTrip.mean",
         "target": "≤ 8",
-        "value": 20,
+        "value": 19.9,
         "pass": false
       },
       {
         "metric": "P3_panelDistinct.clusterCount",
         "target": "≥ 28",
-        "value": 22,
+        "value": 21,
         "pass": false
       },
       {
         "metric": "P4_seedSensitivity.mean",
         "target": "≥ 15（语义法则应跟随主色相）",
-        "value": 8,
+        "value": 7.8,
         "pass": false
       },
       {
@@ -596,7 +593,7 @@
       {
         "metric": "P8.chromaShift.+20",
         "target": "≥ 8",
-        "value": 5.2,
+        "value": 5.1,
         "pass": false
       },
       {
@@ -608,14 +605,20 @@
       {
         "metric": "P10_mono.looksAt10.median",
         "target": "≥ 6（单色系盘内可辨色）",
-        "value": 5,
+        "value": 4,
         "pass": false
       },
       {
-        "metric": "P14.distinctFaces",
-        "target": "≥ 200 / 300",
-        "value": 182,
+        "metric": "P14.repeatRate",
+        "target": "≤ 0.30",
+        "value": 0.37,
         "pass": false
+      },
+      {
+        "metric": "P14.globalMedianPair",
+        "target": "≥ 10",
+        "value": 18.3,
+        "pass": true
       },
       {
         "metric": "P14.archetypesUnder3Looks",
@@ -632,8 +635,8 @@
       {
         "metric": "P14.toneMeanSpread",
         "target": "≥ 3",
-        "value": 3.4,
-        "pass": true
+        "value": 2.7,
+        "pass": false
       }
     ]
   }

@@ -610,7 +610,7 @@ function pickToneSubWindow(
   const win = resolveToneWindow(surfaces, mode, needsWhiteIcon);
   if (!win) return null;
   const span = win.hi - win.lo;
-  const width = Math.min(span, mode === 'dark' ? 8.5 : 12);
+  const width = Math.min(span, mode === 'dark' ? 7 : 10);
   const lo = win.lo + (span - width) * Math.random();
   return { lo, hi: lo + width };
 }
@@ -1128,18 +1128,33 @@ function enforcePaletteDistinctness(
     const hueSteps =
       preserveHueFamily || isSemanticLocked || isAdopted
         ? [0, 6, -6, 12, -12]
-        : [0, 32, -32, 64, -64, 96, -96, 135, -135, 175];
+        : [0, 12, -12, 24, -24, 36, -36, 48, -48, 64, -64];
     const toneSteps = mode === 'dark' ? [0, -4, 4, -8, 8, 12] : [0, -6, 6, -12, 12, -18];
     const chromaSteps = preserveHueFamily ? [0, 12, -10, 22] : [0, 14, -14, 24];
+
+    // 最小必要修正：候选按"扰动幅度"升序尝试（明度 → 彩度 → 色相），
+    // 取第一个达标的组合就停。这样只修真正撞色的那一个，不会把阶梯和彩度包络抹平，
+    // 也不会为了拉开 ΔE 把色相甩到 100° 开外。
+    const perturbations: Array<{ dh: number; dt: number; dc: number; mag: number }> = [];
+    for (const dh of hueSteps) {
+      for (const dt of toneSteps) {
+        for (const dc of chromaSteps) {
+          if (dh === 0 && dt === 0 && dc === 0) continue;
+          perturbations.push({
+            dh,
+            dt,
+            dc,
+            mag: Math.abs(dh) / 8 + Math.abs(dt) / 4 + Math.abs(dc) / 12,
+          });
+        }
+      }
+    }
+    perturbations.sort((a, b) => a.mag - b.mag);
 
     let bestHex = current;
     let bestScore = Math.min(initial.minAdj, initial.minAll * 1.25);
 
-    outer: for (const dh of hueSteps) {
-      for (const dt of toneSteps) {
-        for (const dc of chromaSteps) {
-          if (dh === 0 && dt === 0 && dc === 0) continue;
-          const nextHue = isSemanticLocked
+    for (const { dh, dt, dc } of perturbations) {          const nextHue = isSemanticLocked
             ? clamp(baseHct.hue + dh, semanticBand.min, semanticBand.max)
             : adoptBand
               ? clamp(baseHct.hue + dh, adoptBand.min, adoptBand.max)
@@ -1189,10 +1204,8 @@ function enforcePaletteDistinctness(
           }
           if (gap.minAdj >= minAdjacentDeltaE && gap.minAll >= minPairDeltaE) {
             bestHex = candidate;
-            break outer;
+            break;
           }
-        }
-      }
     }
 
     palette[key] = bestHex;
@@ -3342,8 +3355,9 @@ export function rollFullThemeWithRecipe(
     mood.categoryStrategy === 'curated';
   const rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>> = {};
 
-  // 每轮一个彩度包络：环内色相不变、只改饱和/灰度，给语义类原型提供一条安全的变异轴
+  // 每轮一个彩度包络 + 一个非锚走廊平移量：给语义类原型提供两条安全的变异轴
   const rollChromaScale = 0.78 + Math.random() * 0.34;
+  const rollSemanticShift = (Math.random() - 0.5) * 20;
 
   // Stage 1: 按当前原型策略原生生成所有未锁定分类槽位候选色。
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
@@ -3532,6 +3546,9 @@ export function rollFullThemeWithRecipe(
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) +
         band.toneOffset * 0.4;
     } else {
+      // 语义锚（red/green）锁在走廊正中；其余 7 个走廊每轮整体平移 ±10°，
+      // 走廊之间间隙最小 5°，平移后仍不重叠——给语义类原型一条安全的色相变异轴。
+      const zoneShift = key === 'red' || key === 'green' ? 0 : rollSemanticShift;
       const jitter = (Math.random() - 0.5) * (band.max - band.min) * 0.75;
       const baseHue = clamp(band.center + jitter, band.min, band.max);
       const blendTarget =
@@ -3545,10 +3562,10 @@ export function rollFullThemeWithRecipe(
       const hueDiff = ((harmonized.hue - baseHue + 540) % 360) - 180;
       const effectiveHarmonizeWeight =
         key === 'red' ? Math.min(mood.harmonizeWeight, 0.55) : mood.harmonizeWeight;
-      const rawBlendedHue = baseHue + hueDiff * effectiveHarmonizeWeight;
+      const rawBlendedHue = baseHue + hueDiff * effectiveHarmonizeWeight + zoneShift;
       const guard = key === 'red' ? 0 : 4;
       targetHue = normalizeHue(
-        clamp(rawBlendedHue, band.min - guard, band.max + guard),
+        clamp(rawBlendedHue, band.min + zoneShift - guard, band.max + zoneShift + guard),
       );
       const minChroma = key === 'red' ? 48 : 24;
       catChroma =
