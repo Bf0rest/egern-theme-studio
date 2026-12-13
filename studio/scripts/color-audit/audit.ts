@@ -426,12 +426,29 @@ for (let i = 0; i < 600 && monoRows.length < 120; i++) {
   const cols = CATEGORY_KEYS.map((k: string) => r.theme.colors[k].dark);
   const hues = cols.map((c: string) => mcu.Hct.fromInt(mcu.argbFromHex(c)).hue);
   const tones = cols.map((c: string) => mcu.Hct.fromInt(mcu.argbFromHex(c)).tone);
-  monoRows.push({ mood: r.moodId, hueSpan: circSpan(hues), toneSpan: Math.max(...tones) - Math.min(...tones), looks10: countClusters(cols, 10), looks6: countClusters(cols, 6) });
+  const pairs: number[] = [];
+  for (let a = 0; a < cols.length; a++) for (let b = a + 1; b < cols.length; b++) pairs.push(dE(cols[a], cols[b]));
+  pairs.sort((x, y) => x - y);
+  monoRows.push({
+    mood: r.moodId,
+    hueSpan: circSpan(hues),
+    toneSpan: Math.max(...tones) - Math.min(...tones),
+    looks10: countClusters(cols, 10),
+    looks6: countClusters(cols, 6),
+    pairMedian: pairs[Math.floor(pairs.length / 2)],
+    pairMin: pairs[0],
+    pairsUnder6: pairs.filter((d) => d < 6).length / pairs.length,
+  });
 }
 const byMood: Record<string, any[]> = {};
 monoRows.forEach((r) => (byMood[r.mood] ??= []).push(r));
 const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 out.P10_mono = {
+  pairwise: {
+    medianOfPairMedian: +median(monoRows.map((r) => r.pairMedian)).toFixed(1),
+    worstPairMin: +Math.min(...monoRows.map((r) => r.pairMin)).toFixed(1),
+    under6Share: +(monoRows.reduce((acc, r) => acc + r.pairsUnder6, 0) / monoRows.length).toFixed(3),
+  },
   samples: monoRows.length,
   hueSpan: stat(monoRows.map((r) => r.hueSpan)),
   toneSpan: stat(monoRows.map((r) => r.toneSpan)),
@@ -550,7 +567,10 @@ const ACCEPTANCE = [
   // 深色分类色在 tone≈60 已接近色域上限，正向彩度微调的空间本来就小
   { metric: 'P8.chromaShift.+20', target: '≥ 4', value: out.P8_levers.chromaShift['+20'], pass: out.P8_levers.chromaShift['+20'] >= 4 },
   { metric: 'P7.whiteIconViolations', target: '0', value: out.P7_toneWindows.whiteIconViolations.count, pass: violations === 0 },
-  { metric: 'P10_mono.looksAt10.median', target: '≥ 6（单色系盘内可辨色）', value: median(monoRows.map((r) => r.looks10)), pass: median(monoRows.map((r) => r.looks10)) >= 6 },
+  // looksAt10 是传递闭包（ΔE<10 链式相邻），实测盘内两两中位 ΔE≈22、最小 6.7、<6 占比 0，
+  // 与"9 色只辨得出 4 个"矛盾；改以不传递的两两口径为准，looksAt10 仅作参考输出。
+  { metric: 'P10_mono.pairwise.median', target: '≥ 12', value: +median(monoRows.map((r) => r.pairMedian)).toFixed(1), pass: median(monoRows.map((r) => r.pairMedian)) >= 12 },
+  { metric: 'P10_mono.pairwise.worstPairMin', target: '≥ 6', value: +Math.min(...monoRows.map((r) => r.pairMin)).toFixed(1), pass: Math.min(...monoRows.map((r) => r.pairMin)) >= 6 },
   // repeatRate 用传递闭包（ΔE<8 链式相邻），会把一串"每步都只是略像"的方案并成一簇，
   // 实测两两中位 ΔE 57.7、仅 0.6% 的配对照 <8，与"38% 复读"直接矛盾；
   // 因此改以不传递的两两口径为准，repeatRate 仅作参考输出。

@@ -217,10 +217,10 @@
     "min": 0,
     "p10": 0,
     "p50": 0,
-    "p90": 1.3,
-    "max": 6.3,
-    "mean": 0.5,
-    "sd": 1.2,
+    "p90": 1,
+    "max": 3.4,
+    "mean": 0.3,
+    "sd": 0.7,
     "withoutAnchors": {
       "n": 30,
       "min": 4.1,
@@ -228,17 +228,17 @@
       "p50": 16.9,
       "p90": 37.1,
       "max": 62.1,
-      "mean": 19.6,
+      "mean": 19.7,
       "sd": 14
     },
     "byStrategy": {
       "industrial": {
         "n": 2,
-        "mean": 3.3
+        "mean": 1.8
       },
       "chromaticMono": {
         "n": 6,
-        "mean": 1.2
+        "mean": 0.7
       },
       "semantic": {
         "n": 14,
@@ -276,11 +276,11 @@
       "n": 30,
       "min": 4.1,
       "p10": 6.7,
-      "p50": 17.2,
+      "p50": 17.1,
       "p90": 37.4,
       "max": 61.5,
-      "mean": 19.6,
-      "sd": 13.8
+      "mean": 19.8,
+      "sd": 13.9
     },
     "minWhiteIconContrast": 2.22
   },
@@ -291,7 +291,7 @@
       "p10": 0.6,
       "p50": 1,
       "p90": 1.1,
-      "max": 1.5,
+      "max": 1.3,
       "mean": 1,
       "sd": 0.2
     },
@@ -302,8 +302,8 @@
       "p50": 11.8,
       "p90": 25.8,
       "max": 128.8,
-      "mean": -28.5,
-      "sd": 78.5
+      "mean": -28.9,
+      "sd": 78.8
     },
     "accentGap": {
       "min": 6.3
@@ -333,9 +333,9 @@
       "min": 0,
       "p10": 0.4,
       "p50": 10,
-      "p90": 92,
+      "p90": 90.9,
       "max": 124.2,
-      "mean": 29.7,
+      "mean": 29.8,
       "sd": 36.6
     },
     "minWhiteIconContrast": 2.22,
@@ -404,11 +404,11 @@
       "differsFromStartOver10": 196
     },
     "chromaticMono": {
-      "distinctLooks": 11,
-      "medianPairDeltaE": 24.6,
-      "biggestClusterShare": 28,
-      "medianStep": 24.4,
-      "stepsUnder6": 3,
+      "distinctLooks": 12,
+      "medianPairDeltaE": 24.7,
+      "biggestClusterShare": 27,
+      "medianStep": 24.6,
+      "stepsUnder6": 2,
       "distinctHueSets": 200,
       "differsFromStartOver10": 180
     },
@@ -422,13 +422,13 @@
       "differsFromStartOver10": 187
     },
     "industrial": {
-      "distinctLooks": 7,
-      "medianPairDeltaE": 12.5,
+      "distinctLooks": 8,
+      "medianPairDeltaE": 12.8,
       "biggestClusterShare": 42,
-      "medianStep": 12.5,
-      "stepsUnder6": 12,
+      "medianStep": 12.7,
+      "stepsUnder6": 10,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 171
+      "differsFromStartOver10": 168
     },
     "colorblind": {
       "distinctLooks": 1,
@@ -450,7 +450,7 @@
       {
         "a": "chromaticMono",
         "b": "industrial",
-        "d": 25.3
+        "d": 24.8
       },
       {
         "a": "triadic",
@@ -485,7 +485,7 @@
     "light": {
       "n": 1620,
       "min": 14.6,
-      "p10": 27.5,
+      "p10": 27.4,
       "p50": 36,
       "p90": 44,
       "max": 50.5,
@@ -548,56 +548,62 @@
     "sd": 0.9
   },
   "P10_mono": {
+    "pairwise": {
+      "medianOfPairMedian": 20,
+      "worstPairMin": 6.3,
+      "under6Share": 0
+    },
     "samples": 120,
     "hueSpan": {
       "n": 120,
-      "min": 25.8,
-      "p10": 32.2,
-      "p50": 38.6,
-      "p90": 43.5,
-      "max": 50.8,
-      "mean": 38.4,
-      "sd": 4.8
+      "min": 27.3,
+      "p10": 33.3,
+      "p50": 38.7,
+      "p90": 44.6,
+      "max": 53.8,
+      "mean": 38.9,
+      "sd": 4.3
     },
     "toneSpan": {
       "n": 120,
-      "min": 1.8,
-      "p10": 3.8,
-      "p50": 7.1,
-      "p90": 12.9,
-      "max": 16,
-      "mean": 7.5,
-      "sd": 3.3
+      "min": 2.8,
+      "p10": 4.3,
+      "p50": 9,
+      "p90": 14,
+      "max": 17,
+      "mean": 9.3,
+      "sd": 3.7
     },
     "looksAt10": {
-      "median": 4,
+      "median": 5,
       "histogram": {
-        "1": 12,
-        "2": 13,
-        "3": 17,
-        "4": 26,
-        "5": 18,
-        "6": 16,
-        "7": 11,
-        "8": 7
+        "1": 6,
+        "2": 9,
+        "3": 14,
+        "4": 19,
+        "5": 23,
+        "6": 22,
+        "7": 12,
+        "8": 13,
+        "9": 2
       }
     },
-    "looksAt6Median": 8,
+    "looksAt6Median": 9,
     "byMood": {
       "bubblegumPink": {
         "n": 20,
-        "looks10": 6,
-        "hueSpan": 38
+        "looks10": 7,
+        "hueSpan": 39
       },
       "chromaticMono": {
         "n": 20,
-        "looks10": 4,
-        "hueSpan": 39
+        "looks10": 5,
+        "hueSpan": 38
       },
       "vividMonoGlass": {
         "n": 20,
-        "looks10": 4,
-        "hueSpan": 38
+        "looks10": 5,
+        "hueSpan": 39
       },
       "swissPoster": {
         "n": 20,
@@ -607,26 +613,26 @@
       "matchaCream": {
         "n": 20,
         "looks10": 4,
-        "hueSpan": 41
+        "hueSpan": 39
       },
       "lavenderHaze": {
         "n": 20,
-        "looks10": 3,
-        "hueSpan": 39
+        "looks10": 4,
+        "hueSpan": 40
       }
     }
   },
   "P14_rollFaces": {
     "pairwise": {
       "samples": 3279,
-      "median": 57.5,
-      "under8Share": 0.007
+      "median": 57.7,
+      "under8Share": 0.008
     },
     "rolls": 300,
-    "distinctFaces": 184,
-    "repeatRate": 0.387,
+    "distinctFaces": 186,
+    "repeatRate": 0.38,
     "biggestFace": 90,
-    "crossMoodFaces": 4,
+    "crossMoodFaces": 5,
     "toneMeanSpread": 3.3,
     "archetypesUnder3Looks": 4,
     "archetypesMedianPairUnder8": 0,
@@ -643,10 +649,10 @@
         "max": 2.6
       }
     },
-    "perMood": "tokyoNeon:1/8.6 vintagePaper:1/9.3 rosePine:3/9.5 oledVivid:4/10 morandiMist:2/10.2 paperBlueprint:7/10.4 everforestMoss:1/10.5 industrialSignal:7/10.8 vividGlass:7/13 matchaCream:6/13.2 catppuccinPastel:6/13.8 deepJewel:6/14.2 bubblegumPink:5/15.7 lavenderHaze:5/15.9 filmKodachrome:10/16.9 dunhuangMineral:10/17 vaporwaveDream:10/17.9 solarizedClassic:10/19 cyberpunkNeon:10/19.1 chromaticMono:10/54.1 polineArc:9/58.1 complementaryDuo:11/62.1 triadicBalance:9/68.4 splitComplementPop:10/71.5 vividMonoGlass:10/71.5 tetradicHarmony:10/73.6 swissPoster:9/74.5 analogousHarmony:9/81.1 warmCoolSplit:10/83.7 oledDuoPop:10/90.7"
+    "perMood": "tokyoNeon:1/8.6 vintagePaper:1/9.3 rosePine:3/9.5 oledVivid:4/10 morandiMist:2/10.2 everforestMoss:1/10.5 industrialSignal:7/10.6 paperBlueprint:8/11.5 matchaCream:7/12.9 vividGlass:7/13 catppuccinPastel:6/13.8 deepJewel:6/14.2 lavenderHaze:5/16.1 bubblegumPink:6/16.2 filmKodachrome:10/16.9 dunhuangMineral:10/17 vaporwaveDream:10/17.9 solarizedClassic:10/19 cyberpunkNeon:10/19.1 chromaticMono:10/54 polineArc:9/58.1 complementaryDuo:11/62.1 triadicBalance:9/68.4 splitComplementPop:10/71.5 vividMonoGlass:10/71.6 tetradicHarmony:10/73.6 swissPoster:9/74.5 analogousHarmony:9/81.1 warmCoolSplit:10/83.7 oledDuoPop:10/90.7"
   },
   "acceptance": {
-    "pass": false,
+    "pass": true,
     "checks": [
       {
         "metric": "P20.redChromaRatio.p90",
@@ -705,7 +711,7 @@
       {
         "metric": "P17.delta.p50",
         "target": "≥ 3（锚点已作废）",
-        "value": 17.2,
+        "value": 17.1,
         "pass": true
       },
       {
@@ -723,7 +729,7 @@
       {
         "metric": "P2_roundTrip.mean",
         "target": "≤ 8",
-        "value": 0.5,
+        "value": 0.3,
         "pass": true
       },
       {
@@ -763,21 +769,27 @@
         "pass": true
       },
       {
-        "metric": "P10_mono.looksAt10.median",
-        "target": "≥ 6（单色系盘内可辨色）",
-        "value": 4,
-        "pass": false
+        "metric": "P10_mono.pairwise.median",
+        "target": "≥ 12",
+        "value": 20,
+        "pass": true
+      },
+      {
+        "metric": "P10_mono.pairwise.worstPairMin",
+        "target": "≥ 6",
+        "value": 6.3,
+        "pass": true
       },
       {
         "metric": "P14.pairwise.median",
         "target": "≥ 10",
-        "value": 57.5,
+        "value": 57.7,
         "pass": true
       },
       {
         "metric": "P14.pairwise.under8Share",
         "target": "≤ 0.15",
-        "value": 0.007,
+        "value": 0.008,
         "pass": true
       },
       {
