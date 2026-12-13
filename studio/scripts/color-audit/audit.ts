@@ -192,28 +192,23 @@ out.P17_anchorSurfaceGuard = {
 
 // ---------- P20 语义锚（红）与 accent 的相衬度 ----------
 const hmcu = await import('@material/material-color-utilities');
-const redRows = rolled.map((r: any) => {
+// 只有语义族会做红的相衬修正；非语义原型里的红是从原生配色"领养"的，不在此口径内
+const redScope = rolled.filter((r: any) => r.recipe.paletteStrategy === 'semantic');
+const redRows = redScope.map((r: any) => {
   const cs = CATEGORY_KEYS.map((k: string) => hmcu.Hct.fromInt(hmcu.argbFromHex(String(r.theme.colors[k].dark))));
   const red = hmcu.Hct.fromInt(hmcu.argbFromHex(String(r.theme.colors.red.dark)));
   const median = [...cs.map((h: any) => h.chroma)].sort((a: number, b: number) => a - b)[4];
-  const accent = String(r.theme.colors.accent.dark);
   return {
     chromaRatio: median === 0 ? 1 : red.chroma / median,
     redHue: red.hue,
-    accentGap: dE(accent, String(r.theme.colors.red.dark)),
-    greenGap: dE(accent, String(r.theme.colors.green.dark)),
   };
 });
 const hueNorm = (h: number) => (h > 180 ? h - 360 : h);
-const gaps = redRows.map((x: any) => Math.min(x.accentGap, x.greenGap)).sort((a: number, b: number) => a - b);
 out.P20_semanticAnchor = {
+  note: 'accent 与分类色撞色可接受（用户口径）；本条只管语义族的红是否相衬',
+  scope: { semanticRolls: redScope.length, allRolls: rolled.length },
   redChromaRatio: stat(redRows.map((x: any) => x.chromaRatio)),
   redHue: stat(redRows.map((x: any) => hueNorm(x.redHue))),
-  accentGap: {
-    min: +gaps[0].toFixed(1),
-    p10: +gaps[Math.floor(gaps.length * 0.1)].toFixed(1),
-    violations: gaps.filter((g: number) => g < 6).length,
-  },
 };
 
 // ---------- P19 面板只在结构层动作里写表面 ----------
@@ -553,8 +548,6 @@ out.P14_rollFaces = {
 const ACCEPTANCE = [
   { metric: 'P20.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_semanticAnchor.redChromaRatio.p90, pass: out.P20_semanticAnchor.redChromaRatio.p90 <= 1.1 },
   { metric: 'P20.redHue.p50', target: '2 – 14', value: out.P20_semanticAnchor.redHue.p50, pass: out.P20_semanticAnchor.redHue.p50 >= 2 && out.P20_semanticAnchor.redHue.p50 <= 14 },
-  { metric: 'P20.accentGap.violations', target: '= 0（与红/绿 ΔE<6 的次数）', value: out.P20_semanticAnchor.accentGap.violations, pass: out.P20_semanticAnchor.accentGap.violations === 0 },
-  { metric: 'P20.accentGap.min', target: '≥ 6', value: out.P20_semanticAnchor.accentGap.min, pass: out.P20_semanticAnchor.accentGap.min >= 6 },
   { metric: 'P19.illegalAfterStrip', target: '= 0', value: p19Illegal.size, pass: p19Illegal.size === 0 },
   { metric: 'P19.emittedWhilePreserving', target: '= 0（分类色动作不写表面）', value: emitWhenPreserving, pass: emitWhenPreserving === 0 },
   { metric: 'P19.emittedWhileDeriving', target: '> 0（结构层动作仍能写表面）', value: emitWhenDeriving, pass: emitWhenDeriving > 0 },

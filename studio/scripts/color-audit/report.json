@@ -285,30 +285,30 @@
     "minWhiteIconContrast": 2.22
   },
   "P20_semanticAnchor": {
+    "note": "accent 与分类色撞色可接受（用户口径）；本条只管语义族的红是否相衬",
+    "scope": {
+      "semanticRolls": 14,
+      "allRolls": 30
+    },
     "redChromaRatio": {
-      "n": 30,
-      "min": 0.6,
-      "p10": 0.6,
+      "n": 14,
+      "min": 1,
+      "p10": 1,
       "p50": 1,
       "p90": 1.1,
-      "max": 1.3,
+      "max": 1.1,
       "mean": 1,
-      "sd": 0.2
+      "sd": 0
     },
     "redHue": {
-      "n": 30,
-      "min": -170.8,
-      "p10": -165.2,
-      "p50": 11.8,
-      "p90": 25.8,
-      "max": 128.8,
-      "mean": -28.9,
-      "sd": 78.8
-    },
-    "accentGap": {
-      "min": 6.3,
-      "p10": 10.4,
-      "violations": 0
+      "n": 14,
+      "min": 11.7,
+      "p10": 11.8,
+      "p50": 11.9,
+      "p90": 12.1,
+      "max": 12.3,
+      "mean": 12,
+      "sd": 0.2
     }
   },
   "P19_panelScope": {
@@ -334,10 +334,10 @@
       "n": 30,
       "min": 0,
       "p10": 0.4,
-      "p50": 10,
+      "p50": 9.7,
       "p90": 90.9,
       "max": 124.2,
-      "mean": 29.8,
+      "mean": 29.9,
       "sd": 36.6
     },
     "minWhiteIconContrast": 2.22,
@@ -665,19 +665,7 @@
       {
         "metric": "P20.redHue.p50",
         "target": "2 – 14",
-        "value": 11.8,
-        "pass": true
-      },
-      {
-        "metric": "P20.accentGap.violations",
-        "target": "= 0（与红/绿 ΔE<6 的次数）",
-        "value": 0,
-        "pass": true
-      },
-      {
-        "metric": "P20.accentGap.min",
-        "target": "≥ 6",
-        "value": 6.3,
+        "value": 11.9,
         "pass": true
       },
       {
@@ -707,7 +695,7 @@
       {
         "metric": "P18.effectVsDefaultSeed.p50",
         "target": "≥ 3（确实换了主色）",
-        "value": 10,
+        "value": 9.7,
         "pass": true
       },
       {

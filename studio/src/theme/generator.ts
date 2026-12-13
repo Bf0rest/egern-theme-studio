@@ -497,35 +497,6 @@ function harmonizeRedAnchor(hexes: Record<CategoryKey, string>): void {
   hexes.red = formatHctHex(normalizeHue(nextHue), nextChroma, red.tone);
 }
 
-/**
- * accent 与红/绿语义锚拉开距离（ΔE ≥ 6）：朝远离更近那个锚的方向小步转色相。
- * 语义色优先，accent 让路。
- */
-function separateAccentFromAnchors(
-  accentHex: string,
-  anchors: string[],
-  minGap = 6,
-): string {
-  let hex = accentHex;
-  for (let step = 0; step < 14; step += 1) {
-    const gaps = anchors
-      .filter(Boolean)
-      .map((anchor) => ({ gap: labDeltaE76(hex, anchor), anchor }));
-    if (gaps.length === 0) return hex;
-    const nearest = gaps.reduce((a, b) => (a.gap <= b.gap ? a : b));
-    if (nearest.gap >= minGap) return hex;
-    const current = Hct.fromInt(safeArgb(hex));
-    const target = Hct.fromInt(safeArgb(nearest.anchor));
-    const away = ((current.hue - target.hue + 540) % 360) - 180 >= 0 ? 1 : -1;
-    hex = formatHctHex(
-      normalizeHue(current.hue + away * 2),
-      current.chroma,
-      current.tone,
-    );
-  }
-  return hex;
-}
-
 function formatHctHex(hue: number, chroma: number, tone: number): string {
   const safe = DislikeAnalyzer.fixIfDisliked(
     Hct.from(normalizeHue(hue), Math.max(0, chroma), clamp(tone, 0, 100)),
@@ -2240,13 +2211,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
             activePageHex,
             surfaces.cardHex,
           );
-    // 面板联动 accent 时同样给红/绿让路（与 roll 一致）
-    output.accent = {
-      [mode]: separateAccentFromAnchors(solvedAccent, [
-        working.red,
-        working.green,
-      ]),
-    };
+    output.accent = { [mode]: solvedAccent };
   }
 
   return output;
@@ -4042,23 +4007,13 @@ export function rollFullThemeWithRecipe(
       : PALETTE_POLICY.distinctness.roll.pairLight,
   });
 
-  // 语义锚相衬：红彩度贴全盘中位、红区中心回调；accent 给语义色让路
+  // 语义锚相衬：红彩度贴全盘中位、红区中心回调
   if (isSemanticMood) {
     if (!lockedKeys.has('red')) {
       harmonizeRedAnchor(darkWorking);
       harmonizeRedAnchor(lightWorking);
     }
   }
-  nextColors.accent = {
-    light: separateAccentFromAnchors(
-      nextColors.accent.light ?? solvedLightAccent,
-      [lightWorking.red, lightWorking.green],
-    ),
-    dark: separateAccentFromAnchors(
-      nextColors.accent.dark ?? solvedDarkAccent,
-      [darkWorking.red, darkWorking.green],
-    ),
-  };
 
   for (const key of CATEGORY_KEYS) {
     if (lockedKeys.has(key)) continue;

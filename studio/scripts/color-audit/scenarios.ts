@@ -201,23 +201,28 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   );
 }
 
-// ---------- S5 语义锚与 accent 的最小距离 ----------
+// ---------- S5 红本身是否相衬（accent 撞色可接受，不判） ----------
 {
-  const gaps: number[] = [];
-  const redChromaRatio: number[] = [];
-  for (let i = 0; i < 30; i++) {
+  const hue: number[] = [];
+  const ratio: number[] = [];
+  const gap: number[] = [];
+  let scanned = 0;
+  for (let i = 0; i < 120 && scanned < 20; i++) {
     const r = roll();
-    const accent = String(r.theme.colors.accent.dark);
-    gaps.push(Math.min(dE(accent, String(r.theme.colors.red.dark)), dE(accent, String(r.theme.colors.green.dark))));
+    if (r.recipe.paletteStrategy !== 'semantic') continue;
+    scanned += 1;
+    hue.push(redHueNorm(String(r.theme.colors.red.dark)));
     const cs = CATEGORY_KEYS.map((k: string) => hct(String(r.theme.colors[k].dark)).chroma).sort((x: number, y: number) => x - y);
-    redChromaRatio.push(hct(String(r.theme.colors.red.dark)).chroma / cs[4]);
+    ratio.push(hct(String(r.theme.colors.red.dark)).chroma / cs[4]);
+    gap.push(dE(String(r.theme.colors.accent.dark), String(r.theme.colors.red.dark)));
   }
+  const med = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   record(
     'S5',
-    '一键配色里 accent 与红/绿是否撞色',
-    'accent 与语义锚 ΔE ≥ 6；红彩度不超过全盘中位的 1.05 倍',
-    { minGap: +Math.min(...gaps).toFixed(1), medianGap: +gaps.sort((a, b) => a - b)[15].toFixed(1), redChromaRatioP90: +redChromaRatio.sort((a, b) => a - b)[27].toFixed(2) },
-    Math.min(...gaps) >= 6 ? 'PASS' : 'FAIL',
+    '语义红是否相衬（红彩度 / 红色相）',
+    '红色相 p50 落在 2–14°；彩度不超过全盘中位的 1.1 倍',
+    { semanticRolls: scanned, redHueP50: +med(hue).toFixed(1), redChromaRatioP90: +[...ratio].sort((a, b) => a - b)[17].toFixed(2), accentGapMedian: +med(gap).toFixed(1) },
+    med(hue) >= 2 && med(hue) <= 14 && [...ratio].sort((a, b) => a - b)[17] <= 1.1 ? 'PASS' : 'FAIL',
   );
 }
 

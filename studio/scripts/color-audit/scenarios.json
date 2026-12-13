@@ -1,6 +1,6 @@
 {
   "seed": 20261213,
-  "generatedAt": "2026-12-13T00:12:55.707Z",
+  "generatedAt": "2026-12-13T00:25:13.159Z",
   "pass": 10,
   "total": 10,
   "rows": [
@@ -49,12 +49,13 @@
     },
     {
       "id": "S5",
-      "title": "一键配色里 accent 与红/绿是否撞色",
-      "expect": "accent 与语义锚 ΔE ≥ 6；红彩度不超过全盘中位的 1.05 倍",
+      "title": "语义红是否相衬（红彩度 / 红色相）",
+      "expect": "红色相 p50 落在 2–14°；彩度不超过全盘中位的 1.1 倍",
       "measured": {
-        "minGap": 6.3,
-        "medianGap": 36.8,
-        "redChromaRatioP90": 1.33
+        "semanticRolls": 20,
+        "redHueP50": 12,
+        "redChromaRatioP90": 1.05,
+        "accentGapMedian": 55.5
       },
       "verdict": "PASS"
     },
@@ -74,9 +75,9 @@
       "title": "同色系法则连按 5 次换一批",
       "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
       "measured": {
-        "inPaletteWorstMin": 6.7,
-        "acrossMedian": 19.9,
-        "acrossMin": 6.2
+        "inPaletteWorstMin": 6.9,
+        "acrossMedian": 22.8,
+        "acrossMin": 5.4
       },
       "verdict": "PASS"
     },
@@ -86,8 +87,8 @@
       "expect": "红不被写入（保持主题原值），其余分类色变化",
       "measured": {
         "redWritten": false,
-        "redInTheme": "#7294C9",
-        "otherDelta": 16.4
+        "redInTheme": "#F66260",
+        "otherDelta": 69.5
       },
       "verdict": "PASS"
     },
@@ -96,8 +97,8 @@
       "title": "明度滑杆 +5",
       "expect": "锚点失效、按推导重解；对比度仍达标",
       "measured": {
-        "deltaToBase": 17.3,
-        "worstWhiteIcon": 3.03
+        "deltaToBase": 6.7,
+        "worstWhiteIcon": 3.06
       },
       "verdict": "PASS"
     },
