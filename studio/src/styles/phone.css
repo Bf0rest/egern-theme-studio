@@ -271,7 +271,6 @@
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   opacity: 0;
-  transform: translate3d(0, 0, 0);
   transition: opacity 0.16s ease;
   pointer-events: none;
 }
@@ -291,7 +290,6 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 16px;
-  transform: translate3d(0, 0, 0);
 }
 
 .nav-side {
@@ -419,7 +417,6 @@
   transform: translateY(calc(var(--collapse) * -14px))
     scale(calc(1 - var(--collapse) * 0.035));
   transform-origin: left top;
-  will-change: opacity, transform;
 }
 
 .section-heading {
@@ -1327,7 +1324,6 @@
   --lg-tab-height: 54px;
   --lg-tab-selected: var(--accent);
   border-radius: 31px;
-  transform: translate3d(0, 0, 0);
 }
 
 .phone-tabbar.lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) {
@@ -1336,6 +1332,19 @@
   font-weight: 400;
   line-height: 1.1;
   letter-spacing: 0.005em;
+}
+
+/* 解除 Glisse 内部常驻 will-change: transform，避免画布放大后 Chromium 锁死初始 fitScale 贴图导致未选中 Tab 图标发糊 */
+.phone-tabbar.lg-tab-bar[data-icons]
+  :is(.lg-tab-labels, .lg-tab-tint, .lg-tab-row, .lg-tab-lens) {
+  will-change: auto;
+}
+
+/* 仅在移动端未放大态保留 translate3d，维持 iOS Safari 抽屉缩放过渡防闪烁且不影响放大清晰度 */
+.mobile-preview-stage
+  .phone-canvas-stage:not(.is-zoomed)
+  :is(.phone-top-scrim, .phone-navbar, .phone-tabbar.lg-tab-bar[data-icons]) {
+  transform: translate3d(0, 0, 0);
 }
 
 .canvas-zoom-hud {

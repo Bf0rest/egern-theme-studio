@@ -1,24 +1,29 @@
 # 配色器使用场景回归记录
 
 日期：2026-12-13 · seed 20261213 · 运行器 `node scripts/color-audit/scenarios.mjs`
-结果：**10 / 10 通过**（原始数据见同目录 `scenarios.json`）
+结果：**15 / 15 通过**（原始数据见同目录 `scenarios.json`）
 
-这组场景走的是"用户按下去之后发生什么"，与 `audit.ts`（关心可调空间有多大）互补。每条都只调用 UI 会调用的那几个函数：`rollFullThemeWithRecipe` / `generatePalette` / `resolveSolveContext` / `stripStructure`。
+这组场景走的是"用户按下去之后发生什么"，与 `audit.ts`（关心可调空间有多大）互补。每条都只调用 UI 会调用的那几个函数：`rollFullThemeWithRecipe` / `generatePalette` / `pickDistinctPanelVariation` / `resolveSolveContext` / `stripStructure`。
 
 ## 结果总表
 
 | # | 场景 | 判据 | 实测 | 结论 |
 |---|---|---|---|---|
-| S1 | 一键配色 → 打开配色器（首帧） | 9 色与 roll 一致 | ΔE **0.3**，状态 `trace` | PASS |
-| S2 | 先手改背景/卡片，再打开 | 锚点作废、按新表面重解、白图标达标 | 状态 `derived`、ΔE 25.1、白图标 **2.23** | PASS |
-| S3 | 手改表面 → 换一批 | 分类色变、表面与 accent 不动 | 分类 ΔE 6.0、结构 ΔE **0**、产出无 accent | PASS |
-| S4 | 只改配色法则 | 分类色变、结构不动 | 分类 ΔE 72.9、结构 ΔE **0** | PASS |
-| S5 | 语义红是否相衬 | 红色相 p50 2–14°、彩度 ≤中位×1.1 | 色相 **12.0**、彩度比 p90 **1.05** | PASS |
-| S6 | 导入他人主题（无配方） | free 态、种子贴合 accent、可读 | 状态 `free`、色相差 **0°**、白图标 3.02 | PASS |
-| S7 | 同色系连按 5 次换一批 | 盘内最小 ΔE ≥ 6、批次有差异 | 盘内最小 **6.7**、跨批中位 19.9、最小 6.2 | PASS |
-| S8 | 锁住红 → 换一批 | 红不被写入，其余变化 | `redWritten: false`、其余 ΔE 16.4 | PASS |
-| S9 | 明度滑杆 +5 | 锚点失效、按推导重解、可读 | ΔE 17.3、白图标 3.03 | PASS |
+| S1 | 一键配色 → 打开配色器（首帧） | 9 色与 roll 一致 | ΔE **0**，状态 `trace` | PASS |
+| S2 | 先手改背景/卡片，再打开 | 锚点作废、按新表面重解、白图标达标 | 状态 `derived`、ΔE 78.8、白图标 **2.38** | PASS |
+| S3 | 手改表面 → 换一批 | 分类色变、表面与 accent 不动 | 分类 ΔE 16.7、结构 ΔE **0**、产出无 accent | PASS |
+| S4 | 只改配色法则 | 分类色变、结构不动 | 分类 ΔE 85.9、结构 ΔE **0** | PASS |
+| S5 | 语义红是否相衬 | 红色相 p50 2–14°、彩度 ≤中位×1.1 | 色相 **12.1**、彩度比 p90 **1.06** | PASS |
+| S6 | 导入他人主题（无配方） | free 态、种子贴合 accent、可读 | 状态 `free`、色相差 **0°**、白图标 2.67 | PASS |
+| S7 | 同色系连按 5 次换一批 | 盘内最小 ΔE ≥ 6、批次有差异 | 盘内最小 **6.6**、跨批中位 20.4、最小 13.5 | PASS |
+| S8 | 锁住红 → 换一批 | 红不被写入，其余变化 | `redWritten: false`（`#B58CB3`）、其余 ΔE 12 | PASS |
+| S9 | 明度滑杆 +5 | 锚点失效、按推导重解、可读 | ΔE 8.9、白图标 2.22 | PASS |
 | S10 | 分类色动作的产出裁剪 | 裁后无结构键 | 原始含结构键 → 裁剪后 **0** | PASS |
+| S11 | 结构层控件只写表面（accent 随开关） | 9 分类色不入产出；accent 仅在 `syncAccent=true` 时写 | `off` 仅写结构、`on` 写结构+accent，分类色始终为 `false` | PASS |
+| S12 | 非语义算法明度滑杆 ±15 护栏不旁路 | 深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5 | 白图标 **2.22**、盘内最小 ΔE **7.3** | PASS |
+| S13 | `roll-v2` 30 轮配方回显对齐 | 0 轮退回 semantic；覆盖 `duoAccent`/`focalPop`/`multiCluster`/`deepTinted` | `semanticFallbacks: 0`，覆盖 10 策略与 5 结构层 | PASS |
+| S14 | 工业算法随主色相 + 换一批最远点连点差异 | 工业暖/冷种子 ΔE ≥ 6；`duoAccent` 连按 6 次最小步长 ≥ 8 | 工业种子差 **26.8**、连点最小步长 **19.5** | PASS |
+| S15 | roll 后改主色相 / 开语义锁不被旧锚点吞掉 | 改种子退回 `derived` 且 ΔE ≥ 15；开红锁立刻进入朱红走廊 | 改种子 `derived`（ΔE **28**）、红锁入朱红（**17.2°**） | PASS |
 
 ## 逐条说明
 
@@ -53,12 +58,15 @@ accent 与红仍然可能接近（本轮实测中位差 55.5，个别盘会撞�
 **S10｜作用域兜底**
 故意用"重推表面"的参数生成（原始产出含 5 个结构键），经 `stripStructure()` 后只剩 9 个分类色，结构键 0 个。
 
+**S11–S15｜阶段 A/B 契约与 `roll-v2` 对齐回归**
+验证结构层控件仅写表面（`preserveCategories: true`）且 `accent` 仅随 `syncAccent` 开关变化（S11）；明度微调 ±15 下仍守住去重护栏与白图标底线（S12）；30 轮 `roll-v2` 配方无损回显到 12 档配色算法与 6 档结构层、0 退化回 `semantic`（S13）；工业算法响应 `seedHue` 且「换一批」8 候选最远点采样连点最小步长 ≥ 8（S14）；roll 后首次改主色相或开启红绿语义锁不被旧 `slotAnchors` 吞掉（S15）。
+
 ## 复跑
 
 ```bash
 cd studio
-node scripts/color-audit/scenarios.mjs          # 10 个场景 + scenarios.json
-node scripts/color-audit/run.mjs                # 27 项验收 + report.json
+node scripts/color-audit/scenarios.mjs          # 15 个场景 + scenarios.json
+node scripts/color-audit/run.mjs                # 57 项验收 + report.json
 ```
 
 两个 runner 共用同一份源码与同一套 Lab ΔE 口径；同一 seed 结果完全一致。

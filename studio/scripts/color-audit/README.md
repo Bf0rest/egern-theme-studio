@@ -30,6 +30,13 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 | P7 | 明度窗口（浅/深 tone 分布）、4.5:1 等 tone 线、白图标 3:1 越界率 |
 | P8 | 语义法则下浓淡/彩度/明度三个旋钮的实际效力 |
 | P9 | 「换一批」顺带造成的结构层漂移 |
+| P10 | 单色系（mono）盘内 9 色两两可辨度（中位 / 最差对） |
+| P14 | 一键配色多轮抽取的全局多样性、浅色页底彩度与全屏底围栏 |
+| P16–P19 | 面板作用域守卫（换一批不动表面、手改表面作废锚点、自由导入随 `accent`、`stripStructure` 裁剪） |
+| P20 | 配色器语义档红绿相衬（红彩度比例与朱红色相区） |
+| P21–P22 | roll 表面可读性（二级灰字、选中药丸、页卡明度差）与人眼短窗防撞脸口径 |
+| P23–P24 | 面板 5 档结构层重推可读性、页卡明度差，以及非语义算法 ±15 明度偏移护栏 |
+| P25–P26 | `roll-v2` 配方与质感对齐度（0 回退 `semantic`），以及面板「换一批」最远点采样连点差异 |
 
 ## 基线（2026-12-13，seed 20261213，30 原型 × 200 次）
 
@@ -59,9 +66,8 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 
 ## 回归用法
 
-改 P0 的任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
-`acceptance` 字段已内置以下门槛：首帧 ΔE ≤ 8、面板簇数 ≥ 28、主色相敏感度 ≥ 15、
-语义/色盲各 ≥ 8 张脸、+20 彩度 ≥ 8、白图标越界 0。
+改 `policy.ts` 或生成器任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
+当前 `acceptance` 共 **57 项**内置门槛（同时配合 `scenarios.mjs` 的 **15 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅 ≥ 4.0）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径。
 
 ## 口径陷阱：簇数 ≠ 离散度
 
@@ -80,4 +86,4 @@ P5 / P10 / P14 最初都用"按 ΔE<阈值做并查集"数簇，结果是**传�
 ## 注意
 
 - 白图标键列表（8 个，`yellow` 不在 ToolsPage）在本文件里是**手抄副本**，源码改动需同步。
-- 审计只调用导出的 `generatePalette` / `rollFullThemeWithRecipe`，不改源码；`preserveSurfaces:false`、`syncAccent:true` 与 UI「换一批」一致。
+- 审计只调用导出的 `generatePalette` / `pickDistinctPanelVariation` / `rollFullThemeWithRecipe`，不改源码；UI「换一批」现固定使用 `preserveSurfaces: true`、`syncAccent: false`（由外层 `stripStructure` 兜底），审计脚本中各探针按测试契约显式传入对应开关。

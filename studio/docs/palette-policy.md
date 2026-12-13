@@ -40,6 +40,7 @@
 | `darkTintedPage` | tone 10–18 / C 15–32 | 深色中暗有色底安全区；卡片 `≤ 18`，避开 `#38383A`（tone ~23）分割线 |
 | `lightPage` | tone 89–95 / C 0–16 | 浅色主力灰/淡彩雾底 + 纯白/暖白卡片 |
 | `vividGlassLight` | tone 88–93 / C 14–24 | 浅色玻璃底收敛区，告别旧版高彩荧光壁纸（保证二级字 ≥ 3.0:1） |
+| `pageCardToneGapMin` | 深 3.5 / 浅 4.0 | 页底（`groupedBackground`）与卡片底（`secondaryGroupedBackground`）最小 HCT 明度差，防卡片融入背景 |
 
 **为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，卡片一偏色就是**全屏**泛色。实测 300 次 roll 中 `background === card` 占 100%，所以卡片围栏就是全屏围栏。
 
@@ -54,6 +55,7 @@
 | `panelChromaEnvelope` | 0.62–1.28 | 面板「换一批」用的更宽彩度包络（roll 侧仍用 0.78–1.12） |
 | `dualMode.lightChromaFromDark` | 0.38 | **双模联动**：浅色结构面彩度 = 深色同键彩度 × 系数 |
 | `dualMode.lightChromaCap` | 14 | 浅色淡彩雾底彩度天花板（卡片仍保持纯白/纸白） |
+| `dualMode.softMistFactor` / `Cap` | 0.45 / 12 | 柔和雾纸档浅色页面彩度联动系数与封顶 |
 
 - **非彩虹结构替代全圆 9 色均分**：roll 引擎以 `duoAccent`（双极撞色）、`focalPop`（6+3 焦点跳色）、`analogousArc`（95–135° 有限弧）、`multiCluster`（240° 非均匀多簇 + 留白区）、`triadic` / `splitComplementary` / `tetradic` / `warmCool`、`chromaticMono`（全色相自由单色阶）和 `curated`（4 簇世界观）替代旧版 14 个全圆彩虹池。
 - **多轴冷却队列**：记录近 3 次 `visualFamily`、近 2 次 `surfaceMode` 与近 6 次 `seedHue`，对应离线审计探针 `P21_surfaceReadability` 与 `P22_humanEyeRollVariety`。
@@ -102,9 +104,10 @@
 1. 一次只动 policy 里的一项，改对应探针，独立 commit。
 2. 动之前先查上表的**耦合关系**，有没有方向相反的项；有就先把取舍写清楚。
 3. 反馈进来先归类：是"新规则"，还是"旧规则的值不对"？这几轮多数是后者。
-4. 验证两件套：
+4. 验证三件套：
    ```bash
-   pnpm audit:color                                  # 指标 + 验收表
+   pnpm audit:color                                  # 57 项指标 + 验收表
+   node scripts/color-audit/scenarios.mjs           # 15 条场景回归
    node scripts/color-audit/snapshot.mjs --out after.json
    diff before.json after.json                       # 纯重构必须完全一致
    ```
