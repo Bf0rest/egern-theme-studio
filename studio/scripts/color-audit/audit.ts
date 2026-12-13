@@ -402,7 +402,6 @@ for (let i = 0; i < 50; i++) {
 out.P9_surfaceChurn = stat(surf);
 
 // ---------- P10 单色系（mono）盘内可辨度 ----------
-const MONO_MOODS = ['chromaticMono', 'bubblegumPink', 'vividMonoGlass', 'swissPoster', 'matchaCream', 'lavenderHaze'];
 const circSpan = (deg: number[]) => {
   const s = [...deg].sort((a, b) => a - b);
   let maxGap = 0;
@@ -422,7 +421,7 @@ for (let i = 0; i < 600 && monoRows.length < 120; i++) {
     { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' },
     createPresetSyncs(false), 'dark', 'both',
   );
-  if (!MONO_MOODS.includes(r.moodId)) continue;
+  if (r.recipe.paletteStrategy !== 'chromaticMono') continue;
   const cols = CATEGORY_KEYS.map((k: string) => r.theme.colors[k].dark);
   const hues = cols.map((c: string) => mcu.Hct.fromInt(mcu.argbFromHex(c)).hue);
   const tones = cols.map((c: string) => mcu.Hct.fromInt(mcu.argbFromHex(c)).tone);
@@ -461,8 +460,56 @@ out.P10_mono = {
 };
 
 // ---------- P14 一键配色的"脸"：每原型 10 次 + 全局去重 ----------
+const hexRgb = (hex: string): [number, number, number] => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const blendHex = (fg: string, a: number, bg: string): string => {
+  const [fr, fgG, fb] = hexRgb(fg);
+  const [br, bgG, bb] = hexRgb(bg);
+  const b = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${b(fr * a + br * (1 - a))}${b(fgG * a + bgG * (1 - a))}${b(fb * a + bb * (1 - a))}`;
+};
+const secLabelContrast = (bgHex: string, mode: 'dark' | 'light') => {
+  const fg = blendHex(mode === 'dark' ? '#EBEBF5' : '#3C3C43', 0.6, bgHex);
+  return contrast(fg, bgHex);
+};
+const indigoPillContrast = (indigoHex: string, cardHex: string, mode: 'dark' | 'light') => {
+  const pill = blendHex(indigoHex, mode === 'dark' ? 0.35 : 0.26, cardHex);
+  return contrast(mode === 'dark' ? '#FFFFFF' : '#000000', pill);
+};
+const chamferPaletteDE = (a: string[], b: string[]): number => {
+  let sum = 0;
+  for (const ca of a) {
+    let minD = Infinity;
+    for (const cb of b) minD = Math.min(minD, dE(ca, cb));
+    sum += minD;
+  }
+  for (const cb of b) {
+    let minD = Infinity;
+    for (const ca of a) minD = Math.min(minD, dE(cb, ca));
+    sum += minD;
+  }
+  return sum / (a.length + b.length);
+};
+
 const BAGS = 10;
-const rollRows: Array<{ mood: string; cols: string[]; toneMean: number; bgC: number; bgEqualsCard: number; lightPageC: number }> = [];
+const rollRows: Array<{
+  mood: string;
+  strategy: string;
+  cols: string[];
+  lightCols: string[];
+  darkPage: string;
+  darkCard: string;
+  lightPage: string;
+  lightCard: string;
+  darkIndigo: string;
+  lightIndigo: string;
+  toneMean: number;
+  bgC: number;
+  bgEqualsCard: number;
+  lightPageC: number;
+}> = [];
 for (let i = 0; i < BAGS * 30; i++) {
   const r = rollFullThemeWithRecipe(
     createPresetTheme(), createPresetLocks(false),
@@ -470,12 +517,21 @@ for (let i = 0; i < BAGS * 30; i++) {
     createPresetSyncs(false), 'dark', 'both',
   );
   const cols = CATEGORY_KEYS.map((k: string) => r.theme.colors[k].dark);
+  const lightCols = CATEGORY_KEYS.map((k: string) => r.theme.colors[k].light);
   const bgLight = String(r.theme.colors.background.light);
   const cardLight = String(r.theme.colors.secondaryGroupedBackground.light);
   const bgLab = lab(bgLight);
   rollRows.push({
     mood: r.moodId,
+    strategy: r.recipe.paletteStrategy,
     cols,
+    lightCols,
+    darkPage: String(r.theme.colors.groupedBackground.dark),
+    darkCard: String(r.theme.colors.secondaryGroupedBackground.dark),
+    lightPage: String(r.theme.colors.groupedBackground.light),
+    lightCard: cardLight,
+    darkIndigo: String(r.theme.colors.indigo.dark),
+    lightIndigo: String(r.theme.colors.indigo.light),
     toneMean: cols.reduce((acc: number, c: string) => acc + mcu.Hct.fromInt(mcu.argbFromHex(c)).tone, 0) / cols.length,
     bgC: Math.hypot(bgLab[1], bgLab[2]),
     bgEqualsCard: bgLight === cardLight ? 1 : 0,
@@ -544,6 +600,53 @@ out.P14_rollFaces = {
   perMood: perMoodLooks.sort((a, b) => a.medianPair - b.medianPair).map((p) => `${p.mood}:${p.looks}/${p.medianPair}`).join(' '),
 };
 
+// ---------- P21 表面二级灰字 & indigo 选中药丸文字可读性 ----------
+const darkSecLabels = rollRows.flatMap((r) => [
+  secLabelContrast(r.darkPage, 'dark'),
+  secLabelContrast(r.darkCard, 'dark'),
+]);
+const lightSecLabels = rollRows.flatMap((r) => [
+  secLabelContrast(r.lightPage, 'light'),
+  secLabelContrast(r.lightCard, 'light'),
+]);
+const indigoPillRatios = rollRows.flatMap((r) => [
+  indigoPillContrast(r.darkIndigo, r.darkCard, 'dark'),
+  indigoPillContrast(r.lightIndigo, r.lightCard, 'light'),
+]);
+out.P21_surfaceReadability = {
+  darkSecondaryLabelMin: +Math.min(...darkSecLabels).toFixed(2),
+  lightSecondaryLabelMin: +Math.min(...lightSecLabels).toFixed(2),
+  indigoPillTextMin: +Math.min(...indigoPillRatios).toFixed(2),
+};
+
+// ---------- P22 人眼口径：无序色集 + 表面加权的短窗防撞脸 ----------
+const darkWindowDists: number[] = [];
+const lightWindowDists: number[] = [];
+const darkConsecDists: number[] = [];
+let consecSameFamily = 0;
+for (let i = 0; i < rollRows.length; i++) {
+  const a = rollRows[i];
+  for (let j = i + 1; j < Math.min(rollRows.length, i + 7); j++) {
+    const b = rollRows[j];
+    const darkSurf = (dE(a.darkPage, b.darkPage) + dE(a.darkCard, b.darkCard)) / 2;
+    const lightSurf = (dE(a.lightPage, b.lightPage) + dE(a.lightCard, b.lightCard)) / 2;
+    const dDark = 0.65 * chamferPaletteDE(a.cols, b.cols) + 0.35 * darkSurf;
+    const dLight = 0.65 * chamferPaletteDE(a.lightCols, b.lightCols) + 0.35 * lightSurf;
+    darkWindowDists.push(dDark);
+    lightWindowDists.push(dLight);
+    if (j === i + 1) {
+      darkConsecDists.push(dDark);
+      if (a.strategy !== 'semantic' && a.strategy === b.strategy) consecSameFamily++;
+    }
+  }
+}
+out.P22_humanEyeRollVariety = {
+  darkShortWindowMedian: +median(darkWindowDists).toFixed(1),
+  lightShortWindowMedian: +median(lightWindowDists).toFixed(1),
+  darkConsecutiveUnder14Share: +(darkConsecDists.filter((d) => d < 14).length / darkConsecDists.length).toFixed(3),
+  consecutiveSameFamilyShare: +(consecSameFamily / darkConsecDists.length).toFixed(3),
+};
+
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
   { metric: 'P20_panelSemantic.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_panelSemanticAnchor.redChromaRatio.p90, pass: out.P20_panelSemanticAnchor.redChromaRatio.p90 <= 1.1 },
@@ -570,20 +673,22 @@ const ACCEPTANCE = [
   // 与"9 色只辨得出 4 个"矛盾；改以不传递的两两口径为准，looksAt10 仅作参考输出。
   { metric: 'P10_mono.pairwise.median', target: '≥ 12', value: +median(monoRows.map((r) => r.pairMedian)).toFixed(1), pass: median(monoRows.map((r) => r.pairMedian)) >= 12 },
   { metric: 'P10_mono.pairwise.worstPairMin', target: '≥ 6', value: +Math.min(...monoRows.map((r) => r.pairMin)).toFixed(1), pass: Math.min(...monoRows.map((r) => r.pairMin)) >= 6 },
-  // repeatRate 用传递闭包（ΔE<8 链式相邻），会把一串"每步都只是略像"的方案并成一簇，
-  // 实测两两中位 ΔE 57.7、仅 0.6% 的配对照 <8，与"38% 复读"直接矛盾；
-  // 因此改以不传递的两两口径为准，repeatRate 仅作参考输出。
   { metric: 'P14.pairwise.median', target: '≥ 10', value: out.P14_rollFaces.pairwise.median, pass: out.P14_rollFaces.pairwise.median >= 10 },
   { metric: 'P14.pairwise.under8Share', target: '≤ 0.15', value: out.P14_rollFaces.pairwise.under8Share, pass: out.P14_rollFaces.pairwise.under8Share <= 0.15 },
-  // 双模联动：浅色页面彩度由深色推导，避免高明度上的一片彩色壁纸
-  { metric: 'P14.lightPageChroma.p50', target: '≤ 6', value: out.P14_rollFaces.lightPageChroma.p50, pass: out.P14_rollFaces.lightPageChroma.p50 <= 6 },
+  // 浅色主力淡彩雾底 + 纯白卡（p50 ≤ 12, p90 ≤ 24，告别刺眼荧光壁纸）
+  { metric: 'P14.lightPageChroma.p50', target: '≤ 12', value: out.P14_rollFaces.lightPageChroma.p50, pass: out.P14_rollFaces.lightPageChroma.p50 <= 12 },
+  { metric: 'P14.lightPageChroma.p90', target: '≤ 24', value: out.P14_rollFaces.lightPageChroma.p90, pass: out.P14_rollFaces.lightPageChroma.p90 <= 24 },
   { metric: 'P14.globalMedianPair', target: '≥ 10', value: out.P14_rollFaces.globalMedianPair, pass: out.P14_rollFaces.globalMedianPair >= 10 },
   { metric: 'P14.archetypesUnder3Looks', target: '≤ 4', value: out.P14_rollFaces.archetypesUnder3Looks, pass: out.P14_rollFaces.archetypesUnder3Looks <= 4 },
-  // 深色可行窗口实测只有 ~8.5 点（由 tag 3.0 绑定），盘间均值跨度 ≥8 与盘内 8 点阶梯互斥；
-  // 若日后放宽深色 tag 门槛，这里再回到 8。
   // 连接页底色默认同步 secondaryGroupedBackground，卡片一偏色就是全屏"老化"
   { metric: 'P14.fullScreenBg.labC.p90', target: '≤ 1.5', value: out.P14_rollFaces.fullScreenBg.labC.p90, pass: out.P14_rollFaces.fullScreenBg.labC.p90 <= 1.5 },
   { metric: 'P14.toneMeanSpread', target: '≥ 3', value: out.P14_rollFaces.toneMeanSpread, pass: out.P14_rollFaces.toneMeanSpread >= 3 },
+  { metric: 'P21.darkSecondaryLabelMin', target: '≥ 4.4', value: out.P21_surfaceReadability.darkSecondaryLabelMin, pass: out.P21_surfaceReadability.darkSecondaryLabelMin >= 4.4 },
+  { metric: 'P21.lightSecondaryLabelMin', target: '≥ 3.0', value: out.P21_surfaceReadability.lightSecondaryLabelMin, pass: out.P21_surfaceReadability.lightSecondaryLabelMin >= 3.0 },
+  { metric: 'P21.indigoPillTextMin', target: '≥ 4.5', value: out.P21_surfaceReadability.indigoPillTextMin, pass: out.P21_surfaceReadability.indigoPillTextMin >= 4.5 },
+  { metric: 'P22.darkShortWindowMedian', target: '≥ 20', value: out.P22_humanEyeRollVariety.darkShortWindowMedian, pass: out.P22_humanEyeRollVariety.darkShortWindowMedian >= 20 },
+  { metric: 'P22.lightShortWindowMedian', target: '≥ 18', value: out.P22_humanEyeRollVariety.lightShortWindowMedian, pass: out.P22_humanEyeRollVariety.lightShortWindowMedian >= 18 },
+  { metric: 'P22.darkConsecutiveUnder14Share', target: '≤ 0.08', value: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share, pass: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share <= 0.08 },
 ];
 out.acceptance = { pass: ACCEPTANCE.every((a) => a.pass), checks: ACCEPTANCE };
 

@@ -9,8 +9,10 @@
 |---|---|---|---|
 | `card` | 3.8 | 4.5 | 分类色 vs 卡片底，图表条是最大面积用法 |
 | `tag` | 3.5 | 3.0 | 连接页 tag 是 13pt semibold 小字，实色落在同色 12%/20% 底上 |
-| `iconDark` | — | 2.2 | Tools 页白图标是 56pt 方块里 ~30pt 实心字形（APCA Lc45 ≈ 2.2:1） |
+| `iconDark` | — | 2.2 | Tools 页白图标是 56pt 方块里 ~30pt 实心字形（APCA Lc45 ≈ 2.2:1，已清掉 `generator.ts` 旧版 3.02 兜底锁死） |
 | `barOnTertiary` | 3.05 | 3.05 | 分类色在轨道（tertiary）上的可见度 |
+| `secondaryLabelMin` | 3.0 | 4.4 | iOS 固定二级灰字相对页底/卡片底的最低可读性 |
+| `indigoPillTextMin` | 4.5 | 4.5 | Policies 选中节点药丸（`indigo` 35% 深 / 26% 浅叠卡片）上一级黑白字对比度 |
 
 > 来源：2026-12 材质实测 + `color-logic.md` 的渲染口径（图表 90–92% 叠底、tag 12%/20%）。
 > 与 App 自带默认对比：`Untitled` 白图标 Lc 1.90–3.64、tag Lc 41–62；我们取的是"能保住可读性"的中间档。
@@ -26,32 +28,35 @@
 **耦合关系**：`subWindowWidth` 与 `windowMaxSpan` 争同一段空间——盘内阶梯 + 盘间位移 ≤ 窗口高度。
 深色窗口实测只有约 8.5 点（由 `tag.dark = 3.0` 卡住上界、`card.dark = 4.5` 卡住下界），所以这两项不能同时放大。
 
-## 三、浅色卡片底（只准是纸/白）
+## 三、结构层边界（浅色纸面 + 深色中暗有色底）
 
 | 项 | 值 | 说明 |
 |---|---|---|
 | `warmHueRange` | 20–148° | 最容易读成"屏幕老化"的暖黄/橄榄段 |
-| `maxChromaWarm` / `maxChromaCool` | 0.15 / 0.25 | HCT 彩度上限 |
+| `maxChromaWarm` / `maxChromaCool` | 0.15 / 0.25 | 浅色卡片 HCT 彩度上限 |
 | `maxRgbSpread` | 4/255 | 生成后兜底：超过就直接中和（HCT chroma 在 tone≥96 时不可靠） |
 | `warmHex` | `#FFFDFB` | 雾纸档的暖白，唯一允许卡片带温度的档 |
 | `glassMaxRgbSpread` | 6/255 | 玻璃档保留一点染色 |
+| `darkTintedPage` | tone 10–18 / C 15–32 | 深色中暗有色底安全区；卡片 `≤ 18`，避开 `#38383A`（tone ~23）分割线 |
+| `lightPage` | tone 89–95 / C 0–16 | 浅色主力灰/淡彩雾底 + 纯白/暖白卡片 |
+| `vividGlassLight` | tone 88–93 / C 14–24 | 浅色玻璃底收敛区，告别旧版高彩荧光壁纸（保证二级字 ≥ 3.0:1） |
 
 **为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，卡片一偏色就是**全屏**泛色。实测 300 次 roll 中 `background === card` 占 100%，所以卡片围栏就是全屏围栏。
 
-## 四、一键配色的变异幅度
+## 四、一键配色的变异幅度与防撞脸结构
 
 | 项 | 值 | 说明 |
 |---|---|---|
-| `semanticChromaEnvelope` | 0.78–1.12 | 语义类每轮的彩度包络（色相不动） |
-| `semanticZoneShift` | ±10° | 非锚走廊每轮整体平移；走廊最小间隙 5°，这是上限 |
-| `semanticAnchorKeys` | red / green | **已停用**：roll 阶段不再有语义锚，红绿同样参与自由分配 |
-| `fixedGroupRotation` | ±28° | curated / 工业 / 蓝图 色组整体旋转，组内关系不变 |
+| `semanticChromaEnvelope` | 0.78–1.12 | roll 彩度包络系数 |
+| `semanticZoneShift` | ±10° | 面板语义自然档非锚走廊平移上限 |
+| `semanticAnchorKeys` | red / green | **已停用**：roll 阶段不再有语义锚，红绿不绑死槽位 |
+| `fixedGroupRotation` | ±28° | curated 4 簇主题色组整体旋转，组内关系不变 |
 | `panelChromaEnvelope` | 0.62–1.28 | 面板「换一批」用的更宽彩度包络（roll 侧仍用 0.78–1.12） |
 | `dualMode.lightChromaFromDark` | 0.38 | **双模联动**：浅色结构面彩度 = 深色同键彩度 × 系数 |
-| `dualMode.lightChromaCap` | 8.5 | 浅色页面彩度天花板（高明度上彩度显得更浓） |
+| `dualMode.lightChromaCap` | 14 | 浅色淡彩雾底彩度天花板（卡片仍保持纯白/纸白） |
 
-**耦合关系**：`semanticZoneShift` 与 `distinctness.roll.adjacent` 互相拉扯——平移越大越容易撞色，护栏就要挪得更多。
-**例外**：`vividGlass` 的浅色页面不受 `dualMode` 上限约束（彩色壁纸是该档的设计）。
+- **非彩虹结构替代全圆 9 色均分**：roll 引擎以 `duoAccent`（双极撞色）、`focalPop`（6+3 焦点跳色）、`analogousArc`（95–135° 有限弧）、`multiCluster`（240° 非均匀多簇 + 留白区）、`triadic` / `splitComplementary` / `tetradic` / `warmCool`、`chromaticMono`（全色相自由单色阶）和 `curated`（4 簇世界观）替代旧版 14 个全圆彩虹池。
+- **多轴冷却队列**：记录近 3 次 `visualFamily`、近 2 次 `surfaceMode` 与近 6 次 `seedHue`，对应离线审计探针 `P21_surfaceReadability` 与 `P22_humanEyeRollVariety`。
 
 ## 五、ΔE 去重护栏
 

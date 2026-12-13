@@ -409,6 +409,19 @@ function compositeDefaultTabBar(pageHex: string, mode: Mode): string {
   return compositeHex(baseHex, alpha, first);
 }
 
+/** Policies 选中节点药丸（indigo 35% 深 / 26% 浅叠卡片）上一级黑白字的真实对比度。 */
+function indigoPillTextRatio(indigoHex: string, cardHex: string, mode: Mode): number {
+  const pillBg = compositeHex(indigoHex, mode === 'dark' ? 0.35 : 0.26, cardHex);
+  return contrastRatio(mode === 'dark' ? '#FFFFFF' : '#000000', pillBg);
+}
+
+/** iOS 固定二级灰字相对底色的真实对比度。 */
+function secondaryLabelRatio(bgHex: string, mode: Mode): number {
+  const labelRgb = mode === 'dark' ? '#EBEBF5' : '#3C3C43';
+  const blended = compositeHex(labelRgb, 0.6, bgHex);
+  return contrastRatio(blended, bgHex);
+}
+
 interface SurfaceContext {
   cardHex: string;
   rootBgHex: string;
@@ -451,11 +464,6 @@ export function surfaceFingerprint(colors: ThemeState['colors']): string {
     hash = ((hash * 33) ^ joined.charCodeAt(i)) >>> 0;
   }
   return hash.toString(16).padStart(8, '0');
-}
-
-function safeLighter(tone: number, ratio: number, fallback: number): number {
-  const result = Contrast.lighter(tone, ratio);
-  return result >= 0 ? result : fallback;
 }
 
 function safeDarker(tone: number, ratio: number, fallback: number): number {
@@ -865,8 +873,8 @@ function formatCategoryHexForHierarchy(
     candidate = formatHctHex(safeHue, currentChroma, tone);
   }
 
-  // 深色模式下若仍未满足工具页白图标 3.0:1，且向下微调仍能维持 card ≥ 4.5 & tertiary ≥ 3.05，则回落到最佳甜蜜点
-  if (needsWhiteIcon && contrastRatio('#FFFFFF', candidate) < 3.02) {
+  // 深色模式下若仍未满足工具页白图标材质口径（2.2:1），且向下微调仍能维持 card ≥ 4.5 & tertiary ≥ 3.05，则回落到可行区间
+  if (needsWhiteIcon && contrastRatio('#FFFFFF', candidate) < ICON_MIN_RATIO) {
     for (let i = 0; i < 16; i += 1) {
       const lowerTone = tone - 1;
       if (lowerTone < 50) break;
@@ -877,9 +885,30 @@ function formatCategoryHexForHierarchy(
       ) {
         tone = lowerTone;
         candidate = trial;
-        if (contrastRatio('#FFFFFF', candidate) >= 3.02) break;
+        if (contrastRatio('#FFFFFF', candidate) >= ICON_MIN_RATIO) break;
       } else {
         break;
+      }
+    }
+  }
+
+  // indigo 独家承载 Policies 选中药丸底（35% 深 / 26% 浅叠卡片），须保证一级黑白字 ≥ 4.5:1
+  if (key === 'indigo') {
+    const pillMin = PALETTE_POLICY.surface.indigoPillTextMin;
+    if (indigoPillTextRatio(candidate, surfaces.cardHex, mode) < pillMin) {
+      let curTone = Hct.fromInt(safeArgb(candidate)).tone;
+      const curChroma = Hct.fromInt(safeArgb(candidate)).chroma;
+      for (let i = 0; i < 16; i += 1) {
+        const nextTone = mode === 'dark' ? curTone - 1 : curTone + 1;
+        if (nextTone < 20 || nextTone > 88) break;
+        const trial = formatHctHex(safeHue, curChroma, nextTone);
+        const cardOk = contrastRatio(trial, surfaces.cardHex) >= safeCardRatio;
+        const tertOk = chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05;
+        const tagOk = !pushDarker || tagContrastRatio(trial, surfaces.rootBgHex, mode) >= safeTagRatio;
+        if (!cardOk || !tertOk || !tagOk) break;
+        curTone = nextTone;
+        candidate = trial;
+        if (indigoPillTextRatio(candidate, surfaces.cardHex, mode) >= pillMin) break;
       }
     }
   }
@@ -1144,6 +1173,27 @@ function formatHctHexAtTargetContrast(
     }
   }
 
+  // indigo 独家承载 Policies 选中药丸底（35% 深 / 26% 浅叠卡片），须保证一级黑白字 ≥ 4.5:1
+  if (key === 'indigo') {
+    const pillMin = PALETTE_POLICY.surface.indigoPillTextMin;
+    if (indigoPillTextRatio(candidate, surfaces.cardHex, preferredMode) < pillMin) {
+      let curTone = Hct.fromInt(safeArgb(candidate)).tone;
+      const curChroma = Hct.fromInt(safeArgb(candidate)).chroma;
+      for (let i = 0; i < 16; i += 1) {
+        const nextTone = preferredMode === 'dark' ? curTone - 1 : curTone + 1;
+        if (nextTone < 20 || nextTone > 88) break;
+        const trial = formatHctHex(safeHue, curChroma, nextTone);
+        const cardOk = contrastRatio(trial, surfaces.cardHex) >= cardFloor;
+        const tertOk = chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05;
+        const tagOk = !pushDarker || tagContrastRatio(trial, surfaces.rootBgHex, preferredMode) >= safeTagFloor;
+        if (!cardOk || !tertOk || !tagOk) break;
+        curTone = nextTone;
+        candidate = trial;
+        if (indigoPillTextRatio(candidate, surfaces.cardHex, preferredMode) >= pillMin) break;
+      }
+    }
+  }
+
   return candidate;
 }
 
@@ -1293,6 +1343,8 @@ function enforcePaletteDistinctness(
                   surfaces,
                   mode,
                   isSemanticLocked && key === 'red',
+                  undefined,
+                  true,
                 );
           if (isSemanticLocked && key === 'red') {
             candidate = clampFinalRedHue(candidate);
@@ -1396,7 +1448,7 @@ function generateSemanticColor(
 ): string {
   const chromaMult = 1 + chromaShift / 100;
   // 正彩度微调在色域边缘会饱和，把富余量转成一点压深（同 tone 下能容纳更多彩度）
-  const chromaToneBias = chromaShift > 0 ? -Math.min(2.4, chromaShift * 0.06) : 0;
+  const chromaToneBias = chromaShift > 0 ? -Math.min(3.2, chromaShift * 0.085) : 0;
 
   // 色盲友好档：基于 Okabe & Ito (2008) 标准防混淆色相，不经 Blend.harmonize 偏移色相，
   // 并针对卡片/连接页/轨道/工具页层级求解。
@@ -1503,7 +1555,11 @@ function generateSemanticColor(
   if (toneWin) {
     const baseFrac = mode === 'dark' ? 0.45 : 0.5;
     const frac = clamp(baseFrac + toneFraction, 0.05, 0.95);
-    const windowTone = toneWin.lo + (toneWin.hi - toneWin.lo) * frac;
+    const windowTone = clamp(
+      toneWin.lo + (toneWin.hi - toneWin.lo) * frac + chromaToneBias,
+      toneWin.lo,
+      toneWin.hi,
+    );
     return formatCategoryHexForHierarchy(
       key,
       targetHue,
@@ -1570,14 +1626,21 @@ function deriveSurfacesForStyle(
         tertiaryHex: solveGlassHex(pageHex, '#000000', 4.2 + r1 * 1.8),
       };
     }
-    const chromaRange = profile.vividLightSurfaceChroma;
-    const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
-    const pageTone = clamp(72 + r1 * 14 + lightnessShift * 0.25, 68, 86);
-    const pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+    const [tLo, tHi] = PALETTE_POLICY.surface.vividGlassLight.tone;
+    const [cLo, cHi] = PALETTE_POLICY.surface.vividGlassLight.chroma;
+    const intensityScale = intensity === 'soft' ? 0.85 : intensity === 'vivid' ? 1.15 : 1.0;
+    const chroma = clamp((cLo + r2 * (cHi - cLo)) * intensityScale, 12, 26);
+    let pageTone = clamp(tLo + r1 * (tHi - tLo) + lightnessShift * 0.15, tLo, 95);
+    let pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+    const secMin = PALETTE_POLICY.surface.secondaryLabelMin.light;
+    while (secondaryLabelRatio(pageHex, 'light') < secMin && pageTone < 95) {
+      pageTone += 1;
+      pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+    }
     return {
       pageHex,
-      cardHex: solveLightGlassCardHex(pageHex, 94.5 + r2 * 3),
-      tertiaryHex: solveGlassHex(pageHex, '#FFFFFF', 87.5 + r1 * 3.5),
+      cardHex: solveLightGlassCardHex(pageHex, 97.8 + r2 * 1.6),
+      tertiaryHex: solveGlassHex(pageHex, '#FFFFFF', 86 + r1 * 3),
     };
   }
 
@@ -2215,8 +2278,10 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
 }
 
 type RollCategoryStrategy =
-  | 'semantic'
-  | 'semanticWarm'
+  | 'duoAccent'
+  | 'focalPop'
+  | 'analogousArc'
+  | 'multiCluster'
   | 'industrial'
   | 'analogous'
   | 'triadic'
@@ -2229,12 +2294,24 @@ type RollCategoryStrategy =
   | 'complementary'
   | 'curated';
 
-type RollSurfaceMode = 'standard' | 'vividGlass' | 'whitePageInverted';
+type RollSurfaceMode =
+  | 'oledBlack'
+  | 'deepTinted'
+  | 'deepRecessed'
+  | 'softNeutral'
+  | 'tintedMist'
+  | 'vividGlass'
+  | 'whitePageInverted';
+
+type RollVisualFamily = 'duo' | 'focal' | 'arc' | 'triad' | 'mono' | 'curated' | 'multi';
+type SurfaceHueRelation = 'same' | 'neutral' | 'contrast';
 
 interface RollMoodProfile {
   id: string;
   categoryStrategy: RollCategoryStrategy;
-  surfaceMode?: RollSurfaceMode;
+  surfaceMode: RollSurfaceMode;
+  visualFamily: RollVisualFamily;
+  surfaceHueRelation?: SurfaceHueRelation;
   seedHueRange?: readonly [number, number];
   darkSurfaceHueRange?: readonly [number, number];
   lightSurfaceHueRange?: readonly [number, number];
@@ -2256,223 +2333,313 @@ interface RollMoodProfile {
 }
 
 const ROLL_MOODS: readonly RollMoodProfile[] = [
-  // 1. OLED 极暗高对比 + 锐利高饱和语义色
+  // 1. OLED 纯黑 + 撞色双极
   {
-    id: 'oledVivid',
-    categoryStrategy: 'semantic',
-    darkSurfaceChroma: [0, 5],
-    lightSurfaceChroma: [0, 4],
+    id: 'oledDuo',
+    categoryStrategy: 'duoAccent',
+    surfaceMode: 'oledBlack',
+    visualFamily: 'duo',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [0, 4],
+    lightSurfaceChroma: [0, 3],
     darkGroupedTone: [0, 2],
-    darkCardGap: [7, 10],
-    lightGroupedTone: [94, 96],
-    lightCardGap: [4, 6],
+    darkCardGap: [8, 10],
+    lightGroupedTone: [98, 100],
+    lightCardGap: [-3, -2],
     darkAccentTone: [55, 59],
-    lightAccentTone: [36, 44],
-    accentChroma: [68, 96],
-    categoryChroma: [66, 90],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [34, 42],
-    harmonizeWeight: 0.35,
+    lightAccentTone: [35, 43],
+    accentChroma: [68, 94],
+    categoryChroma: [60, 88],
+    darkCategoryTone: [57, 61],
+    lightCategoryTone: [33, 42],
+    harmonizeWeight: 0.4,
   },
-  // 2. 雾感莫兰迪 / Nord 低饱和柔和风
+  // 2. 中暗有色底 + 双极主副色
   {
-    id: 'morandiMist',
-    categoryStrategy: 'semantic',
-    darkSurfaceChroma: [8, 15],
-    lightSurfaceChroma: [7, 14],
+    id: 'deepTintedDuo',
+    categoryStrategy: 'duoAccent',
+    surfaceMode: 'deepTinted',
+    visualFamily: 'duo',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [16, 28],
+    lightSurfaceChroma: [7, 13],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [33, 42],
+    accentChroma: [58, 86],
+    categoryChroma: [50, 80],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [32, 41],
+    harmonizeWeight: 0.6,
+  },
+  // 3. 深邃黑玻璃下沉卡 + 冷暖对冲双极
+  {
+    id: 'recessedContrastDuo',
+    categoryStrategy: 'complementary',
+    surfaceMode: 'deepRecessed',
+    visualFamily: 'duo',
+    surfaceHueRelation: 'contrast',
+    darkSurfaceChroma: [18, 32],
+    lightSurfaceChroma: [8, 14],
+    darkGroupedTone: [14, 19],
+    darkCardGap: [-7, -5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [32, 42],
+    accentChroma: [60, 88],
+    categoryChroma: [52, 82],
+    darkCategoryTone: [57, 61],
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.55,
+  },
+  // 4. 淡彩雾底 + 柔和双极
+  {
+    id: 'mistPaperDuo',
+    categoryStrategy: 'duoAccent',
+    surfaceMode: 'tintedMist',
+    visualFamily: 'duo',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [11, 19],
+    lightSurfaceChroma: [8, 14],
+    darkGroupedTone: [7, 12],
+    darkCardGap: [5, 6],
+    lightGroupedTone: [89, 93],
+    lightCardGap: [6, 8],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [33, 42],
+    accentChroma: [46, 72],
+    categoryChroma: [38, 64],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [33, 42],
+    harmonizeWeight: 0.7,
+  },
+  // 5. 中性石板纸面 + 180° 互补双色
+  {
+    id: 'neutralPopDuo',
+    categoryStrategy: 'complementary',
+    surfaceMode: 'softNeutral',
+    visualFamily: 'duo',
+    surfaceHueRelation: 'neutral',
+    darkSurfaceChroma: [3, 9],
+    lightSurfaceChroma: [2, 7],
     darkGroupedTone: [6, 10],
-    darkCardGap: [6, 6],
-    lightGroupedTone: [91, 94],
+    darkCardGap: [6, 7],
+    lightGroupedTone: [91, 95],
     lightCardGap: [4, 6],
     darkAccentTone: [55, 59],
     lightAccentTone: [32, 42],
-    accentChroma: [32, 50],
-    categoryChroma: [28, 44],
-    darkCategoryTone: [59, 61],
-    lightCategoryTone: [34, 41],
-    harmonizeWeight: 0.7,
+    accentChroma: [60, 88],
+    categoryChroma: [50, 80],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [31, 42],
+    harmonizeWeight: 0.6,
   },
-  // 3. 奶油糖果 / Catppuccin 柔和氛围
+  // 6. 黑/白玻璃彩底 + 双极聚焦
   {
-    id: 'catppuccinPastel',
-    categoryStrategy: 'semantic',
-    darkSurfaceChroma: [12, 22],
-    lightSurfaceChroma: [9, 16],
-    darkGroupedTone: [6, 10],
-    darkCardGap: [6, 6],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [56, 59],
-    lightAccentTone: [35, 44],
-    accentChroma: [54, 76],
-    categoryChroma: [44, 64],
-    darkCategoryTone: [59, 61],
-    lightCategoryTone: [35, 42],
-    harmonizeWeight: 0.8,
-  },
-  // 4. 暖纸复古 / Gruvbox & Flexoki 温润羊皮纸质感
-  {
-    id: 'vintagePaper',
-    categoryStrategy: 'semanticWarm',
-    seedHueRange: [20, 150],
-    darkSurfaceHueRange: [48, 86],
-    lightSurfaceHueRange: [62, 92],
-    darkSurfaceChroma: [10, 18],
-    lightSurfaceChroma: [12, 20],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [5, 6],
-    darkAccentTone: [55, 59],
+    id: 'vividGlassDuo',
+    categoryStrategy: 'duoAccent',
+    surfaceMode: 'vividGlass',
+    visualFamily: 'duo',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [48, 74],
+    lightSurfaceChroma: [14, 24],
+    darkGroupedTone: [18, 25],
+    darkCardGap: [-10, -7],
+    lightGroupedTone: [88, 93],
+    lightCardGap: [5, 7],
+    darkAccentTone: [54, 59],
     lightAccentTone: [28, 40],
-    accentChroma: [48, 74],
-    categoryChroma: [44, 66],
+    accentChroma: [62, 92],
+    categoryChroma: [54, 82],
     darkCategoryTone: [58, 61],
-    lightCategoryTone: [31, 40],
-    harmonizeWeight: 0.85,
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.55,
   },
-  // 5. 深邃宝石 / Midnight & Plum 高对比深主色
+  // 7. OLED 纯黑 + 杂志感 6+3 焦点跳色
   {
-    id: 'deepJewel',
-    categoryStrategy: 'semantic',
-    darkSurfaceChroma: [16, 26],
-    lightSurfaceChroma: [10, 18],
-    darkGroupedTone: [4, 8],
-    darkCardGap: [7, 8],
-    lightGroupedTone: [92, 95],
+    id: 'oledFocal',
+    categoryStrategy: 'focalPop',
+    surfaceMode: 'oledBlack',
+    visualFamily: 'focal',
+    surfaceHueRelation: 'neutral',
+    darkSurfaceChroma: [0, 3],
+    lightSurfaceChroma: [0, 3],
+    darkGroupedTone: [0, 2],
+    darkCardGap: [8, 10],
+    lightGroupedTone: [98, 100],
+    lightCardGap: [-3, -2],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [34, 43],
+    accentChroma: [68, 94],
+    categoryChroma: [54, 82],
+    darkCategoryTone: [57, 61],
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.45,
+  },
+  // 8. 石板灰底 + 6+3 克制焦点色
+  {
+    id: 'slateFocal',
+    categoryStrategy: 'focalPop',
+    surfaceMode: 'softNeutral',
+    visualFamily: 'focal',
+    surfaceHueRelation: 'neutral',
+    darkSurfaceChroma: [3, 8],
+    lightSurfaceChroma: [2, 7],
+    darkGroupedTone: [7, 11],
+    darkCardGap: [5, 6],
+    lightGroupedTone: [91, 95],
     lightCardGap: [4, 6],
     darkAccentTone: [55, 59],
-    lightAccentTone: [24, 36],
-    accentChroma: [54, 84],
-    categoryChroma: [52, 78],
+    lightAccentTone: [32, 42],
+    accentChroma: [62, 88],
+    categoryChroma: [48, 76],
     darkCategoryTone: [58, 61],
-    lightCategoryTone: [28, 39],
-    harmonizeWeight: 0.65,
-  },
-  // 6. 东京霓虹 / Tokyo Night 深蓝紫靛底 + 霓虹高亮分类色
-  {
-    id: 'tokyoNeon',
-    categoryStrategy: 'semantic',
-    seedHueRange: [220, 295],
-    darkSurfaceHueRange: [250, 274],
-    lightSurfaceHueRange: [228, 252],
-    darkSurfaceChroma: [16, 24],
-    lightSurfaceChroma: [8, 14],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [7, 7],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [5, 6],
-    darkAccentTone: [56, 59],
-    lightAccentTone: [32, 43],
-    accentChroma: [68, 94],
-    categoryChroma: [62, 88],
-    darkCategoryTone: [59, 61],
-    lightCategoryTone: [33, 42],
+    lightCategoryTone: [31, 42],
     harmonizeWeight: 0.5,
   },
-  // 7. 和风森林 / Everforest 苔藓暗绿/岩灰底 + 低饱和自然矿物色
+  // 9. 中暗有色底 + 6+3 跳色
   {
-    id: 'everforestMoss',
-    categoryStrategy: 'semanticWarm',
-    seedHueRange: [110, 168],
-    darkSurfaceHueRange: [125, 158],
-    lightSurfaceHueRange: [130, 162],
-    darkSurfaceChroma: [8, 15],
-    lightSurfaceChroma: [9, 16],
-    darkGroupedTone: [6, 10],
-    darkCardGap: [6, 6],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [4, 6],
+    id: 'tintedFocal',
+    categoryStrategy: 'focalPop',
+    surfaceMode: 'deepTinted',
+    visualFamily: 'focal',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [15, 27],
+    lightSurfaceChroma: [6, 13],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
     darkAccentTone: [55, 59],
-    lightAccentTone: [30, 40],
-    accentChroma: [38, 58],
-    categoryChroma: [34, 52],
+    lightAccentTone: [31, 41],
+    accentChroma: [60, 88],
+    categoryChroma: [46, 74],
     darkCategoryTone: [58, 61],
-    lightCategoryTone: [33, 41],
-    harmonizeWeight: 0.7,
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.55,
   },
-  // 8. 工业机械 / Nothing 信号风：纯无彩碳灰/钛灰底 + 低彩钛钢金属分类 & 同系信号主色
+  // 10. 工业金属（全色相钛灰/暖铜灰/冷钢灰 + 信号强调）
   {
     id: 'industrialSignal',
     categoryStrategy: 'industrial',
-    darkSurfaceChroma: [0, 2],
-    lightSurfaceChroma: [0, 2],
-    darkGroupedTone: [2, 7],
-    darkCardGap: [7, 8],
+    surfaceMode: 'softNeutral',
+    visualFamily: 'focal',
+    surfaceHueRelation: 'neutral',
+    darkSurfaceChroma: [1, 5],
+    lightSurfaceChroma: [1, 5],
+    darkGroupedTone: [5, 9],
+    darkCardGap: [6, 7],
     lightGroupedTone: [92, 95],
     lightCardGap: [4, 6],
     darkAccentTone: [55, 59],
     lightAccentTone: [34, 44],
-    accentChroma: [72, 96],
-    categoryChroma: [6, 16],
+    accentChroma: [70, 96],
+    categoryChroma: [7, 18],
     darkCategoryTone: [56, 61],
-    lightCategoryTone: [24, 42],
+    lightCategoryTone: [26, 42],
     harmonizeWeight: 0.3,
   },
-  // 9. 邻近色氛围渐变（Itten / Matsuda Analogous，原生红/绿按需领养）
+  // 11. 中暗有色底 + 115° 有限邻近弧
   {
-    id: 'analogousHarmony',
-    categoryStrategy: 'analogous',
-    darkSurfaceChroma: [10, 20],
-    lightSurfaceChroma: [9, 16],
-    darkGroupedTone: [5, 9],
+    id: 'deepTintedArc',
+    categoryStrategy: 'analogousArc',
+    surfaceMode: 'deepTinted',
+    visualFamily: 'arc',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [16, 29],
+    lightSurfaceChroma: [7, 14],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [31, 41],
+    accentChroma: [56, 84],
+    categoryChroma: [46, 76],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [31, 42],
+    harmonizeWeight: 0.7,
+  },
+  // 12. 黑玻璃下沉底 + 有限邻近弧
+  {
+    id: 'recessedArc',
+    categoryStrategy: 'analogousArc',
+    surfaceMode: 'deepRecessed',
+    visualFamily: 'arc',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [18, 32],
+    lightSurfaceChroma: [7, 14],
+    darkGroupedTone: [14, 19],
+    darkCardGap: [-7, -5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 41],
+    accentChroma: [58, 86],
+    categoryChroma: [48, 78],
+    darkCategoryTone: [57, 61],
+    lightCategoryTone: [31, 42],
+    harmonizeWeight: 0.7,
+  },
+  // 13. 淡彩粉雾 + 柔和邻近弧
+  {
+    id: 'pastelMistArc',
+    categoryStrategy: 'analogousArc',
+    surfaceMode: 'tintedMist',
+    visualFamily: 'arc',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [11, 19],
+    lightSurfaceChroma: [8, 15],
+    darkGroupedTone: [7, 12],
+    darkCardGap: [5, 6],
+    lightGroupedTone: [89, 93],
+    lightCardGap: [6, 8],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [33, 42],
+    accentChroma: [42, 68],
+    categoryChroma: [34, 58],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [33, 42],
+    harmonizeWeight: 0.75,
+  },
+  // 14. 中性冷暖纸底 + 反差邻近弧
+  {
+    id: 'contrastArc',
+    categoryStrategy: 'analogousArc',
+    surfaceMode: 'softNeutral',
+    visualFamily: 'arc',
+    surfaceHueRelation: 'contrast',
+    darkSurfaceChroma: [4, 10],
+    lightSurfaceChroma: [3, 8],
+    darkGroupedTone: [6, 10],
     darkCardGap: [6, 7],
     lightGroupedTone: [91, 95],
     lightCardGap: [4, 6],
     darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [54, 84],
-    categoryChroma: [46, 74],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [30, 42],
-    harmonizeWeight: 0.7,
-  },
-  // 10. 三色均衡（Itten Triadic 120°，原生红/绿按需领养）
-  {
-    id: 'triadicBalance',
-    categoryStrategy: 'triadic',
-    darkSurfaceChroma: [10, 18],
-    lightSurfaceChroma: [6, 13],
-    darkGroupedTone: [4, 8],
-    darkCardGap: [7, 8],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [32, 43],
+    lightAccentTone: [31, 41],
     accentChroma: [58, 86],
     categoryChroma: [48, 78],
     darkCategoryTone: [58, 61],
-    lightCategoryTone: [32, 42],
+    lightCategoryTone: [30, 42],
     harmonizeWeight: 0.65,
   },
-  // 11. 分裂互补撞色（Itten Split-Complementary ±150°，原生红/绿按需领养）
+  // 15. 中暗有色底 + Poline 极坐标弧
   {
-    id: 'splitComplementPop',
-    categoryStrategy: 'splitComplementary',
-    darkSurfaceChroma: [10, 20],
-    lightSurfaceChroma: [6, 13],
-    darkGroupedTone: [3, 8],
-    darkCardGap: [7, 8],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [34, 44],
-    accentChroma: [68, 94],
-    categoryChroma: [48, 82],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [32, 42],
-    harmonizeWeight: 0.7,
-  },
-  // 12. 极坐标曲线（Poline 极坐标锚点插值，原生红/绿按需领养）
-  {
-    id: 'polineArc',
+    id: 'polineDeep',
     categoryStrategy: 'poline',
-    darkSurfaceChroma: [10, 20],
-    lightSurfaceChroma: [7, 15],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [91, 95],
-    lightCardGap: [4, 6],
+    surfaceMode: 'deepTinted',
+    visualFamily: 'arc',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [15, 27],
+    lightSurfaceChroma: [7, 14],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
     darkAccentTone: [55, 59],
     lightAccentTone: [30, 42],
     accentChroma: [56, 86],
@@ -2481,153 +2648,229 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     lightCategoryTone: [30, 42],
     harmonizeWeight: 0.7,
   },
-  // 13. 黑/白玻璃鲜艳底（Porter-Duff 黑玻璃压暗 / 白玻璃提亮）
+  // 16. OLED 纯黑 + 120° 三色均衡
   {
-    id: 'vividGlass',
-    categoryStrategy: 'semantic',
-    surfaceMode: 'vividGlass',
-    darkSurfaceChroma: [58, 86],
-    lightSurfaceChroma: [48, 76],
-    darkGroupedTone: [24, 34],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [66, 80],
-    lightCardGap: [4, 6],
-    darkAccentTone: [54, 59],
-    lightAccentTone: [26, 38],
-    accentChroma: [62, 92],
-    categoryChroma: [54, 82],
+    id: 'oledTriad',
+    categoryStrategy: 'triadic',
+    surfaceMode: 'oledBlack',
+    visualFamily: 'triad',
+    surfaceHueRelation: 'neutral',
+    darkSurfaceChroma: [0, 4],
+    lightSurfaceChroma: [0, 3],
+    darkGroupedTone: [0, 2],
+    darkCardGap: [8, 10],
+    lightGroupedTone: [98, 100],
+    lightCardGap: [-3, -2],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [33, 43],
+    accentChroma: [62, 90],
+    categoryChroma: [56, 84],
     darkCategoryTone: [58, 61],
     lightCategoryTone: [32, 42],
     harmonizeWeight: 0.6,
   },
-  // 14. 冷暖对冲 / 电影调色（Teal & Orange / Warm-Cool Split，原生红/绿按需领养）
+  // 17. 中暗有色底 + ±150° 分裂互补
   {
-    id: 'warmCoolSplit',
-    categoryStrategy: 'warmCool',
-    darkSurfaceChroma: [12, 22],
-    lightSurfaceChroma: [9, 16],
-    darkGroupedTone: [4, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [4, 6],
+    id: 'deepSplit',
+    categoryStrategy: 'splitComplementary',
+    surfaceMode: 'deepTinted',
+    visualFamily: 'triad',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [16, 28],
+    lightSurfaceChroma: [7, 13],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
     darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [60, 90],
-    categoryChroma: [46, 78],
+    lightAccentTone: [33, 43],
+    accentChroma: [64, 90],
+    categoryChroma: [50, 82],
     darkCategoryTone: [58, 61],
-    lightCategoryTone: [31, 41],
-    harmonizeWeight: 0.6,
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.65,
   },
-  // 15. 玫瑰松 / 暗莓果（Rosé Pine & Berry Cream）
+  // 18. 黑玻璃下沉底 + 四色矩形
   {
-    id: 'rosePine',
-    categoryStrategy: 'semantic',
-    seedHueRange: [315, 355],
-    darkSurfaceHueRange: [305, 345],
-    lightSurfaceHueRange: [325, 358],
-    darkSurfaceChroma: [12, 22],
-    lightSurfaceChroma: [8, 15],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 5],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [46, 72],
-    categoryChroma: [38, 60],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [33, 42],
-    harmonizeWeight: 0.78,
-  },
-  // 16. 极简白纸 / 建筑蓝图（浅色纯白底+淡灰卡，深色深墨蓝板）
-  {
-    id: 'paperBlueprint',
-    categoryStrategy: 'blueprint',
-    surfaceMode: 'whitePageInverted',
-    seedHueRange: [215, 255],
-    darkSurfaceHueRange: [222, 248],
-    lightSurfaceHueRange: [215, 245],
-    darkSurfaceChroma: [10, 18],
-    lightSurfaceChroma: [4, 9],
-    darkGroupedTone: [4, 8],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [99, 100],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [60, 88],
-    categoryChroma: [20, 36],
-    darkCategoryTone: [57, 61],
-    lightCategoryTone: [28, 42],
-    harmonizeWeight: 0.5,
-  },
-  // 17. 纯色相单色阶（带鲜明色相情绪的单色层次，原生红/绿按需领养）
-  {
-    id: 'chromaticMono',
-    categoryStrategy: 'chromaticMono',
-    darkSurfaceChroma: [8, 16],
-    lightSurfaceChroma: [6, 12],
-    darkGroupedTone: [4, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [58, 88],
-    categoryChroma: [36, 72],
-    darkCategoryTone: [57, 61],
-    lightCategoryTone: [28, 43],
-    harmonizeWeight: 0.5,
-  },
-  // 18. 四色矩形均衡（Itten Tetradic 0°/60°/180°/240°，原生红/绿按需领养）
-  {
-    id: 'tetradicHarmony',
+    id: 'recessedTetrad',
     categoryStrategy: 'tetradic',
-    darkSurfaceChroma: [10, 18],
-    lightSurfaceChroma: [7, 14],
-    darkGroupedTone: [4, 9],
-    darkCardGap: [6, 8],
-    lightGroupedTone: [91, 95],
-    lightCardGap: [4, 6],
+    surfaceMode: 'deepRecessed',
+    visualFamily: 'triad',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [18, 30],
+    lightSurfaceChroma: [7, 13],
+    darkGroupedTone: [14, 19],
+    darkCardGap: [-7, -5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
     darkAccentTone: [55, 59],
     lightAccentTone: [32, 43],
     accentChroma: [58, 88],
     categoryChroma: [48, 80],
-    darkCategoryTone: [58, 61],
+    darkCategoryTone: [57, 61],
     lightCategoryTone: [31, 42],
     harmonizeWeight: 0.65,
   },
-  // 19. 猛男粉 / 芭比糖果（高彩粉玻璃底 + 热粉单色阶）
+  // 19. 淡彩雾底 + 柔和分裂互补
   {
-    id: 'bubblegumPink',
-    categoryStrategy: 'chromaticMono',
-    surfaceMode: 'vividGlass',
-    seedHueRange: [338, 358],
-    darkSurfaceChroma: [52, 78],
-    lightSurfaceChroma: [46, 72],
-    darkGroupedTone: [22, 32],
+    id: 'mistSplit',
+    categoryStrategy: 'splitComplementary',
+    surfaceMode: 'tintedMist',
+    visualFamily: 'triad',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [11, 19],
+    lightSurfaceChroma: [8, 14],
+    darkGroupedTone: [7, 12],
+    darkCardGap: [5, 6],
+    lightGroupedTone: [89, 93],
+    lightCardGap: [6, 8],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [33, 43],
+    accentChroma: [52, 78],
+    categoryChroma: [42, 70],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.7,
+  },
+  // 20. 电影冷暖对冲（中暗有色反差底）
+  {
+    id: 'warmCoolCinema',
+    categoryStrategy: 'warmCool',
+    surfaceMode: 'deepTinted',
+    visualFamily: 'triad',
+    surfaceHueRelation: 'contrast',
+    darkSurfaceChroma: [16, 28],
+    lightSurfaceChroma: [7, 14],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
+    accentChroma: [60, 90],
+    categoryChroma: [48, 78],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [31, 41],
+    harmonizeWeight: 0.6,
+  },
+  // 21. 温润灰纸 + 冷暖分裂
+  {
+    id: 'warmCoolPaper',
+    categoryStrategy: 'warmCool',
+    surfaceMode: 'softNeutral',
+    visualFamily: 'triad',
+    surfaceHueRelation: 'contrast',
+    darkSurfaceChroma: [4, 10],
+    lightSurfaceChroma: [3, 8],
+    darkGroupedTone: [6, 10],
     darkCardGap: [6, 7],
-    lightGroupedTone: [70, 82],
+    lightGroupedTone: [91, 95],
     lightCardGap: [4, 6],
     darkAccentTone: [55, 59],
     lightAccentTone: [30, 42],
-    accentChroma: [62, 88],
-    categoryChroma: [56, 86],
+    accentChroma: [56, 86],
+    categoryChroma: [44, 74],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [31, 41],
+    harmonizeWeight: 0.6,
+  },
+  // 22. OLED 纯黑 + 鲜明单色阶（全色相自由）
+  {
+    id: 'oledMono',
+    categoryStrategy: 'chromaticMono',
+    surfaceMode: 'oledBlack',
+    visualFamily: 'mono',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [0, 4],
+    lightSurfaceChroma: [0, 3],
+    darkGroupedTone: [0, 2],
+    darkCardGap: [8, 10],
+    lightGroupedTone: [98, 100],
+    lightCardGap: [-3, -2],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
+    accentChroma: [60, 90],
+    categoryChroma: [48, 82],
     darkCategoryTone: [57, 61],
-    lightCategoryTone: [30, 44],
+    lightCategoryTone: [29, 43],
     harmonizeWeight: 0.5,
   },
-  // 20. 鲜艳玻璃单色（全色环高彩黑/白玻璃底 + 同色单色阶）
+  // 23. 深邃丝绒单色（黑玻璃下沉底 + 全色相单色阶）
+  {
+    id: 'deepVelvetMono',
+    categoryStrategy: 'chromaticMono',
+    surfaceMode: 'deepRecessed',
+    visualFamily: 'mono',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [18, 30],
+    lightSurfaceChroma: [7, 13],
+    darkGroupedTone: [14, 19],
+    darkCardGap: [-7, -5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
+    accentChroma: [52, 82],
+    categoryChroma: [40, 74],
+    darkCategoryTone: [57, 61],
+    lightCategoryTone: [29, 43],
+    harmonizeWeight: 0.5,
+  },
+  // 24. 淡彩粉雾单色（全色相马卡龙/矿物单色阶）
+  {
+    id: 'mistPastelMono',
+    categoryStrategy: 'chromaticMono',
+    surfaceMode: 'tintedMist',
+    visualFamily: 'mono',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [11, 19],
+    lightSurfaceChroma: [8, 14],
+    darkGroupedTone: [7, 12],
+    darkCardGap: [5, 6],
+    lightGroupedTone: [89, 93],
+    lightCardGap: [6, 8],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
+    accentChroma: [42, 68],
+    categoryChroma: [32, 58],
+    darkCategoryTone: [58, 61],
+    lightCategoryTone: [30, 42],
+    harmonizeWeight: 0.5,
+  },
+  // 25. 瑞士海报反色单色（白纸冷灰卡 + 饱和单色阶）
+  {
+    id: 'swissPosterMono',
+    categoryStrategy: 'chromaticMono',
+    surfaceMode: 'whitePageInverted',
+    visualFamily: 'mono',
+    surfaceHueRelation: 'neutral',
+    darkSurfaceChroma: [2, 6],
+    lightSurfaceChroma: [1, 4],
+    darkGroupedTone: [2, 5],
+    darkCardGap: [7, 9],
+    lightGroupedTone: [99, 100],
+    lightCardGap: [-3, -2],
+    darkAccentTone: [55, 59],
+    lightAccentTone: [30, 42],
+    accentChroma: [62, 90],
+    categoryChroma: [56, 86],
+    darkCategoryTone: [57, 61],
+    lightCategoryTone: [28, 42],
+    harmonizeWeight: 0.5,
+  },
+  // 26. 鲜艳玻璃单色（全色环黑玻璃底 + 轻霜白底 + 同色单色阶）
   {
     id: 'vividMonoGlass',
     categoryStrategy: 'chromaticMono',
     surfaceMode: 'vividGlass',
-    darkSurfaceChroma: [54, 82],
-    lightSurfaceChroma: [44, 72],
-    darkGroupedTone: [22, 32],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [68, 82],
-    lightCardGap: [4, 6],
+    visualFamily: 'mono',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [48, 76],
+    lightSurfaceChroma: [14, 24],
+    darkGroupedTone: [18, 25],
+    darkCardGap: [-10, -7],
+    lightGroupedTone: [88, 93],
+    lightCardGap: [5, 7],
     darkAccentTone: [54, 59],
     lightAccentTone: [28, 42],
     accentChroma: [60, 90],
@@ -2636,266 +2879,121 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     lightCategoryTone: [30, 43],
     harmonizeWeight: 0.5,
   },
-  // 21. 瑞士海报高纯单色（极简纯白/OLED极暗底 + 饱和单色阶）
+  // 27. 极简白纸 / 工程蓝图（全冷色系自由方位，白纸灰卡）
   {
-    id: 'swissPoster',
-    categoryStrategy: 'chromaticMono',
+    id: 'paperBlueprint',
+    categoryStrategy: 'blueprint',
     surfaceMode: 'whitePageInverted',
-    darkSurfaceChroma: [2, 6],
-    lightSurfaceChroma: [2, 6],
-    darkGroupedTone: [1, 4],
-    darkCardGap: [7, 9],
+    visualFamily: 'mono',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [10, 18],
+    lightSurfaceChroma: [3, 7],
+    darkGroupedTone: [4, 8],
+    darkCardGap: [6, 7],
     lightGroupedTone: [99, 100],
-    lightCardGap: [4, 6],
+    lightCardGap: [-3, -2],
     darkAccentTone: [55, 59],
     lightAccentTone: [30, 42],
-    accentChroma: [62, 90],
-    categoryChroma: [58, 86],
+    accentChroma: [60, 88],
+    categoryChroma: [22, 40],
     darkCategoryTone: [57, 61],
     lightCategoryTone: [28, 42],
     harmonizeWeight: 0.5,
   },
-  // 22. 抹茶奶油单色（苔藓绿/暖燕麦浅底 + 柔和抹茶单色阶）
-  {
-    id: 'matchaCream',
-    categoryStrategy: 'chromaticMono',
-    seedHueRange: [138, 162],
-    darkSurfaceHueRange: [132, 158],
-    lightSurfaceHueRange: [148, 182],
-    darkSurfaceChroma: [10, 16],
-    lightSurfaceChroma: [6, 12],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [30, 41],
-    accentChroma: [36, 56],
-    categoryChroma: [32, 54],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [31, 42],
-    harmonizeWeight: 0.5,
-  },
-  // 23. 薰衣草紫雾单色（柔紫底 + 薰衣草/丁香紫单色阶）
-  {
-    id: 'lavenderHaze',
-    categoryStrategy: 'chromaticMono',
-    seedHueRange: [275, 315],
-    darkSurfaceHueRange: [275, 310],
-    lightSurfaceHueRange: [280, 315],
-    darkSurfaceChroma: [12, 20],
-    lightSurfaceChroma: [10, 16],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [38, 62],
-    categoryChroma: [34, 58],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [30, 42],
-    harmonizeWeight: 0.5,
-  },
-  // 24. 180° 互补撞色双色（Itten Complementary 0°/180°，原生红/绿按需领养）
-  {
-    id: 'complementaryDuo',
-    categoryStrategy: 'complementary',
-    darkSurfaceChroma: [10, 18],
-    lightSurfaceChroma: [6, 13],
-    darkGroupedTone: [4, 8],
-    darkCardGap: [7, 8],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [32, 43],
-    accentChroma: [60, 88],
-    categoryChroma: [50, 80],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [31, 42],
-    harmonizeWeight: 0.6,
-  },
-  // 25. OLED 纯黑霓虹双色（纯黑底 + 180° 高对比霓虹双色）
-  {
-    id: 'oledDuoPop',
-    categoryStrategy: 'complementary',
-    darkSurfaceChroma: [0, 3],
-    lightSurfaceChroma: [0, 4],
-    darkGroupedTone: [0, 1],
-    darkCardGap: [8, 10],
-    lightGroupedTone: [94, 96],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [34, 44],
-    accentChroma: [68, 94],
-    categoryChroma: [64, 90],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [33, 42],
-    harmonizeWeight: 0.4,
-  },
-  // 26. 赛博朋克（深靛紫暗房 + 霓虹品红/电光青/紫外/激光绿世界观）
+  // 28. 赛博夜城（4 簇特调：品红 / 电青 / 紫外 / 激光绿 + 整组旋转）
   {
     id: 'cyberpunkNeon',
     categoryStrategy: 'curated',
-    heroHues: [334, 208, 254, 148],
+    surfaceMode: 'deepRecessed',
+    visualFamily: 'curated',
+    surfaceHueRelation: 'same',
+    heroHues: [332, 202, 264, 142],
     curatedHues: {
-      blue: 254,
-      green: 148,
-      orange: 42,
-      purple: 334,
-      red: 18,
-      cyan: 208,
-      indigo: 292,
-      teal: 184,
-      yellow: 86,
+      blue: 202,
+      green: 142,
+      orange: 332,
+      purple: 264,
+      red: 342,
+      cyan: 194,
+      indigo: 274,
+      teal: 162,
+      yellow: 320,
     },
-    darkSurfaceHueRange: [276, 304],
-    lightSurfaceHueRange: [192, 224],
-    darkSurfaceChroma: [18, 28],
-    lightSurfaceChroma: [8, 15],
-    darkGroupedTone: [3, 6],
-    darkCardGap: [7, 8],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [5, 6],
+    darkSurfaceHueRange: [268, 304],
+    lightSurfaceHueRange: [194, 232],
+    darkSurfaceChroma: [18, 30],
+    lightSurfaceChroma: [7, 13],
+    darkGroupedTone: [14, 19],
+    darkCardGap: [-7, -5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
     darkAccentTone: [56, 59],
     lightAccentTone: [32, 43],
     accentChroma: [70, 94],
-    categoryChroma: [66, 90],
-    darkCategoryTone: [59, 61],
+    categoryChroma: [64, 88],
+    darkCategoryTone: [58, 61],
     lightCategoryTone: [33, 42],
     harmonizeWeight: 0.5,
   },
-  // 27. 蒸汽波（粉紫暮色底 + 粉彩霓虹洋红/薄荷青/落日橙）
+  // 29. 敦煌岩彩（4 簇矿物色：朱砂 / 青金石 / 石绿 / 赭黄 + 整组旋转）
   {
-    id: 'vaporwaveDream',
+    id: 'dunhuangMineral',
     categoryStrategy: 'curated',
-    heroHues: [322, 198, 286, 42],
-    curatedHues: {
-      blue: 244,
-      green: 162,
-      orange: 42,
-      purple: 322,
-      red: 18,
-      cyan: 198,
-      indigo: 286,
-      teal: 178,
-      yellow: 76,
-    },
-    darkSurfaceHueRange: [288, 320],
-    lightSurfaceHueRange: [300, 335],
-    darkSurfaceChroma: [16, 26],
-    lightSurfaceChroma: [10, 18],
-    darkGroupedTone: [5, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 5],
-    darkAccentTone: [56, 59],
-    lightAccentTone: [33, 43],
-    accentChroma: [52, 74],
-    categoryChroma: [46, 68],
-    darkCategoryTone: [59, 61],
-    lightCategoryTone: [34, 42],
-    harmonizeWeight: 0.6,
-  },
-  // 28. 复古胶片 / Kodachrome（暖棕暗房 + 柯达橙红/青绿/钴蓝胶片色调）
-  {
-    id: 'filmKodachrome',
-    categoryStrategy: 'curated',
-    heroHues: [52, 188, 26, 248],
+    surfaceMode: 'tintedMist',
+    visualFamily: 'curated',
+    surfaceHueRelation: 'same',
+    heroHues: [248, 156, 58, 24],
     curatedHues: {
       blue: 248,
-      green: 150,
-      orange: 52,
-      purple: 330,
-      red: 26,
-      cyan: 218,
-      indigo: 276,
-      teal: 188,
-      yellow: 78,
+      green: 156,
+      orange: 58,
+      purple: 24,
+      red: 34,
+      cyan: 226,
+      indigo: 262,
+      teal: 168,
+      yellow: 72,
     },
-    darkSurfaceHueRange: [45, 72],
-    lightSurfaceHueRange: [65, 88],
-    darkSurfaceChroma: [6, 12],
-    lightSurfaceChroma: [10, 16],
-    darkGroupedTone: [4, 7],
-    darkCardGap: [6, 8],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [5, 6],
+    darkSurfaceHueRange: [38, 68],
+    lightSurfaceHueRange: [36, 62],
+    darkSurfaceChroma: [11, 19],
+    lightSurfaceChroma: [8, 14],
+    darkGroupedTone: [7, 12],
+    darkCardGap: [5, 6],
+    lightGroupedTone: [89, 93],
+    lightCardGap: [6, 8],
     darkAccentTone: [55, 59],
-    lightAccentTone: [28, 40],
-    accentChroma: [46, 66],
+    lightAccentTone: [29, 40],
+    accentChroma: [46, 68],
     categoryChroma: [40, 62],
     darkCategoryTone: [58, 61],
     lightCategoryTone: [30, 40],
     harmonizeWeight: 0.6,
   },
-  // 29. 敦煌岩彩（温润泥纸底 + 青金石蓝/石绿/朱砂红/赭黄矿物色）
+  // 30. 极光非均匀多簇（覆盖 ~240° 扇区 + 留白区，告别全圆 9 色均分彩虹）
   {
-    id: 'dunhuangMineral',
-    categoryStrategy: 'curated',
-    heroHues: [246, 152, 56, 27],
-    curatedHues: {
-      blue: 246,
-      green: 152,
-      orange: 56,
-      purple: 326,
-      red: 27,
-      cyan: 212,
-      indigo: 270,
-      teal: 182,
-      yellow: 82,
-    },
-    darkSurfaceHueRange: [42, 68],
-    lightSurfaceHueRange: [28, 54],
-    darkSurfaceChroma: [10, 18],
-    lightSurfaceChroma: [12, 20],
-    darkGroupedTone: [5, 8],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [91, 94],
-    lightCardGap: [5, 6],
+    id: 'auroraMulti',
+    categoryStrategy: 'multiCluster',
+    surfaceMode: 'deepTinted',
+    visualFamily: 'multi',
+    surfaceHueRelation: 'same',
+    darkSurfaceChroma: [16, 28],
+    lightSurfaceChroma: [7, 13],
+    darkGroupedTone: [10, 13],
+    darkCardGap: [4, 5],
+    lightGroupedTone: [90, 94],
+    lightCardGap: [5, 7],
     darkAccentTone: [55, 59],
-    lightAccentTone: [28, 40],
-    accentChroma: [44, 64],
-    categoryChroma: [38, 58],
+    lightAccentTone: [32, 42],
+    accentChroma: [60, 88],
+    categoryChroma: [52, 82],
     darkCategoryTone: [58, 61],
-    lightCategoryTone: [30, 40],
-    harmonizeWeight: 0.6,
-  },
-  // 30. Solarized 护眼经典（深海青蓝底 / 暖米白纸底 + 经典八色）
-  {
-    id: 'solarizedClassic',
-    categoryStrategy: 'curated',
-    heroHues: [248, 196, 46, 334],
-    curatedHues: {
-      blue: 248,
-      green: 128,
-      orange: 46,
-      purple: 334,
-      red: 22,
-      cyan: 196,
-      indigo: 278,
-      teal: 176,
-      yellow: 80,
-    },
-    darkSurfaceHueRange: [212, 224],
-    lightSurfaceHueRange: [78, 88],
-    darkSurfaceChroma: [16, 22],
-    lightSurfaceChroma: [14, 20],
-    darkGroupedTone: [6, 9],
-    darkCardGap: [6, 7],
-    lightGroupedTone: [92, 95],
-    lightCardGap: [4, 6],
-    darkAccentTone: [55, 59],
-    lightAccentTone: [30, 42],
-    accentChroma: [50, 70],
-    categoryChroma: [46, 66],
-    darkCategoryTone: [58, 61],
-    lightCategoryTone: [32, 41],
-    harmonizeWeight: 0.5,
+    lightCategoryTone: [32, 42],
+    harmonizeWeight: 0.55,
   },
 ];
 
-// 四色矩形、互补双色、纯单色阶、蓝图与冷暖对冲的 9 槽分布表
+// 四色矩形、互补双色、纯单色阶、蓝图、冷暖对冲、双极与有限弧的 9 槽分布表
 const TETRADIC_LEG_ORDER = [0, 2, 1, 3, 0, 2, 1, 3, 2] as const;
 const TETRADIC_ANGLES = [0, 60, 180, 240] as const;
 const TETRADIC_SPREADS = [0, -7, 7, -9, 9, 5, -5, 10, -4] as const;
@@ -2903,13 +3001,22 @@ const COMPLEMENTARY_LEG_ORDER = [0, 1, 0, 1, 0, 1, 0, 1, 1] as const;
 const COMPLEMENTARY_SPREADS = [0, 0, -14, 14, 14, -14, -7, 7, 22] as const;
 const CHROMATIC_MONO_HUE_SLOTS = [-14, 14, -7, 7, -18, 18, -3, 3, 11] as const;
 const CHROMATIC_MONO_CHROMA_MULT = [1.15, 0.72, 0.96, 0.58, 0.88, 0.48, 1.06, 0.64, 0.82] as const;
-const BLUEPRINT_HUE_SLOTS = [232, 206, 250, 218, 240, 198, 258, 224, 210] as const;
+const BLUEPRINT_OFFSET_SLOTS = [0, -24, 20, -12, 10, -30, 28, -6, 16] as const;
 const WARM_COOL_MASK = [0, 1, 0, 0, 0, 1, 0, 1, 0] as const;
 const WARM_COOL_OFFSETS = [0, -10, 18, -16, 10, 14, 28, -20, -26] as const;
+const DUO_ACCENT_MASK = [0, 1, 0, 1, 0, 1, 0, 1, 0] as const;
+const DUO_ACCENT_SPREADS = [0, 0, -15, 13, 15, -13, -7, 7, 20] as const;
+const FOCAL_POP_SLOTS = new Set<number>([0, 1, 4]);
+const FOCAL_ANCHOR_OFFSETS = [0, 0, -16, 12, 0, -8, 18, -22, 6] as const;
+const FOCAL_POP_OFFSETS: Record<number, number> = { 0: 0, 1: 28, 4: -24 };
+const ANALOGOUS_ARC_POSITIONS = [0.0, 0.74, 0.34, 0.98, 0.16, 0.56, 0.86, 0.45, 0.24] as const;
+const MULTI_CLUSTER_OFFSETS = [0, 148, 72, 232, 24, 174, 96, 212, 48] as const;
 
 let moodBag: RollMoodProfile[] = [];
 let lastMoodId: string | null = null;
-let lastSeedHue: number | null = null;
+const recentVisualFamilies: RollVisualFamily[] = [];
+const recentSurfaceModes: RollSurfaceMode[] = [];
+const recentSeedHues: number[] = [];
 const recentRollNames: string[] = [];
 
 // 12 个 HCT 色相区间的英文色彩词（名如其色，零与氛围词重名）
@@ -2930,36 +3037,36 @@ const HUE_COLOR_WORDS: ReadonlyArray<{ maxHue: number; words: readonly string[] 
 
 // 30 套风格原型对应的英文材质/氛围词
 const MOOD_ATMOSPHERE_WORDS: Record<string, readonly string[]> = {
-  oledVivid: ['Obsidian', 'Carbon', 'Onyx', 'Void', 'Eclipse', 'Noir'],
-  morandiMist: ['Mist', 'Haze', 'Fog', 'Cloud', 'Ash', 'Linen'],
-  catppuccinPastel: ['Cream', 'Velvet', 'Latte', 'Mocha', 'Silk', 'Sorbet'],
-  vintagePaper: ['Paper', 'Parchment', 'Folio', 'Sepia', 'Vellum', 'Grain'],
-  deepJewel: ['Velvet', 'Nocturne', 'Crown', 'Vault', 'Depths', 'Prism'],
-  tokyoNeon: ['Neon', 'Pulse', 'Night', 'Cyber', 'Spark', 'Horizon'],
-  everforestMoss: ['Forest', 'Canopy', 'Grove', 'Timber', 'Meadow', 'Dew'],
-  industrialSignal: ['Signal', 'Graphite', 'Alloy', 'Chassis', 'Titanium', 'Mono'],
-  analogousHarmony: ['Drift', 'Tide', 'Breeze', 'Flow', 'Wave', 'Aura'],
-  triadicBalance: ['Triad', 'Chord', 'Facet', 'Mosaic', 'Spectrum', 'Balance'],
-  splitComplementPop: ['Contrast', 'Pop', 'Flare', 'Clash', 'Edge', 'Vivid'],
-  polineArc: ['Arc', 'Curve', 'Orbit', 'Gradient', 'Ribbon', 'Sweep'],
-  vividGlass: ['Glass', 'Crystal', 'Lens', 'Glaze', 'Quartz', 'Sheen'],
-  warmCoolSplit: ['Cinema', 'Dusk', 'Solstice', 'Horizon', 'Mirage', 'Split'],
-  rosePine: ['Dawn', 'Petal', 'Bloom', 'Twilight', 'Dust', 'Whisper'],
-  paperBlueprint: ['Blueprint', 'Draft', 'Grid', 'Ink', 'Canvas', 'Studio'],
-  chromaticMono: ['Tone', 'Shade', 'Study', 'Tint', 'Monolith', 'Wash'],
-  tetradicHarmony: ['Quartet', 'Matrix', 'Weave', 'Tile', 'Harmony', 'Prism'],
-  bubblegumPink: ['Bubblegum', 'Sakura', 'Flamingo', 'Candy', 'Sugar', 'Macaron'],
-  vividMonoGlass: ['Soda', 'Syrup', 'Jelly', 'Luster', 'Lucite', 'Enamel'],
-  swissPoster: ['Poster', 'Swiss', 'Print', 'Press', 'Bauhaus', 'Type'],
-  matchaCream: ['Matcha', 'Sencha', 'Kyoto', 'Teahouse', 'Oat', 'Ceramic'],
-  lavenderHaze: ['Lilac', 'Wisteria', 'Lavender', 'Heather', 'Plume', 'Dream'],
-  complementaryDuo: ['Duotone', 'Duo', 'Switch', 'Axis', 'Counter', 'Mirror'],
-  oledDuoPop: ['Bolt', 'Laser', 'Voltage', 'Surge', 'Overdrive', 'Flash'],
+  oledDuo: ['Obsidian', 'Onyx', 'Duo', 'Void', 'Eclipse', 'Noir'],
+  deepTintedDuo: ['Velvet', 'Depths', 'Duotone', 'Dusk', 'Vault', 'Twin'],
+  recessedContrastDuo: ['Shadow', 'Abyss', 'Mirror', 'Counter', 'Prism', 'Shift'],
+  mistPaperDuo: ['Mist', 'Linen', 'Haze', 'Chalk', 'Cloud', 'Soft'],
+  neutralPopDuo: ['Slate', 'Graphite', 'Switch', 'Axis', 'Stone', 'Mono'],
+  vividGlassDuo: ['Glass', 'Crystal', 'Lens', 'Quartz', 'Glaze', 'Sheen'],
+  oledFocal: ['Carbon', 'Spark', 'Accent', 'Flash', 'Beacon', 'Night'],
+  slateFocal: ['Editorial', 'Ink', 'Ash', 'Pebble', 'Spot', 'Focus'],
+  tintedFocal: ['Nocturne', 'Flare', 'Crown', 'Ember', 'Pulse', 'Depths'],
+  industrialSignal: ['Signal', 'Titanium', 'Alloy', 'Chassis', 'Grid', 'Steel'],
+  deepTintedArc: ['Tide', 'Drift', 'Lagoon', 'Horizon', 'Flow', 'Wave'],
+  recessedArc: ['Curve', 'Trench', 'Orbit', 'Gradient', 'Sweep', 'Aura'],
+  pastelMistArc: ['Dew', 'Silk', 'Sorbet', 'Morning', 'Breeze', 'Petal'],
+  contrastArc: ['Folio', 'Vellum', 'Parchment', 'Draft', 'Canvas', 'Print'],
+  polineDeep: ['Arc', 'Ribbon', 'Spline', 'Chord', 'Vector', 'Trace'],
+  oledTriad: ['Triad', 'Facet', 'Mosaic', 'Bolt', 'Laser', 'Overdrive'],
+  deepSplit: ['Clash', 'Edge', 'Vivid', 'Surge', 'Spectrum', 'Flare'],
+  recessedTetrad: ['Quartet', 'Matrix', 'Tile', 'Weave', 'Lattice', 'Chamber'],
+  mistSplit: ['Bloom', 'Whisper', 'Twilight', 'Pastel', 'Latte', 'Cloud'],
+  warmCoolCinema: ['Cinema', 'Solstice', 'Mirage', 'Split', 'Reel', 'Frame'],
+  warmCoolPaper: ['Sepia', 'Paper', 'Grain', 'Studio', 'Daylight', 'Sand'],
+  oledMono: ['Monolith', 'Shade', 'Pure', 'Tone', 'Carbon', 'Beam'],
+  deepVelvetMono: ['Velvet', 'Plush', 'Wash', 'Tint', 'Chamber', 'Study'],
+  mistPastelMono: ['Macaron', 'Ceramic', 'Cream', 'Cloud', 'Feather', 'Foam'],
+  swissPosterMono: ['Poster', 'Swiss', 'Bauhaus', 'Type', 'Press', 'Print'],
+  vividMonoGlass: ['Lucite', 'Soda', 'Jelly', 'Luster', 'Enamel', 'Syrup'],
+  paperBlueprint: ['Blueprint', 'Grid', 'Draft', 'Arch', 'Metric', 'Plan'],
   cyberpunkNeon: ['Cyberpunk', 'Synth', 'Hyper', 'Circuit', 'Arcade', 'Byte'],
-  vaporwaveDream: ['Vapor', 'Retro', 'Cassette', 'Outrun', 'Palm', 'Synthwave'],
-  filmKodachrome: ['Kodak', 'Film', 'Analog', 'Shutter', 'Frame', 'Reel'],
   dunhuangMineral: ['Mineral', 'Fresco', 'Lacquer', 'Scroll', 'Pigment', 'Kiln'],
-  solarizedClassic: ['Solar', 'Sol', 'Meridian', 'Zenith', 'Equinox', 'Daylight'],
+  auroraMulti: ['Aurora', 'Northern', 'Prism', 'Canopy', 'Meadow', 'Zenith'],
 };
 
 function generateRollThemeName(hue: number, moodId: string): string {
@@ -2995,16 +3102,28 @@ function hueDistance(a: number, b: number): number {
 }
 
 /**
- * 固定色组（curated / 工业 / 蓝图）的整体旋转量，范围 ±28°。
- * 这几类色组表达的是"色组内部的关系"（如赛博朋克的青-品红对），不绑语义锚；
- * 用独立随机量旋转，组内关系不变、整族迁移——按键位 seedHue 推导会因原型自带的
- * seedHueRange 太窄而得到几乎固定的旋转角（实测 blueprint 只有 ±3°）。
+ * 固定色组（curated）的整体旋转量，范围 ±28°。
  */
 function fixedGroupRotation(): number {
   return randomRange(
     -PALETTE_POLICY.roll.fixedGroupRotation,
     PALETTE_POLICY.roll.fixedGroupRotation,
   );
+}
+
+function recordCooldownMood(picked: RollMoodProfile): void {
+  lastMoodId = picked.id;
+  recentVisualFamilies.push(picked.visualFamily);
+  if (recentVisualFamilies.length > 3) recentVisualFamilies.shift();
+  recentSurfaceModes.push(picked.surfaceMode);
+  if (recentSurfaceModes.length > 2) recentSurfaceModes.shift();
+}
+
+function recordSeedHue(hue: number): number {
+  const normalized = normalizeHue(hue);
+  recentSeedHues.push(normalized);
+  if (recentSeedHues.length > 6) recentSeedHues.shift();
+  return normalized;
 }
 
 function drawNextMood(): RollMoodProfile {
@@ -3016,51 +3135,75 @@ function drawNextMood(): RollMoodProfile {
       moodBag[i] = moodBag[j];
       moodBag[j] = tmp;
     }
-    if (lastMoodId && moodBag.length > 1 && moodBag[moodBag.length - 1].id === lastMoodId) {
-      const swapIdx = Math.floor(Math.random() * (moodBag.length - 1));
-      const tmp = moodBag[moodBag.length - 1];
-      moodBag[moodBag.length - 1] = moodBag[swapIdx];
-      moodBag[swapIdx] = tmp;
-    }
   }
-  const picked = moodBag.pop() ?? ROLL_MOODS[0];
-  lastMoodId = picked.id;
+
+  const pickIndex = (predicate: (m: RollMoodProfile) => boolean): number => {
+    for (let i = moodBag.length - 1; i >= 0; i -= 1) {
+      if (predicate(moodBag[i])) return i;
+    }
+    return -1;
+  };
+
+  const lastTwoFamilies = recentVisualFamilies.slice(-2);
+  let idx = pickIndex(
+    (m) =>
+      !recentVisualFamilies.includes(m.visualFamily) &&
+      !recentSurfaceModes.includes(m.surfaceMode),
+  );
+  if (idx < 0) {
+    idx = pickIndex((m) => !lastTwoFamilies.includes(m.visualFamily));
+  }
+  if (idx < 0 && lastMoodId) {
+    idx = pickIndex((m) => m.id !== lastMoodId);
+  }
+  if (idx < 0) idx = moodBag.length - 1;
+
+  const picked = moodBag.splice(idx, 1)[0] ?? ROLL_MOODS[0];
+  recordCooldownMood(picked);
   return picked;
 }
 
 function drawDistinctSeedHue(range?: readonly [number, number]): number {
-  if (range && Math.abs(range[1] - range[0]) < 60) {
-    const picked = normalizeHue(randomRange(range[0], range[1]));
-    lastSeedHue = picked;
-    return picked;
-  }
-
   const span = range ? Math.max(1, Math.abs(range[1] - range[0])) : 360;
-  const minGap = range ? Math.min(28, span * 0.3) : 65;
-  let bestCandidate: number | null = null;
-  let bestDist = -1;
+  const nearGap = range ? Math.min(30, span * 0.35) : 70;
+  const windowGap = range ? Math.min(20, span * 0.22) : 42;
+  const lastTwo = recentSeedHues.slice(-2);
 
-  for (let attempt = 0; attempt < 16; attempt += 1) {
+  let bestCandidate: number | null = null;
+  let bestScore = -1;
+
+  for (let attempt = 0; attempt < 24; attempt += 1) {
     const candidate = range
       ? normalizeHue(randomRange(range[0], range[1]))
       : Math.random() * 360;
-    const dist =
-      lastSeedHue === null ? Infinity : hueDistance(candidate, lastSeedHue);
-    if (dist >= minGap) {
-      lastSeedHue = candidate;
-      return candidate;
+
+    if (recentSeedHues.length === 0) {
+      return recordSeedHue(candidate);
     }
-    if (dist > bestDist) {
-      bestDist = dist;
+
+    const minNear = lastTwo.reduce((m, h) => Math.min(m, hueDistance(candidate, h)), Infinity);
+    const minAll = recentSeedHues.reduce(
+      (m, h) => Math.min(m, hueDistance(candidate, h)),
+      Infinity,
+    );
+
+    if (minNear >= nearGap && minAll >= windowGap) {
+      return recordSeedHue(candidate);
+    }
+
+    const score = minNear * 1.4 + minAll;
+    if (score > bestScore) {
+      bestScore = score;
       bestCandidate = candidate;
     }
   }
 
-  const fallback = range
-    ? (bestCandidate ?? normalizeHue(randomRange(range[0], range[1])))
-    : normalizeHue((lastSeedHue ?? 0) + 137.5);
-  lastSeedHue = fallback;
-  return fallback;
+  const fallback =
+    bestCandidate ??
+    (range
+      ? normalizeHue(randomRange(range[0], range[1]))
+      : normalizeHue((recentSeedHues[recentSeedHues.length - 1] ?? 0) + 137.5));
+  return recordSeedHue(fallback);
 }
 
 interface RawCategoryCandidate {
@@ -3068,58 +3211,6 @@ interface RawCategoryCandidate {
   catChroma: number;
   darkBaseTone: number;
   lightBaseTone: number;
-}
-
-/**
- * 非语义原型在原生生成 9 个分类色候选后，检测其中是否自然出现了红色系或绿色系；
- * 若已存在原生红/绿，直接与目标语义槽（`red` / `green`）交换归位，不破坏原色板和谐度；
- * 若天然缺失，保持原样，绝不强行硬塞外来语义色。
- */
-function adoptNativeRedGreen(
-  rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>>,
-  lockedKeys: ReadonlySet<CategoryKey>,
-): Set<AdoptableSemanticKey> {
-  const adoptedKeys = new Set<AdoptableSemanticKey>();
-  const claimedKeys = new Set<CategoryKey>();
-
-  for (const targetKey of ['red', 'green'] as const) {
-    if (lockedKeys.has(targetKey) || !rawCandidates[targetKey]) continue;
-
-    const band = NATIVE_ADOPT_BANDS[targetKey];
-    let bestKey: CategoryKey | null = null;
-    let bestDist = Infinity;
-
-    for (const key of CATEGORY_KEYS) {
-      if (lockedKeys.has(key) || claimedKeys.has(key)) continue;
-      const cand = rawCandidates[key];
-      if (!cand || cand.catChroma < band.minChroma) continue;
-
-      const hue = normalizeHue(cand.targetHue);
-      if (hue < band.min || hue > band.max) continue;
-
-      const effectiveDist = hueDistance(hue, band.center) - (key === targetKey ? 4 : 0);
-      if (effectiveDist < bestDist) {
-        bestDist = effectiveDist;
-        bestKey = key;
-      }
-    }
-
-    if (!bestKey) continue;
-
-    if (bestKey !== targetKey) {
-      const targetCand = rawCandidates[targetKey];
-      const bestCand = rawCandidates[bestKey];
-      if (targetCand && bestCand) {
-        rawCandidates[targetKey] = bestCand;
-        rawCandidates[bestKey] = targetCand;
-      }
-    }
-
-    adoptedKeys.add(targetKey);
-    claimedKeys.add(targetKey);
-  }
-
-  return adoptedKeys;
 }
 
 /**
@@ -3143,31 +3234,17 @@ function pickAccentFromCandidates(
     };
   }
 
-  if (
-    mood.categoryStrategy === 'semantic' ||
-    mood.categoryStrategy === 'semanticWarm'
-  ) {
-    let targetHue = normalizeHue(seedHue);
-    if (targetHue >= 14 && targetHue <= 30) {
-      targetHue = targetHue < 22 ? 8 : 34;
-    } else if (targetHue >= 88 && targetHue <= 114) {
-      targetHue = targetHue < 101 ? 78 : 124;
-    }
-    return {
-      hue: normalizeHue(targetHue),
-      chroma: clamp(seedChroma * 0.6 + baseStyleChroma * 0.4, 32, 92),
-    };
-  }
-
-  const minChroma = 26;
+  const minChroma = 28;
   const maxChroma = 92;
 
   const available = CATEGORY_KEYS
-    .map((key) => {
+    .map((key, idx) => {
       const cand = rawCandidates[key];
-      return cand ? ([key, cand] as const) : null;
+      return cand ? ([key, cand, idx] as const) : null;
     })
-    .filter((entry): entry is readonly [CategoryKey, RawCategoryCandidate] => entry !== null);
+    .filter(
+      (entry): entry is readonly [CategoryKey, RawCategoryCandidate, number] => entry !== null,
+    );
 
   if (available.length === 0) {
     return {
@@ -3176,31 +3253,23 @@ function pickAccentFromCandidates(
     };
   }
 
-  let preferred: ReadonlyArray<readonly [CategoryKey, RawCategoryCandidate]>;
-  if (mood.categoryStrategy === 'curated') {
-    const noRedYellow = available.filter(([k]) => k !== 'red' && k !== 'yellow');
-    preferred = noRedYellow.length > 0 ? noRedYellow : available;
-  } else if (mood.categoryStrategy === 'chromaticMono') {
-    preferred = available;
-  } else {
-    const isMuddyYellowGreen = (h: number) => h >= 89 && h <= 112;
-    const strict = available.filter(([k, c]) => {
-      if (adoptedKeys.has('red') && k === 'red') return false;
-      return !isMuddyYellowGreen(normalizeHue(c.targetHue));
-    });
-    const withoutMuddy = available.filter(
-      ([, c]) => !isMuddyYellowGreen(normalizeHue(c.targetHue)),
-    );
-    preferred =
-      strict.length > 0
-        ? strict
-        : withoutMuddy.length > 0
-          ? withoutMuddy
-          : available;
+  const isMuddyYellowGreen = (h: number) => h >= 89 && h <= 112;
+  let preferred = available.filter(([k, c, idx]) => {
+    if (mood.categoryStrategy === 'focalPop' && !FOCAL_POP_SLOTS.has(idx)) return false;
+    if (mood.categoryStrategy === 'curated' && (k === 'red' || k === 'yellow')) return false;
+    if (adoptedKeys.has('red') && k === 'red') return false;
+    return !isMuddyYellowGreen(normalizeHue(c.targetHue));
+  });
+  if (preferred.length === 0) {
+    preferred = available.filter(([, c]) => !isMuddyYellowGreen(normalizeHue(c.targetHue)));
   }
+  if (preferred.length === 0) preferred = available;
 
   let picked = preferred[0][1];
-  if (mood.categoryStrategy === 'chromaticMono') {
+  if (
+    mood.categoryStrategy === 'chromaticMono' ||
+    mood.categoryStrategy === 'focalPop'
+  ) {
     let bestChroma = -Infinity;
     for (const [, cand] of preferred) {
       if (cand.catChroma > bestChroma) {
@@ -3221,7 +3290,7 @@ function pickAccentFromCandidates(
 
   return {
     hue: normalizeHue(picked.targetHue),
-    chroma: clamp(picked.catChroma, minChroma, maxChroma),
+    chroma: clamp(Math.max(picked.catChroma, seedChroma * 0.75), minChroma, maxChroma),
   };
 }
 
@@ -3234,16 +3303,13 @@ function moodToRecipeSnapshot(
   if (mood.surfaceMode === 'vividGlass') {
     surfaceStyle = 'vividGlass';
   } else if (
-    mood.surfaceMode === 'whitePageInverted' ||
-    (mood.darkGroupedTone[1] <= 2 && mood.darkSurfaceChroma[1] <= 5)
+    mood.surfaceMode === 'oledBlack' ||
+    mood.surfaceMode === 'whitePageInverted'
   ) {
     surfaceStyle = 'highContrast';
   } else if (
-    mood.categoryStrategy === 'industrial' ||
-    mood.id === 'morandiMist' ||
-    mood.id === 'vintagePaper' ||
-    mood.id === 'lavenderHaze' ||
-    mood.id === 'matchaCream'
+    mood.surfaceMode === 'softNeutral' ||
+    mood.surfaceMode === 'tintedMist'
   ) {
     surfaceStyle = 'softMist';
   }
@@ -3251,6 +3317,7 @@ function moodToRecipeSnapshot(
   let paletteStrategy: PaletteStrategy = 'semantic';
   switch (mood.categoryStrategy) {
     case 'analogous':
+    case 'analogousArc':
       paletteStrategy = 'analogous';
       break;
     case 'chromaticMono':
@@ -3262,6 +3329,8 @@ function moodToRecipeSnapshot(
     case 'splitComplementary':
     case 'tetradic':
     case 'complementary':
+    case 'duoAccent':
+    case 'focalPop':
       paletteStrategy = 'splitComplementary';
       break;
     case 'warmCool':
@@ -3283,8 +3352,6 @@ function moodToRecipeSnapshot(
   const intensity: PaletteIntensity =
     avgChroma <= 44 ? 'soft' : avgChroma >= 64 ? 'vivid' : 'balanced';
 
-  // 记录 roll 的实际色：面板在"策略/浓淡/微调都没动"时按这些锚点复现首帧，
-  // 而不是拿压缩后的配方重新推导（后者会换一张脸）。
   const slotAnchors: SlotAnchors | undefined = colors
     ? {
         paletteStrategy,
@@ -3311,7 +3378,6 @@ function moodToRecipeSnapshot(
     surfaceStyle,
     paletteStrategy,
     intensity,
-    // roll 不再产出语义红绿，因此配方不再默认锁红绿；语义回正由配色器按用户手动锁定
     lockRedSemantic: false,
     lockGreenSemantic: false,
     slotAnchors,
@@ -3321,9 +3387,7 @@ function moodToRecipeSnapshot(
 /**
  * Pool 1（「懒人配置」一键配色）：
  * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
- * across 30 shuffled archetypes. Semantic and curated archetypes keep `red` in the
- * crimson/vermilion corridor, while non-semantic archetypes generate all 9 slots natively
- * and adopt any naturally occurring native red/green into `red`/`green` without forcing missing ones.
+ * across 30 boundary-compliant archetypes and non-rainbow palette structures.
  */
 export function rollFullThemeWithRecipe(
   theme: ThemeState,
@@ -3334,48 +3398,61 @@ export function rollFullThemeWithRecipe(
   rollScope: RollScope = 'both',
 ): RollThemeResult {
   const mood = drawNextMood();
-  // 冷暖对冲：随机决定「冷底暖前景」或「暖底冷前景」
   const warmCoolWarmFg = mood.categoryStrategy === 'warmCool' ? Math.random() < 0.5 : false;
+
   let seedHue: number;
   if (mood.heroHues && mood.heroHues.length > 0) {
-    seedHue = mood.heroHues[Math.floor(Math.random() * mood.heroHues.length)] ?? mood.heroHues[0];
-    lastSeedHue = seedHue;
+    const lastTwo = recentSeedHues.slice(-2);
+    let chosen = mood.heroHues[0];
+    let bestScore = -1;
+    for (const h of mood.heroHues) {
+      const candidate = normalizeHue(h + randomRange(-12, 12));
+      const minNear = lastTwo.length
+        ? lastTwo.reduce((m, prev) => Math.min(m, hueDistance(candidate, prev)), Infinity)
+        : 180;
+      const minAll = recentSeedHues.length
+        ? recentSeedHues.reduce((m, prev) => Math.min(m, hueDistance(candidate, prev)), Infinity)
+        : 180;
+      const score = minNear * 1.4 + minAll + Math.random() * 12;
+      if (score > bestScore) {
+        bestScore = score;
+        chosen = candidate;
+      }
+    }
+    seedHue = recordSeedHue(chosen);
   } else if (mood.categoryStrategy === 'warmCool') {
-    seedHue = warmCoolWarmFg ? randomRange(22, 66) : randomRange(198, 252);
-    lastSeedHue = seedHue;
+    const range: readonly [number, number] = warmCoolWarmFg ? [20, 66] : [196, 256];
+    seedHue = drawDistinctSeedHue(range);
   } else {
     seedHue = drawDistinctSeedHue(mood.seedHueRange);
   }
+
   // 鲜艳玻璃与纯单色避开浑浊黄绿（86°–122°），保证高纯度质感
   if (
     (mood.surfaceMode === 'vividGlass' || mood.categoryStrategy === 'chromaticMono') &&
     seedHue >= 86 &&
     seedHue <= 122
   ) {
-    seedHue = seedHue < 104 ? 76 : 132;
-    lastSeedHue = seedHue;
+    seedHue = recordSeedHue(seedHue < 104 ? 76 : 132);
   }
   const seedChroma = randomRange(mood.accentChroma[0], mood.accentChroma[1]);
   const sourceHct = Hct.from(seedHue, seedChroma, 55);
-  const sourceArgb = sourceHct.toInt();
 
-  const warmCoolSurfaceHue = warmCoolWarmFg ? randomRange(208, 252) : randomRange(32, 68);
-  const darkSurfaceHue =
-    mood.categoryStrategy === 'warmCool'
-      ? warmCoolSurfaceHue
-      : mood.categoryStrategy === 'industrial'
-        ? 225
-        : mood.darkSurfaceHueRange
-          ? randomRange(mood.darkSurfaceHueRange[0], mood.darkSurfaceHueRange[1])
-          : seedHue;
-  const lightSurfaceHue =
-    mood.categoryStrategy === 'warmCool'
-      ? warmCoolSurfaceHue
-      : mood.categoryStrategy === 'industrial'
-        ? 225
-        : mood.lightSurfaceHueRange
-          ? randomRange(mood.lightSurfaceHueRange[0], mood.lightSurfaceHueRange[1])
-          : seedHue;
+  const warmCoolSurfaceHue = warmCoolWarmFg ? randomRange(208, 254) : randomRange(30, 68);
+  const neutralTintHues = [225, 42, 200, 265, 150, 25] as const;
+  const pickRelationHue = (range?: readonly [number, number]): number => {
+    if (mood.categoryStrategy === 'warmCool') return warmCoolSurfaceHue;
+    if (range) return randomRange(range[0], range[1]);
+    if (mood.surfaceHueRelation === 'neutral') {
+      return neutralTintHues[Math.floor(Math.random() * neutralTintHues.length)] ?? 225;
+    }
+    if (mood.surfaceHueRelation === 'contrast') {
+      return normalizeHue(seedHue + randomRange(150, 210));
+    }
+    return seedHue;
+  };
+  const darkSurfaceHue = pickRelationHue(mood.darkSurfaceHueRange);
+  const lightSurfaceHue = pickRelationHue(mood.lightSurfaceHueRange);
   const darkSurfaceChroma = randomRange(
     mood.darkSurfaceChroma[0],
     mood.darkSurfaceChroma[1],
@@ -3393,142 +3470,200 @@ export function rollFullThemeWithRecipe(
   let lightCardTone: number;
   let lightTertiaryTone: number;
   let lightCustomBgTone: number;
-  let groupedBackground: ModeColor;
-  let secondaryGroupedBackground: ModeColor;
-  let tertiaryGroupedBackground: ModeColor;
+  let darkPageHex: string;
+  let darkCardHex: string;
+  let darkTertHex: string;
+  let lightPageHex: string;
+  let lightCardHex: string;
+  let lightTertHex: string;
+
+  const ensureDarkSecondarySafe = (hex: string, hue: number, chroma: number, tone: number): string => {
+    let t = tone;
+    let out = hex;
+    const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.dark;
+    while (secondaryLabelRatio(out, 'dark') < minRatio && t > 2) {
+      t -= 1;
+      out = formatSurfaceHctHex(hue, chroma, t);
+    }
+    return out;
+  };
+  const ensureLightSecondarySafe = (hex: string, hue: number, chroma: number, tone: number): string => {
+    let t = tone;
+    let out = hex;
+    const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.light;
+    while (secondaryLabelRatio(out, 'light') < minRatio && t < 96) {
+      t += 1;
+      out = formatSurfaceHctHex(hue, chroma, t);
+    }
+    return out;
+  };
 
   if (mood.surfaceMode === 'vividGlass') {
-    // 黑/白玻璃鲜艳壁纸风：深色走 Porter-Duff 黑玻璃压暗，浅色走白玻璃提亮，同时守住页面大标题对比度
+    // 深色走 Porter-Duff 黑玻璃压暗，浅色收敛到柔和雾玻璃（tone 88–93, chroma 14–24）守住二级灰字 ≥ 3.0:1
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
     );
     lightGroupedTone = Math.round(
-      randomRange(mood.lightGroupedTone[0], mood.lightGroupedTone[1]),
+      randomRange(
+        PALETTE_POLICY.surface.vividGlassLight.tone[0],
+        PALETTE_POLICY.surface.vividGlassLight.tone[1],
+      ),
     );
-    const darkPageHex = formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone);
-    const lightPageHex = formatSurfaceHctHex(lightSurfaceHue, lightSurfaceChroma, lightGroupedTone);
-    const darkCardHex = solveGlassHex(darkPageHex, '#000000', randomRange(9.5, 13.5));
-    const darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4, 6.2));
-    const lightCardHex = solveLightGlassCardHex(lightPageHex, randomRange(94.5, 97.5));
-    const lightTertHex = solveGlassHex(lightPageHex, '#FFFFFF', randomRange(87.5, 91));
+    const tamedLightChroma = randomRange(
+      PALETTE_POLICY.surface.vividGlassLight.chroma[0],
+      PALETTE_POLICY.surface.vividGlassLight.chroma[1],
+    );
+    darkPageHex = ensureDarkSecondarySafe(
+      formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone),
+      darkSurfaceHue,
+      darkSurfaceChroma,
+      darkGroupedTone,
+    );
+    lightPageHex = ensureLightSecondarySafe(
+      formatSurfaceHctHex(lightSurfaceHue, tamedLightChroma, lightGroupedTone),
+      lightSurfaceHue,
+      tamedLightChroma,
+      lightGroupedTone,
+    );
+    darkCardHex = solveGlassHex(darkPageHex, '#000000', randomRange(9, 13));
+    darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4, 6));
+    lightCardHex = solveLightGlassCardHex(lightPageHex, randomRange(98, 99.4));
+    lightTertHex = solveGlassHex(lightPageHex, '#FFFFFF', randomRange(86, 89.5));
 
+    darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
     darkTertiaryTone = Hct.fromInt(safeArgb(darkTertHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 6, 14);
+    lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
     lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
     lightTertiaryTone = Hct.fromInt(safeArgb(lightTertHex)).tone;
-    lightCustomBgTone = clamp(lightCardTone, 93, 98);
+    lightCustomBgTone = clamp(lightCardTone, 95, 99);
+  } else if (mood.surfaceMode === 'deepRecessed') {
+    // 深色：中暗有色页底（tone 14–19, chroma 18–32）+ 黑玻璃下沉卡片（tone 9–13）+ 更暗内层
+    darkGroupedTone = Math.round(
+      randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
+    );
+    darkPageHex = ensureDarkSecondarySafe(
+      formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone),
+      darkSurfaceHue,
+      darkSurfaceChroma,
+      darkGroupedTone,
+    );
+    darkCardHex = solveGlassHex(darkPageHex, '#000000', randomRange(9.5, 13));
+    darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4.5, 6.5));
+    darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
+    darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
+    darkTertiaryTone = Hct.fromInt(safeArgb(darkTertHex)).tone;
+    darkCustomBgTone = clamp(darkCardTone, 8, 14);
 
-    groupedBackground = { light: lightPageHex, dark: darkPageHex };
-    secondaryGroupedBackground = { light: lightCardHex, dark: darkCardHex };
-    tertiaryGroupedBackground = { light: lightTertHex, dark: darkTertHex };
+    // 浅色：淡彩雾底 + 纯白卡片
+    const linkedLightChroma = clamp(
+      darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
+      4,
+      PALETTE_POLICY.roll.dualMode.lightChromaCap,
+    );
+    lightGroupedTone = Math.round(
+      randomRange(mood.lightGroupedTone[0], mood.lightGroupedTone[1]),
+    );
+    lightPageHex = ensureLightSecondarySafe(
+      formatSurfaceHctHex(lightSurfaceHue, linkedLightChroma, lightGroupedTone),
+      lightSurfaceHue,
+      linkedLightChroma,
+      lightGroupedTone,
+    );
+    lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    lightCardTone = 100;
+    lightCardHex = '#FFFFFF';
+    lightTertiaryTone = clamp(lightGroupedTone - 3.5, 84, 91);
+    lightTertHex = formatSurfaceHctHex(lightSurfaceHue, linkedLightChroma, lightTertiaryTone);
+    lightCustomBgTone = 98.5;
   } else {
-    // 深色卡片严格控制在 tone 8–16（贴合 iOS 深色卡片基准），确保深色白字/二级灰字、工具页白图标与连接页胶囊同步清晰
+    // oledBlack / deepTinted / softNeutral / tintedMist / whitePageInverted
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
     );
     darkCardTone = clamp(
       darkGroupedTone + Math.round(randomRange(mood.darkCardGap[0], mood.darkCardGap[1])),
       8,
-      16,
+      PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
     );
     darkTertiaryTone = clamp(
-      darkCardTone + Math.round(randomRange(6, 8)),
+      darkCardTone + Math.round(randomRange(5, 6)),
       14,
       23,
     );
-    darkCustomBgTone = clamp(
-      darkGroupedTone + Math.round(randomRange(1, 3)),
-      2,
-      14,
+    darkCustomBgTone = clamp(darkCardTone - 1, 2, 16);
+
+    darkPageHex = ensureDarkSecondarySafe(
+      formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone),
+      darkSurfaceHue,
+      darkSurfaceChroma,
+      darkGroupedTone,
     );
+    darkCardHex = ensureDarkSecondarySafe(
+      formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma * 0.88, darkCardTone),
+      darkSurfaceHue,
+      darkSurfaceChroma * 0.88,
+      darkCardTone,
+    );
+    darkTertHex = formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma * 0.82, darkTertiaryTone);
+    darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
+    darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
 
-    const pastelInvertEligible =
-      mood.surfaceMode !== 'whitePageInverted' &&
-      (lightSurfaceHue < 35 || lightSurfaceHue > 136) &&
-      (mood.id === 'catppuccinPastel' ||
-        mood.id === 'lavenderHaze' ||
-        mood.id === 'rosePine' ||
-        mood.id === 'matchaCream' ||
-        mood.id === 'chromaticMono' ||
-        mood.id === 'analogousHarmony' ||
-        mood.id === 'triadicBalance' ||
-        mood.id === 'tetradicHarmony');
-    const useInvertedPastel = pastelInvertEligible && Math.random() < 0.38;
-
-    // 双模联动：浅色页面底的彩度由深色档推导，而不是各画各的。
-    // 同一组彩度搬到高明度会显得浓得多（深色 L*≈9 的 C*19 看起来是"深底微染"，
-    // 浅色 L*≈92 的 C*19 就是一片彩色壁纸），所以浅色取深色的 ~0.38 并封顶。
     const linkedLightChroma = clamp(
       darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
       1.8,
       PALETTE_POLICY.roll.dualMode.lightChromaCap,
     );
-    let effectiveLightPageChroma = linkedLightChroma;
-    if (mood.surfaceMode === 'whitePageInverted' || useInvertedPastel) {
-      // 极简白纸 / 反转粉彩卡：浅色纯白页面 + 干净冷彩/淡灰卡片 + 更沉内格轨道
+    const isInverted =
+      mood.surfaceMode === 'whitePageInverted' ||
+      (mood.surfaceMode === 'oledBlack' && Math.random() < 0.7);
+    const effectiveLightPageChroma =
+      mood.surfaceMode === 'softNeutral'
+        ? Math.min(linkedLightChroma, randomRange(2, 7))
+        : mood.surfaceMode === 'tintedMist' || mood.surfaceMode === 'deepTinted'
+          ? clamp(Math.max(linkedLightChroma, lightSurfaceChroma), 6, PALETTE_POLICY.roll.dualMode.lightChromaCap)
+          : linkedLightChroma;
+
+    if (isInverted) {
       lightGroupedTone = 100;
-      lightCardTone = Math.round(randomRange(useInvertedPastel ? 96 : 97, useInvertedPastel ? 97 : 98));
+      lightPageHex = '#FFFFFF';
+      lightCardTone = Math.round(randomRange(95.5, 97));
+      const safeInvHue =
+        lightSurfaceHue >= 20 && lightSurfaceHue <= 148 ? 225 : lightSurfaceHue;
+      lightCardHex = formatLightCardHctHex(safeInvHue, 2.0, lightCardTone, 0.2);
       lightTertiaryTone = Math.round(randomRange(87, 90));
+      lightTertHex = formatLightCardHctHex(safeInvHue, 2.2, lightTertiaryTone, 0.25);
       lightCustomBgTone = lightCardTone;
-      effectiveLightPageChroma = useInvertedPastel
-        ? Math.max(linkedLightChroma, randomRange(6, 10))
-        : linkedLightChroma;
     } else {
-      // 常规浅色底面：高彩原型适度下探页面明度与彩度，让马卡龙/冰蓝/樱粉/薄荷在浅色模式下真正显色，卡片保持干净透白
-      const vibrantLightPage =
-        mood.lightSurfaceChroma[1] >= 12 && mood.categoryStrategy !== 'industrial';
-      const rawGrouped = Math.round(
+      lightGroupedTone = Math.round(
         randomRange(mood.lightGroupedTone[0], mood.lightGroupedTone[1]),
       );
-      lightGroupedTone = vibrantLightPage
-        ? clamp(rawGrouped - Math.round(randomRange(1, 5)), 86, 94)
-        : rawGrouped;
-      effectiveLightPageChroma = vibrantLightPage
-        ? linkedLightChroma * randomRange(1.0, 1.15)
-        : linkedLightChroma;
-      lightCardTone = clamp(
-        lightGroupedTone + Math.round(randomRange(mood.lightCardGap[0], mood.lightCardGap[1])),
-        97.5,
-        100,
-      );
-      lightTertiaryTone = clamp(
-        lightGroupedTone - Math.round(randomRange(3, 4)),
-        83,
-        92,
-      );
-      lightCustomBgTone = clamp(
-        lightCardTone - Math.round(randomRange(1, 3)),
-        95.5,
-        99,
-      );
-    }
-
-    const lightCardChromaFactor =
-      mood.surfaceMode === 'whitePageInverted' || useInvertedPastel
-        ? 0.85
-        : 0.45;
-
-    groupedBackground = {
-      light:
-        mood.surfaceMode === 'whitePageInverted' || useInvertedPastel
-          ? '#FFFFFF'
-          : formatSurfaceHctHex(lightSurfaceHue, effectiveLightPageChroma, lightGroupedTone),
-      dark: formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone),
-    };
-    secondaryGroupedBackground = {
-      light: formatLightCardHctHex(
+      lightPageHex = ensureLightSecondarySafe(
+        formatSurfaceHctHex(lightSurfaceHue, effectiveLightPageChroma, lightGroupedTone),
         lightSurfaceHue,
-        effectiveLightPageChroma * lightCardChromaFactor,
-        lightCardTone,
-      ),
-      dark: formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkCardTone),
-    };
-    tertiaryGroupedBackground = {
-      light: formatSurfaceHctHex(lightSurfaceHue, effectiveLightPageChroma, lightTertiaryTone),
-      dark: formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkTertiaryTone),
-    };
+        effectiveLightPageChroma,
+        lightGroupedTone,
+      );
+      lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+      const useWarmPaper =
+        mood.surfaceMode === 'softNeutral' &&
+        (lightSurfaceHue >= 25 && lightSurfaceHue <= 120);
+      lightCardHex = useWarmPaper ? LIGHT_CARD_WARM_HEX : '#FFFFFF';
+      lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
+      lightTertiaryTone = clamp(lightGroupedTone - Math.round(randomRange(3, 4)), 83, 91);
+      lightTertHex = formatSurfaceHctHex(
+        lightSurfaceHue,
+        effectiveLightPageChroma,
+        lightTertiaryTone,
+      );
+      lightCustomBgTone = clamp(lightCardTone - 1.5, 95.5, 99);
+    }
   }
+
+  const groupedBackground: ModeColor = { light: lightPageHex, dark: darkPageHex };
+  const secondaryGroupedBackground: ModeColor = { light: lightCardHex, dark: darkCardHex };
+  const tertiaryGroupedBackground: ModeColor = { light: lightTertHex, dark: darkTertHex };
 
   const resolveBg = (
     mode: Mode,
@@ -3574,30 +3709,16 @@ export function rollFullThemeWithRecipe(
     lightSurfaceChroma,
   );
 
-  const darkPageHex = groupedBackground.dark ?? '#000000';
-  const darkCardHex = secondaryGroupedBackground.dark ?? '#1C1C1E';
-  const lightPageHex = groupedBackground.light ?? '#F2F2F7';
-  const lightCardHex = secondaryGroupedBackground.light ?? '#FFFFFF';
-
   const darkSurfaces: SurfaceContext = {
     cardHex: darkCardHex,
     rootBgHex: darkBg.hex,
-    tertiaryHex: tertiaryGroupedBackground.dark ?? '#2C2C2E',
+    tertiaryHex: darkTertHex,
   };
   const lightSurfaces: SurfaceContext = {
     cardHex: lightCardHex,
     rootBgHex: lightBg.hex,
-    tertiaryHex: tertiaryGroupedBackground.light ?? '#E5E5EA',
+    tertiaryHex: lightTertHex,
   };
-
-  const minDarkCategoryTone = Math.max(
-    safeLighter(darkCardTone, 4.6, 56),
-    safeLighter(darkBg.tone, 4.6, 56),
-  );
-  const maxLightCategoryTone = Math.min(
-    safeDarker(lightCardTone, 3.8, 52),
-    safeDarker(lightBg.tone, 3.8, 52),
-  );
 
   const nextColors: ThemeState['colors'] = {
     ...theme.colors,
@@ -3612,7 +3733,6 @@ export function rollFullThemeWithRecipe(
   };
 
   const baseStyleChroma = randomRange(mood.categoryChroma[0], mood.categoryChroma[1]);
-  const warmAnchorArgb = Hct.from(54, 62, 58).toInt();
   const rollAnalogousSet =
     mood.categoryStrategy === 'analogous'
       ? new TemperatureCache(
@@ -3628,30 +3748,26 @@ export function rollFullThemeWithRecipe(
         )
       : [];
 
-  const darkWorking = {} as Record<CategoryKey, string>;
-  const lightWorking = {} as Record<CategoryKey, string>;
-  const lockedKeys = new Set<CategoryKey>();
-  const isSemanticMood =
-    mood.categoryStrategy === 'semantic' ||
-    mood.categoryStrategy === 'semanticWarm' ||
-    mood.categoryStrategy === 'curated';
-  const rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>> = {};
-
-  // 每轮一个彩度包络 + 一个非锚走廊平移量：给语义类原型提供两条安全的变异轴
+  // 每轮构造特征旋转/跨度/方位参数
+  const duoPoleGap = randomRange(135, 205);
+  const focalPopHue = normalizeHue(seedHue + randomRange(140, 220));
+  const arcSpan = randomRange(95, 135);
+  const arcDirection = Math.random() < 0.5 ? 1 : -1;
+  const clusterDirection = Math.random() < 0.5 ? 1 : -1;
+  const groupRotation = fixedGroupRotation();
+  const blueprintRotation = randomRange(-24, 24);
   const rollChromaScale =
     PALETTE_POLICY.roll.semanticChromaEnvelope[0] +
     Math.random() *
       (PALETTE_POLICY.roll.semanticChromaEnvelope[1] -
         PALETTE_POLICY.roll.semanticChromaEnvelope[0]);
-  const rollSemanticShift =
-    (Math.random() - 0.5) * PALETTE_POLICY.roll.semanticZoneShift * 2;
 
-  // roll 阶段不跟色键、不跟红绿：9 槽等距 + 整组随机方位；只守结构层级与可读性。
-  const rollFreeHue =
-    mood.categoryStrategy === 'semantic' || mood.categoryStrategy === 'semanticWarm';
-  const freeHueBase = Math.random() * 360;
+  const darkWorking = {} as Record<CategoryKey, string>;
+  const lightWorking = {} as Record<CategoryKey, string>;
+  const lockedKeys = new Set<CategoryKey>();
+  const rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>> = {};
 
-  // Stage 1: 按当前原型策略原生生成所有未锁定分类槽位候选色。
+  // Stage 1: 按当前原型结构原生生成所有未锁定分类槽位候选色（不绑红绿语义）。
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
     if (locks[key]) {
@@ -3667,21 +3783,80 @@ export function rollFullThemeWithRecipe(
     let darkBaseTone: number;
     let lightBaseTone: number;
 
-    if (mood.categoryStrategy === 'industrial') {
+    if (mood.categoryStrategy === 'duoAccent') {
+      const isSecondary = DUO_ACCENT_MASK[slot] === 1;
+      const pole = isSecondary ? normalizeHue(seedHue + duoPoleGap) : seedHue;
+      targetHue = normalizeHue(pole + DUO_ACCENT_SPREADS[slot] + randomRange(-6, 6));
+      catChroma = clamp(
+        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-6, 6),
+        34,
+        92,
+      );
+      darkBaseTone =
+        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
+        ANALOGOUS_TONE_SLOTS[slot] * 0.45;
+      lightBaseTone =
+        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
+        ANALOGOUS_TONE_SLOTS[slot] * 0.55;
+    } else if (mood.categoryStrategy === 'focalPop') {
+      const isFocal = FOCAL_POP_SLOTS.has(slot);
+      if (isFocal) {
+        targetHue = normalizeHue(focalPopHue + (FOCAL_POP_OFFSETS[slot] ?? 0) + randomRange(-6, 6));
+        catChroma = clamp(randomRange(60, 88) * SLOT_CHROMA_SCALES[slot], 54, 92);
+        darkBaseTone = randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) + 1.2;
+        lightBaseTone = randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) - 1.5;
+      } else {
+        targetHue = normalizeHue(seedHue + FOCAL_ANCHOR_OFFSETS[slot] + randomRange(-5, 5));
+        catChroma = clamp(randomRange(18, 36) * SLOT_CHROMA_SCALES[slot], 16, 40);
+        darkBaseTone =
+          randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
+          INDUSTRIAL_TONE_SLOTS[slot] * 0.35;
+        lightBaseTone =
+          randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
+          INDUSTRIAL_TONE_SLOTS[slot] * 0.55;
+      }
+    } else if (mood.categoryStrategy === 'analogousArc') {
+      const arcPos = ANALOGOUS_ARC_POSITIONS[slot];
+      targetHue = normalizeHue(seedHue + arcDirection * arcPos * arcSpan + randomRange(-4, 4));
+      catChroma = clamp(
+        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-6, 6),
+        28,
+        88,
+      );
+      darkBaseTone =
+        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
+        ANALOGOUS_TONE_SLOTS[slot] * 0.5;
+      lightBaseTone =
+        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
+        ANALOGOUS_TONE_SLOTS[slot] * 0.6;
+    } else if (mood.categoryStrategy === 'multiCluster') {
       targetHue = normalizeHue(
-        225 + fixedGroupRotation() + randomRange(-18, 18),
+        seedHue + clusterDirection * MULTI_CLUSTER_OFFSETS[slot] + randomRange(-7, 7),
       );
       catChroma = clamp(
-        baseStyleChroma * INDUSTRIAL_CHROMA_MULT[slot] + randomRange(-2, 2),
-        3,
-        18,
+        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale,
+        30,
+        92,
+      );
+      darkBaseTone =
+        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.55;
+      lightBaseTone =
+        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.65;
+    } else if (mood.categoryStrategy === 'industrial') {
+      targetHue = normalizeHue(seedHue + (slot - 4) * 8 + randomRange(-10, 10));
+      catChroma = clamp(
+        baseStyleChroma * INDUSTRIAL_CHROMA_MULT[slot] + randomRange(-2, 3),
+        5,
+        24,
       );
       darkBaseTone =
         (mood.darkCategoryTone[0] + mood.darkCategoryTone[1]) / 2 +
-        INDUSTRIAL_TONE_SLOTS[slot] * 0.4;
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.45;
       lightBaseTone =
         (mood.lightCategoryTone[0] + mood.lightCategoryTone[1]) / 2 -
-        INDUSTRIAL_TONE_SLOTS[slot] * 0.7;
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.75;
     } else if (mood.categoryStrategy === 'analogous') {
       const picked = rollAnalogousSet[slot % rollAnalogousSet.length] ?? sourceHct;
       targetHue = normalizeHue(picked.hue + randomRange(-5, 5));
@@ -3755,19 +3930,19 @@ export function rollFullThemeWithRecipe(
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
     } else if (mood.categoryStrategy === 'blueprint') {
       targetHue = normalizeHue(
-        BLUEPRINT_HUE_SLOTS[slot] + fixedGroupRotation() + randomRange(-6, 6),
+        seedHue + BLUEPRINT_OFFSET_SLOTS[slot] + blueprintRotation + randomRange(-5, 5),
       );
       catChroma = clamp(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-4, 4),
-        14,
-        42,
+        16,
+        46,
       );
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        INDUSTRIAL_TONE_SLOTS[slot] * 0.35;
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.4;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-        INDUSTRIAL_TONE_SLOTS[slot] * 0.55;
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.6;
     } else if (mood.categoryStrategy === 'chromaticMono') {
       targetHue = normalizeHue(
         seedHue + CHROMATIC_MONO_HUE_SLOTS[slot] + randomRange(-4, 4),
@@ -3775,14 +3950,14 @@ export function rollFullThemeWithRecipe(
       catChroma = clamp(
         baseStyleChroma * CHROMATIC_MONO_CHROMA_MULT[slot] + randomRange(-5, 5),
         24,
-        84,
+        86,
       );
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        INDUSTRIAL_TONE_SLOTS[slot] * 0.35;
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.4;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-        INDUSTRIAL_TONE_SLOTS[slot] * 0.6;
+        INDUSTRIAL_TONE_SLOTS[slot] * 0.65;
     } else if (mood.categoryStrategy === 'tetradic') {
       const legAngle = TETRADIC_ANGLES[TETRADIC_LEG_ORDER[slot]];
       targetHue = normalizeHue(
@@ -3815,80 +3990,23 @@ export function rollFullThemeWithRecipe(
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
-    } else if (mood.categoryStrategy === 'curated' && mood.curatedHues) {
-      targetHue = normalizeHue(
-        mood.curatedHues[key] + fixedGroupRotation() + randomRange(-4, 4),
-      );
-      const minChroma =
-        key === 'red'
-          ? Math.max(44, mood.categoryChroma[0])
-          : Math.max(26, mood.categoryChroma[0] - 4);
-      catChroma =
-        key === 'yellow'
-          ? clamp(baseStyleChroma * band.chromaScale, 36, 68)
-          : clamp(
-              baseStyleChroma * band.chromaScale + randomRange(-4, 4),
-              minChroma,
-              92,
-            );
-      darkBaseTone =
-        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        band.toneOffset * 0.5;
-      lightBaseTone =
-        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) +
-        band.toneOffset * 0.4;
     } else {
-      // 语义锚（red/green）锁在走廊正中；其余 7 个走廊每轮整体平移 ±10°，
-      // 走廊之间间隙最小 5°，平移后仍不重叠——给语义类原型一条安全的色相变异轴。
-      const zoneShift = key === 'red' || key === 'green' ? 0 : rollSemanticShift;
-      const jitter = (Math.random() - 0.5) * (band.max - band.min) * 0.75;
-      const baseHue = clamp(band.center + jitter, band.min, band.max);
-      const blendTarget =
-        mood.categoryStrategy === 'semanticWarm' ? warmAnchorArgb : sourceArgb;
-      const harmonized = Hct.fromInt(
-        Blend.harmonize(
-          Hct.from(baseHue, Math.max(baseStyleChroma, 44), 58).toInt(),
-          blendTarget,
-        ),
-      );
-      const hueDiff = ((harmonized.hue - baseHue + 540) % 360) - 180;
-      const effectiveHarmonizeWeight =
-        key === 'red' ? Math.min(mood.harmonizeWeight, 0.55) : mood.harmonizeWeight;
-      const rawBlendedHue = baseHue + hueDiff * effectiveHarmonizeWeight + zoneShift;
-      const guard = key === 'red' ? 0 : 4;
-      targetHue = normalizeHue(
-        clamp(rawBlendedHue, band.min + zoneShift - guard, band.max + zoneShift + guard),
-      );
-      const minChroma = key === 'red' ? 48 : 24;
-      catChroma =
-        key === 'yellow'
-          ? clamp(baseStyleChroma * band.chromaScale * rollChromaScale, 30, 68)
-          : clamp(baseStyleChroma * band.chromaScale * rollChromaScale, minChroma, 92);
-      darkBaseTone =
-        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        band.toneOffset * 0.6;
-      lightBaseTone =
-        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) +
-        band.toneOffset * 0.4;
-    }
-
-    if (rollFreeHue) {
-      // 色相：等距 40° + 抖动；彩度与明度也改成按"槽位"，不再按键名取 profile
-      targetHue = normalizeHue(
-        freeHueBase + slot * (360 / CATEGORY_KEYS.length) + (Math.random() - 0.5) * 14,
-      );
+      // curated 4-cluster art-directed world
+      const curatedHue = mood.curatedHues?.[key] ?? band.center;
+      targetHue = normalizeHue(curatedHue + groupRotation + randomRange(-5, 5));
       catChroma = clamp(
-        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale,
-        20,
+        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-5, 5),
+        Math.max(26, mood.categoryChroma[0] - 4),
         92,
       );
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-        MULTI_HUE_CONTRAST_STEPS[slot] * 0.5;
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.45;
       lightBaseTone =
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-        MULTI_HUE_CONTRAST_STEPS[slot] * 0.6;
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.55;
     }
+
     rawCandidates[key] = {
       targetHue,
       catChroma,
@@ -3897,12 +4015,10 @@ export function rollFullThemeWithRecipe(
     };
   }
 
-  // Stage 2: 非语义原型若自然长出了红色系/绿色系，直接领养归位到 red/green 槽；缺席则不强塞。
-  const adoptedKeys = rollFreeHue ? new Set<AdoptableSemanticKey>() : isSemanticMood
-    ? new Set<AdoptableSemanticKey>()
-    : adoptNativeRedGreen(rawCandidates, lockedKeys);
+  // Stage 2: roll 阶段不再锁死或强塞红绿语义
+  const adoptedKeys = new Set<AdoptableSemanticKey>();
 
-  // Stage 2.5: 从分类色板挑选控件色 `accent`（共享同一彩度与色相家族），再走各自三栖求解器保可读性。
+  // Stage 2.5: 从分类色板挑选控件色 `accent`，再走各自三栖求解器保可读性。
   const { hue: accentHue, chroma: accentChroma } = pickAccentFromCandidates(
     mood,
     seedHue,
@@ -3944,8 +4060,7 @@ export function rollFullThemeWithRecipe(
         };
   nextColors.accent = accent;
 
-  // Stage 3: 基于最终槽位施加各自层级约束（indigo 彩度、Tools 白图标上限）并求解最终 HEX。
-  // 每轮在可行窗口里挑一个子窗口：盘内保留阶梯，盘与盘之间整体轻重不同。
+  // Stage 3: 基于最终槽位施加各自层级约束并在可行子窗口内求解最终 HEX。
   const darkSubWindow = pickToneSubWindow(darkSurfaces, 'dark', true);
   const lightSubWindow = pickToneSubWindow(lightSurfaces, 'light', false);
   for (const key of CATEGORY_KEYS) {
@@ -3959,19 +4074,9 @@ export function rollFullThemeWithRecipe(
       catChroma = Math.max(catChroma, 38);
     }
 
-    const darkToneMax = TOOLS_WHITE_ICON_KEYS.has(key) ? 61.2 : 82;
-    const darkTone = clamp(
-      Math.max(minDarkCategoryTone, cand.darkBaseTone),
-      Math.max(56, minDarkCategoryTone),
-      darkToneMax,
-    );
-    const lightTone = clamp(
-      Math.min(maxLightCategoryTone, cand.lightBaseTone + 4),
-      24,
-      Math.min(52, maxLightCategoryTone),
-    );
+    const darkTone = clamp(cand.darkBaseTone, 55, 61.5);
+    const lightTone = clamp(cand.lightBaseTone, 30, 49.5);
 
-    const enforceStrictRed = isSemanticMood && key === 'red';
     darkWorking[key] = formatCategoryHexForHierarchy(
       key,
       cand.targetHue,
@@ -3979,7 +4084,7 @@ export function rollFullThemeWithRecipe(
       darkTone,
       darkSurfaces,
       'dark',
-      enforceStrictRed,
+      false,
       darkSubWindow,
     );
     lightWorking[key] = formatCategoryHexForHierarchy(
@@ -3989,19 +4094,32 @@ export function rollFullThemeWithRecipe(
       lightTone,
       lightSurfaces,
       'light',
-      enforceStrictRed,
+      false,
       lightSubWindow,
     );
   }
 
-  // 同轮相邻色块最小 ΔE 去重护栏（语义原型保留 red 语义锁；非语义原型护住领养的原生红/绿）
+  // 可读性兜底（确保深色白图标 ≥ 2.2、卡片 ≥ 4.5）在去重护栏之前完成，避免后续压暗毁掉间距
+  for (const key of CATEGORY_KEYS) {
+    if (lockedKeys.has(key)) continue;
+    const needsIcon = TOOLS_WHITE_ICON_KEYS.has(key);
+    for (let step = 0; step < 12; step += 1) {
+      const hex = darkWorking[key];
+      const iconOk = !needsIcon || contrastRatio('#FFFFFF', hex) >= ICON_MIN_RATIO;
+      const cardOk = contrastRatio(hex, darkSurfaces.cardHex) >= CARD_MIN_RATIO_DARK;
+      if (iconOk && cardOk) break;
+      const hct = Hct.fromInt(safeArgb(hex));
+      const nextTone = !cardOk ? Math.min(82, hct.tone + 1) : Math.max(48, hct.tone - 1);
+      darkWorking[key] = formatHctHex(hct.hue, hct.chroma, nextTone);
+    }
+  }
+
+  // 同轮相邻色块最小 ΔE 去重护栏
   const isMonoOrMuted =
     mood.categoryStrategy === 'industrial' ||
     mood.categoryStrategy === 'blueprint' ||
     mood.categoryStrategy === 'chromaticMono';
-  const rollSemanticLocks = isSemanticMood
-    ? new Set<CategoryKey>(['red'])
-    : new Set<CategoryKey>();
+  const rollSemanticLocks = new Set<CategoryKey>();
   enforcePaletteDistinctness(darkWorking, darkSurfaces, 'dark', lockedKeys, {
     lockedSemanticKeys: rollSemanticLocks,
     adoptedSemanticKeys: adoptedKeys,
@@ -4024,28 +4142,6 @@ export function rollFullThemeWithRecipe(
       ? PALETTE_POLICY.distinctness.roll.pair.mono
       : PALETTE_POLICY.distinctness.roll.pairLight,
   });
-
-  // 语义锚相衬：红彩度贴全盘中位、红区中心回调
-  if (isSemanticMood && !rollFreeHue) {
-    if (!lockedKeys.has('red')) {
-      harmonizeRedAnchor(darkWorking);
-      harmonizeRedAnchor(lightWorking);
-    }
-  }
-
-  // 可读性兜底：只在自由色相模式下生效（别的原型本来就在窗口内，别动它们的阶梯）
-  for (const key of rollFreeHue ? CATEGORY_KEYS : []) {
-    if (lockedKeys.has(key)) continue;
-    const needsIcon = TOOLS_WHITE_ICON_KEYS.has(key);
-    for (let step = 0; step < 16; step += 1) {
-      const hex = darkWorking[key];
-      const iconOk = !needsIcon || contrastRatio('#FFFFFF', hex) >= ICON_MIN_RATIO;
-      const cardOk = contrastRatio(hex, darkSurfaces.cardHex) >= CARD_MIN_RATIO_DARK;
-      if (iconOk && cardOk) break;
-      const hct = Hct.fromInt(safeArgb(hex));
-      darkWorking[key] = formatHctHex(hct.hue, hct.chroma, Math.max(24, hct.tone - 1));
-    }
-  }
 
   for (const key of CATEGORY_KEYS) {
     if (lockedKeys.has(key)) continue;

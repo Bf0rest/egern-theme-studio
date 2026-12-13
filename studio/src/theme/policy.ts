@@ -35,6 +35,30 @@ export const PALETTE_POLICY = {
     subWindowWidth: { dark: 6, light: 9 },
   },
 
+  /** 表面层与结构桥接位的可视性边界 */
+  surface: {
+    /** iOS 固定二级灰字 rgba(235,235,245,0.60) / rgba(60,60,67,0.60) 相对页底/卡片底的最小对比度 */
+    secondaryLabelMin: { dark: 4.4, light: 3.0 },
+    /** Policies 选中节点药丸（indigo 35% 深 / 26% 浅叠卡片）上一级黑白字的最小对比度 */
+    indigoPillTextMin: 4.5,
+    /** 深色中暗有色底安全区（页 tone 10–18、彩度 15–32，卡片避开 #38383A ≈ tone 23 分割线） */
+    darkTintedPage: {
+      tone: [10, 18] as const,
+      chroma: [15, 32] as const,
+      cardMaxTone: 18,
+    },
+    /** 浅色主力页底（浅灰/淡彩雾底 + 纯白/暖白卡片，保证二级字 ≥ 3.0:1 且不刺眼） */
+    lightPage: {
+      tone: [89, 95] as const,
+      chroma: [0, 16] as const,
+    },
+    /** 浅色玻璃底收敛区（告别旧版 tone 66–80 / chroma 44–76 的刺眼荧光壁纸） */
+    vividGlassLight: {
+      tone: [88, 93] as const,
+      chroma: [14, 24] as const,
+    },
+  },
+
   /** 浅色卡片底：只准是"纸/白"，不允许承载色相 */
   lightCard: {
     /** 暖黄/橄榄段（最容易读成"屏幕老化"） */
@@ -71,9 +95,9 @@ export const PALETTE_POLICY = {
     /** 双模联动：浅色结构面彩度 = 深色同键彩度 × 系数，并封顶 */
     dualMode: {
       lightChromaFromDark: 0.38,
-      lightChromaCap: 8.5,
+      lightChromaCap: 14,
       softMistFactor: 0.45,
-      softMistCap: 10,
+      softMistCap: 12,
     },
   },
 
