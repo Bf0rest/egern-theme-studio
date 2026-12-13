@@ -81,11 +81,12 @@ export const PALETTE_POLICY = {
   distinctness: {
     panel: {
       adjacent: { default: 13, mono: 9 },
-      pair: { default: 9, mono: 6 },
+      pair: { default: 9, mono: 6.5 },
     },
     roll: {
       adjacent: { default: 12, mono: 7 },
-      pair: { default: 9, mono: 5 },
+      /** 单色系盘内 9 色同族，pair 门槛提到 6.5：低于此值肉眼已难分（实测 worst 5.0） */
+      pair: { default: 9, mono: 6.5 },
       /** 浅色档略微提高相邻门槛（浅底上更难分辨） */
       adjacentLight: 13,
       adjacentLightMono: 8,
