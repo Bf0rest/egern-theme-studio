@@ -14,3 +14,4 @@ Thumbs.db
 *.tsbuildinfo
 coverage/
 .pnpm-store/
+.hermes/
