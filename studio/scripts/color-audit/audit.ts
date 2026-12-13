@@ -205,10 +205,15 @@ const redRows = rolled.map((r: any) => {
   };
 });
 const hueNorm = (h: number) => (h > 180 ? h - 360 : h);
+const gaps = redRows.map((x: any) => Math.min(x.accentGap, x.greenGap)).sort((a: number, b: number) => a - b);
 out.P20_semanticAnchor = {
   redChromaRatio: stat(redRows.map((x: any) => x.chromaRatio)),
   redHue: stat(redRows.map((x: any) => hueNorm(x.redHue))),
-  accentGap: { min: +Math.min(...redRows.map((x: any) => Math.min(x.accentGap, x.greenGap))).toFixed(1) },
+  accentGap: {
+    min: +gaps[0].toFixed(1),
+    p10: +gaps[Math.floor(gaps.length * 0.1)].toFixed(1),
+    violations: gaps.filter((g: number) => g < 6).length,
+  },
 };
 
 // ---------- P19 面板只在结构层动作里写表面 ----------
@@ -548,7 +553,8 @@ out.P14_rollFaces = {
 const ACCEPTANCE = [
   { metric: 'P20.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_semanticAnchor.redChromaRatio.p90, pass: out.P20_semanticAnchor.redChromaRatio.p90 <= 1.1 },
   { metric: 'P20.redHue.p50', target: '2 – 14', value: out.P20_semanticAnchor.redHue.p50, pass: out.P20_semanticAnchor.redHue.p50 >= 2 && out.P20_semanticAnchor.redHue.p50 <= 14 },
-  { metric: 'P20.accentRedGap.min', target: '≥ 6', value: out.P20_semanticAnchor.accentGap.min, pass: out.P20_semanticAnchor.accentGap.min >= 6 },
+  { metric: 'P20.accentGap.violations', target: '= 0（与红/绿 ΔE<6 的次数）', value: out.P20_semanticAnchor.accentGap.violations, pass: out.P20_semanticAnchor.accentGap.violations === 0 },
+  { metric: 'P20.accentGap.min', target: '≥ 6', value: out.P20_semanticAnchor.accentGap.min, pass: out.P20_semanticAnchor.accentGap.min >= 6 },
   { metric: 'P19.illegalAfterStrip', target: '= 0', value: p19Illegal.size, pass: p19Illegal.size === 0 },
   { metric: 'P19.emittedWhilePreserving', target: '= 0（分类色动作不写表面）', value: emitWhenPreserving, pass: emitWhenPreserving === 0 },
   { metric: 'P19.emittedWhileDeriving', target: '> 0（结构层动作仍能写表面）', value: emitWhenDeriving, pass: emitWhenDeriving > 0 },

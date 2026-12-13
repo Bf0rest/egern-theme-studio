@@ -306,7 +306,9 @@
       "sd": 78.8
     },
     "accentGap": {
-      "min": 6.3
+      "min": 6.3,
+      "p10": 10.4,
+      "violations": 0
     }
   },
   "P19_panelScope": {
@@ -667,7 +669,13 @@
         "pass": true
       },
       {
-        "metric": "P20.accentRedGap.min",
+        "metric": "P20.accentGap.violations",
+        "target": "= 0（与红/绿 ΔE<6 的次数）",
+        "value": 0,
+        "pass": true
+      },
+      {
+        "metric": "P20.accentGap.min",
         "target": "≥ 6",
         "value": 6.3,
         "pass": true

@@ -2224,23 +2224,28 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
             34,
             92,
           );
+    const solvedAccent =
+      mode === 'dark'
+        ? solveDarkAccentHex(
+            accentHue,
+            accentChroma,
+            clamp(57 + lightnessShift * 0.35, 51, 61),
+            activePageHex,
+            surfaces.cardHex,
+          )
+        : solveLightAccentHex(
+            accentHue,
+            accentChroma,
+            clamp(45 + lightnessShift * 0.45, 30, 54),
+            activePageHex,
+            surfaces.cardHex,
+          );
+    // 面板联动 accent 时同样给红/绿让路（与 roll 一致）
     output.accent = {
-      [mode]:
-        mode === 'dark'
-          ? solveDarkAccentHex(
-              accentHue,
-              accentChroma,
-              clamp(57 + lightnessShift * 0.35, 51, 61),
-              activePageHex,
-              surfaces.cardHex,
-            )
-          : solveLightAccentHex(
-              accentHue,
-              accentChroma,
-              clamp(45 + lightnessShift * 0.45, 30, 54),
-              activePageHex,
-              surfaces.cardHex,
-            ),
+      [mode]: separateAccentFromAnchors(solvedAccent, [
+        working.red,
+        working.green,
+      ]),
     };
   }
 
@@ -4047,11 +4052,11 @@ export function rollFullThemeWithRecipe(
   nextColors.accent = {
     light: separateAccentFromAnchors(
       nextColors.accent.light ?? solvedLightAccent,
-      [lightWorking.green],
+      [lightWorking.red, lightWorking.green],
     ),
     dark: separateAccentFromAnchors(
       nextColors.accent.dark ?? solvedDarkAccent,
-      [darkWorking.green],
+      [darkWorking.red, darkWorking.green],
     ),
   };
 
