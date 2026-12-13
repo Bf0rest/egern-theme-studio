@@ -30,7 +30,7 @@ export const PALETTE_POLICY = {
       light: { lo: 30, hi: 49.5 },
     },
     /** 单张盘的明度阶梯最大高度（再宽就不像"同层级的类别色"） */
-    windowMaxSpan: { dark: 17, light: 24 },
+    windowMaxSpan: { dark: 17, light: 30 },
     /** 每轮在窗口里挑的子窗口宽度：越窄盘间整体轻重差异越大 */
     subWindowWidth: { dark: 6, light: 9 },
   },

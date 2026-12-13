@@ -663,6 +663,14 @@ const LIGHT_CARD_WARM_HEX = PALETTE_POLICY.lightCard.warmHex;
 
 const toneWindowCache = new Map<string, { lo: number; hi: number } | null>();
 
+const TONE_SAMPLE_TABLE: ReadonlyArray<{ tone: number; hex: string }> = (() => {
+  const rows: Array<{ tone: number; hex: string }> = [];
+  for (let t = 8; t <= 92; t += 0.5) {
+    rows.push({ tone: t, hex: formatHctHex(254, 60, t) });
+  }
+  return rows;
+})();
+
 /**
  * 求解当前底面上的可行 tone 窗口。对比度只作下限，窗口两端由材质门槛决定；
  * 对比度只取决于亮度，所以用中性色采样一次即可复用（按表面+模式缓存）。
@@ -677,8 +685,8 @@ function resolveToneWindow(
   if (hit !== undefined) return hit;
 
   const pass: number[] = [];
-  for (let t = 8; t <= 92; t += 0.5) {
-    const hex = formatHctHex(254, 60, t);
+  for (let i = 0; i < TONE_SAMPLE_TABLE.length; i += 1) {
+    const { tone: t, hex } = TONE_SAMPLE_TABLE[i];
     if (contrastRatio(hex, surfaces.cardHex) < cardMinRatio(mode)) continue;
     if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) continue;
     if (tagContrastRatio(hex, surfaces.rootBgHex, mode) < tagMinRatio(mode)) continue;
@@ -697,6 +705,7 @@ function resolveToneWindow(
     const hi = mode === 'dark' ? Math.min(hi0, lo0 + maxSpan) : hi0;
     result = { lo, hi };
   }
+  if (toneWindowCache.size > 512) toneWindowCache.clear();
   toneWindowCache.set(cacheKey, result);
   return result;
 }
@@ -709,12 +718,18 @@ function pickToneSubWindow(
   surfaces: SurfaceContext,
   mode: Mode,
   needsWhiteIcon: boolean,
+  anchorFraction?: number,
 ): { lo: number; hi: number } | null {
   const win = resolveToneWindow(surfaces, mode, needsWhiteIcon);
   if (!win) return null;
   const span = win.hi - win.lo;
   const width = Math.min(span, PALETTE_POLICY.tone.subWindowWidth[mode]);
-  const lo = win.lo + (span - width) * Math.random();
+  const maxOffset = Math.max(0, span - width);
+  const frac =
+    anchorFraction === undefined
+      ? Math.random()
+      : clamp(anchorFraction + (Math.random() - 0.5) * 0.25, 0, 1);
+  const lo = win.lo + maxOffset * frac;
   return { lo, hi: lo + width };
 }
 
@@ -811,13 +826,8 @@ function formatCategoryHexForHierarchy(
       ? resolveToneWindow(surfaces, mode, needsWhiteIcon)
       : toneWindowOverride;
   // 深色工具页白图标色若落入 DislikeAnalyzer 的黄绿弹跳区（89°–112°），会被强行弹到 tone 70 压低白图标对比；
-  // 轻移到干净暖金（84°）或嫩叶绿（116°）即可保持鲜活同时守住 3.0:1 白图标对比。
-  const safeHue =
-    needsWhiteIcon && rawHue >= 89 && rawHue <= 112
-      ? rawHue < 100
-        ? 84
-        : 116
-      : rawHue;
+  // 按比例平滑映射至两侧干净区，避免全部撞到同一度数。
+  const safeHue = needsWhiteIcon ? deflectHueBand(rawHue, 89, 112, 70, 134) : rawHue;
 
   const minTone = 10;
   // 深色模式下对工具页 8 个承载白图标的分类色使用材质窗口上限（白图标 Lc45 ≈ 2.2:1）
@@ -937,9 +947,8 @@ function solveDarkAccentHex(
   cardHex: string,
 ): string {
   const rawHue = normalizeHue(hue);
-  // 避开 DislikeAnalyzer 的暗黄绿弹跳区（89°–112°），避免深色 accent 被弹至 tone 70 导致按钮白字跌破 3:1
-  const safeHue =
-    rawHue >= 89 && rawHue <= 112 ? (rawHue < 100 ? 84 : 116) : rawHue;
+  // 避开 DislikeAnalyzer 的暗黄绿弹跳区（89°–112°），平滑散射到两侧干净区
+  const safeHue = deflectHueBand(rawHue, 89, 112, 70, 134);
   const tabBarHex = compositeDefaultTabBar(pageHex, 'dark');
   let bestHex = formatHctHex(safeHue, chroma, clamp(preferredTone, 54, 60));
   let bestScore = -Infinity;
@@ -985,10 +994,7 @@ function solveLightAccentHex(
   cardHex: string,
 ): string {
   const lightTabBarHex = compositeDefaultTabBar(pageHex, 'light');
-  let safeHue = normalizeHue(hue);
-  if (safeHue >= 68 && safeHue <= 114) {
-    safeHue = safeHue < 91 ? 56 : 132;
-  }
+  const safeHue = deflectHueBand(hue, 68, 114, 46, 138);
   let candidate = formatHctHexWithContrast(
     safeHue,
     chroma,
@@ -1038,12 +1044,7 @@ function formatHctHexAtTargetContrast(
   const pushDarker = shouldPushDarker(surfaces.cardHex, preferredMode);
   const needsWhiteIcon =
     preferredMode === 'dark' && !pushDarker && TOOLS_WHITE_ICON_KEYS.has(key);
-  const safeHue =
-    needsWhiteIcon && rawHue >= 89 && rawHue <= 112
-      ? rawHue < 100
-        ? 84
-        : 116
-      : rawHue;
+  const safeHue = needsWhiteIcon ? deflectHueBand(rawHue, 89, 112, 70, 134) : rawHue;
   const requestedCardTarget =
     preferredMode === 'light' && pushDarker ? Math.min(targetRatio, 4.4) : targetRatio;
   const safeTarget = resolveReachableContrast(
@@ -3102,6 +3103,27 @@ function hueDistance(a: number, b: number): number {
 }
 
 /**
+ * 将落入浊黄绿段的色相按位置平滑映射至两侧干净区，避免多个颜色撞成同一坨橄榄绿。
+ */
+function deflectHueBand(
+  hue: number,
+  lo: number,
+  hi: number,
+  outLo: number,
+  outHi: number,
+): number {
+  const h = normalizeHue(hue);
+  if (h < lo || h > hi) return h;
+  const mid = (lo + hi) / 2;
+  if (h < mid) {
+    const t = (h - lo) / Math.max(1, mid - lo);
+    return normalizeHue(outLo + t * (lo - 1 - outLo));
+  }
+  const t = (h - mid) / Math.max(1, hi - mid);
+  return normalizeHue(hi + 1 + t * (outHi - (hi + 1)));
+}
+
+/**
  * 固定色组（curated）的整体旋转量，范围 ±28°。
  */
 function fixedGroupRotation(): number {
@@ -3119,6 +3141,107 @@ function recordCooldownMood(picked: RollMoodProfile): void {
   if (recentSurfaceModes.length > 2) recentSurfaceModes.shift();
 }
 
+interface RollVisualFingerprint {
+  darkPage: [number, number, number];
+  darkCard: [number, number, number];
+  darkAccent: [number, number, number];
+  darkCats: ReadonlyArray<[number, number, number]>;
+  lightPage: [number, number, number];
+  lightCard: [number, number, number];
+  lightAccent: [number, number, number];
+  lightCats: ReadonlyArray<[number, number, number]>;
+}
+
+const recentRollFingerprints: RollVisualFingerprint[] = [];
+
+function labDist(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function chamferLab(
+  A: ReadonlyArray<readonly [number, number, number]>,
+  B: ReadonlyArray<readonly [number, number, number]>,
+): number {
+  let sum = 0;
+  for (let i = 0; i < A.length; i += 1) {
+    const a = A[i];
+    let minD = Infinity;
+    for (let j = 0; j < B.length; j += 1) {
+      const d = labDist(a, B[j]);
+      if (d < minD) minD = d;
+    }
+    sum += minD;
+  }
+  for (let j = 0; j < B.length; j += 1) {
+    const b = B[j];
+    let minD = Infinity;
+    for (let i = 0; i < A.length; i += 1) {
+      const d = labDist(b, A[i]);
+      if (d < minD) minD = d;
+    }
+    sum += minD;
+  }
+  return sum / Math.max(1, A.length + B.length);
+}
+
+function fingerprintModeDistance(
+  a: RollVisualFingerprint,
+  b: RollVisualFingerprint,
+  mode: Mode,
+): number {
+  if (mode === 'dark') {
+    const surf = (labDist(a.darkPage, b.darkPage) + labDist(a.darkCard, b.darkCard)) / 2;
+    const acc = labDist(a.darkAccent, b.darkAccent);
+    return 0.55 * chamferLab(a.darkCats, b.darkCats) + 0.3 * surf + 0.15 * acc;
+  }
+  const surf = (labDist(a.lightPage, b.lightPage) + labDist(a.lightCard, b.lightCard)) / 2;
+  const acc = labDist(a.lightAccent, b.lightAccent);
+  return 0.55 * chamferLab(a.lightCats, b.lightCats) + 0.3 * surf + 0.15 * acc;
+}
+
+function scoreFingerprintAgainstHistory(
+  fp: RollVisualFingerprint,
+  rollScope: RollScope,
+): number {
+  const n = recentRollFingerprints.length;
+  if (n === 0) return Infinity;
+  let minDark = Infinity;
+  let minLight = Infinity;
+  for (let i = 0; i < n; i += 1) {
+    const prev = recentRollFingerprints[i];
+    // 近 8 轮权重略高，避免刚看过的配色很快回来
+    const recencyWeight = n - i <= 8 ? 0.85 : 1.0;
+    const dDark = fingerprintModeDistance(fp, prev, 'dark') * recencyWeight;
+    const dLight = fingerprintModeDistance(fp, prev, 'light') * recencyWeight;
+    if (dDark < minDark) minDark = dDark;
+    if (dLight < minLight) minLight = dLight;
+  }
+  if (rollScope === 'dark') return minDark;
+  if (rollScope === 'light') return minLight;
+  return Math.min(minDark, minLight * 1.15) * 0.7 + ((minDark + minLight) / 2) * 0.3;
+}
+
+function recordRollFingerprint(fp: RollVisualFingerprint): void {
+  recentRollFingerprints.push(fp);
+  if (recentRollFingerprints.length > 26) recentRollFingerprints.shift();
+}
+
+function themeToRollFingerprint(colors: ThemeState['colors']): RollVisualFingerprint {
+  return {
+    darkPage: hexToLab(String(colors.groupedBackground.dark ?? '#000000')),
+    darkCard: hexToLab(String(colors.secondaryGroupedBackground.dark ?? '#1C1C1E')),
+    darkAccent: hexToLab(String(colors.accent.dark ?? '#5956EB')),
+    darkCats: CATEGORY_KEYS.map((k) => hexToLab(String(colors[k].dark ?? '#5956EB'))),
+    lightPage: hexToLab(String(colors.groupedBackground.light ?? '#F2F2F7')),
+    lightCard: hexToLab(String(colors.secondaryGroupedBackground.light ?? '#FFFFFF')),
+    lightAccent: hexToLab(String(colors.accent.light ?? '#5956EB')),
+    lightCats: CATEGORY_KEYS.map((k) => hexToLab(String(colors[k].light ?? '#5956EB'))),
+  };
+}
+
 function recordSeedHue(hue: number): number {
   const normalized = normalizeHue(hue);
   recentSeedHues.push(normalized);
@@ -3126,85 +3249,115 @@ function recordSeedHue(hue: number): number {
   return normalized;
 }
 
-function drawNextMood(): RollMoodProfile {
-  if (moodBag.length === 0) {
-    moodBag = [...ROLL_MOODS];
-    for (let i = moodBag.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = moodBag[i];
-      moodBag[i] = moodBag[j];
-      moodBag[j] = tmp;
-    }
+function ensureMoodBag(): void {
+  if (moodBag.length > 0) return;
+  moodBag = [...ROLL_MOODS];
+  for (let i = moodBag.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = moodBag[i];
+    moodBag[i] = moodBag[j];
+    moodBag[j] = tmp;
   }
+}
 
-  const pickIndex = (predicate: (m: RollMoodProfile) => boolean): number => {
-    for (let i = moodBag.length - 1; i >= 0; i -= 1) {
-      if (predicate(moodBag[i])) return i;
-    }
-    return -1;
-  };
-
+function getEligibleMoodIndices(): number[] {
+  ensureMoodBag();
   const lastTwoFamilies = recentVisualFamilies.slice(-2);
-  let idx = pickIndex(
-    (m) =>
-      !recentVisualFamilies.includes(m.visualFamily) &&
-      !recentSurfaceModes.includes(m.surfaceMode),
-  );
-  if (idx < 0) {
-    idx = pickIndex((m) => !lastTwoFamilies.includes(m.visualFamily));
+  const strict: number[] = [];
+  const relaxedFamily: number[] = [];
+  const relaxedId: number[] = [];
+  for (let i = 0; i < moodBag.length; i += 1) {
+    const m = moodBag[i];
+    if (!recentVisualFamilies.includes(m.visualFamily) && !recentSurfaceModes.includes(m.surfaceMode)) {
+      strict.push(i);
+    }
+    if (!lastTwoFamilies.includes(m.visualFamily)) {
+      relaxedFamily.push(i);
+    }
+    if (!lastMoodId || m.id !== lastMoodId) {
+      relaxedId.push(i);
+    }
   }
-  if (idx < 0 && lastMoodId) {
-    idx = pickIndex((m) => m.id !== lastMoodId);
-  }
-  if (idx < 0) idx = moodBag.length - 1;
-
-  const picked = moodBag.splice(idx, 1)[0] ?? ROLL_MOODS[0];
-  recordCooldownMood(picked);
-  return picked;
+  if (strict.length >= 4) return strict;
+  if (strict.length > 0 && relaxedFamily.length <= strict.length) return strict;
+  if (relaxedFamily.length > 0) return relaxedFamily;
+  if (relaxedId.length > 0) return relaxedId;
+  return moodBag.map((_, i) => i);
 }
 
-function drawDistinctSeedHue(range?: readonly [number, number]): number {
-  const span = range ? Math.max(1, Math.abs(range[1] - range[0])) : 360;
-  const nearGap = range ? Math.min(30, span * 0.35) : 70;
-  const windowGap = range ? Math.min(20, span * 0.22) : 42;
-  const lastTwo = recentSeedHues.slice(-2);
-
-  let bestCandidate: number | null = null;
-  let bestScore = -1;
-
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const candidate = range
-      ? normalizeHue(randomRange(range[0], range[1]))
-      : Math.random() * 360;
-
-    if (recentSeedHues.length === 0) {
-      return recordSeedHue(candidate);
-    }
-
-    const minNear = lastTwo.reduce((m, h) => Math.min(m, hueDistance(candidate, h)), Infinity);
-    const minAll = recentSeedHues.reduce(
-      (m, h) => Math.min(m, hueDistance(candidate, h)),
-      Infinity,
-    );
-
-    if (minNear >= nearGap && minAll >= windowGap) {
-      return recordSeedHue(candidate);
-    }
-
-    const score = minNear * 1.4 + minAll;
-    if (score > bestScore) {
-      bestScore = score;
-      bestCandidate = candidate;
-    }
+function sampleCandidateSeedHue(mood: RollMoodProfile, warmCoolWarmFg: boolean): number {
+  if (mood.heroHues && mood.heroHues.length > 0) {
+    const picked = mood.heroHues[Math.floor(Math.random() * mood.heroHues.length)] ?? mood.heroHues[0];
+    return normalizeHue(picked + randomRange(-16, 16));
   }
-
-  const fallback =
-    bestCandidate ??
-    (range
-      ? normalizeHue(randomRange(range[0], range[1]))
-      : normalizeHue((recentSeedHues[recentSeedHues.length - 1] ?? 0) + 137.5));
-  return recordSeedHue(fallback);
+  const range =
+    mood.categoryStrategy === 'warmCool'
+      ? ((warmCoolWarmFg ? [20, 66] : [196, 256]) as readonly [number, number])
+      : mood.seedHueRange;
+  const candidate = range ? normalizeHue(randomRange(range[0], range[1])) : Math.random() * 360;
+  if (mood.surfaceMode === 'vividGlass' || mood.categoryStrategy === 'chromaticMono') {
+    return deflectHueBand(candidate, 86, 122, 62, 144);
+  }
+  return candidate;
 }
+
+type RollCharacterTier = 'inkDeep' | 'mutedMorandi' | 'balanced' | 'vividPop';
+
+interface CharacterTierConfig {
+  tier: RollCharacterTier;
+  darkToneAnchor: number;
+  lightToneAnchor: number;
+  chromaMult: [number, number];
+  chromaFloor: number;
+  chromaCeil: number;
+  lightAccentRange: [number, number];
+}
+
+const CHARACTER_TIERS: Record<RollCharacterTier, CharacterTierConfig> = {
+  inkDeep: {
+    tier: 'inkDeep',
+    darkToneAnchor: 0.18,
+    lightToneAnchor: 0.14,
+    chromaMult: [0.88, 1.08],
+    chromaFloor: 30,
+    chromaCeil: 86,
+    lightAccentRange: [26, 36],
+  },
+  mutedMorandi: {
+    tier: 'mutedMorandi',
+    darkToneAnchor: 0.56,
+    lightToneAnchor: 0.64,
+    chromaMult: [0.42, 0.58],
+    chromaFloor: 20,
+    chromaCeil: 38,
+    lightAccentRange: [34, 44],
+  },
+  balanced: {
+    tier: 'balanced',
+    darkToneAnchor: 0.48,
+    lightToneAnchor: 0.5,
+    chromaMult: [0.88, 1.08],
+    chromaFloor: 26,
+    chromaCeil: 84,
+    lightAccentRange: [34, 46],
+  },
+  vividPop: {
+    tier: 'vividPop',
+    darkToneAnchor: 0.8,
+    lightToneAnchor: 0.86,
+    chromaMult: [1.08, 1.3],
+    chromaFloor: 56,
+    chromaCeil: 92,
+    lightAccentRange: [38, 50],
+  },
+};
+
+const ROLL_TIER_POOL: readonly RollCharacterTier[] = [
+  'inkDeep',
+  'mutedMorandi',
+  'balanced',
+  'vividPop',
+];
 
 interface RawCategoryCandidate {
   targetHue: number;
@@ -3226,10 +3379,9 @@ function pickAccentFromCandidates(
   adoptedKeys: ReadonlySet<AdoptableSemanticKey>,
 ): { hue: number; chroma: number } {
   if (mood.categoryStrategy === 'industrial') {
-    const safeHue =
-      seedHue >= 88 && seedHue <= 114 ? (seedHue < 101 ? 78 : 124) : seedHue;
+    const safeHue = deflectHueBand(seedHue, 88, 114, 68, 134);
     return {
-      hue: normalizeHue(safeHue),
+      hue: safeHue,
       chroma: clamp(seedChroma, 68, 94),
     };
   }
@@ -3384,57 +3536,48 @@ function moodToRecipeSnapshot(
   };
 }
 
-/**
- * Pool 1（「懒人配置」一键配色）：
- * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
- * across 30 boundary-compliant archetypes and non-rainbow palette structures.
- */
-export function rollFullThemeWithRecipe(
+interface RollBlueprint {
+  mood: RollMoodProfile;
+  tier: CharacterTierConfig;
+  seedHue: number;
+  seedChroma: number;
+  baseStyleChroma: number;
+  darkPageHex: string;
+  darkCardHex: string;
+  lightPageHex: string;
+  lightCardHex: string;
+  darkSurfaces: SurfaceContext;
+  lightSurfaces: SurfaceContext;
+  nextColors: ThemeState['colors'];
+  darkWorking: Record<CategoryKey, string>;
+  lightWorking: Record<CategoryKey, string>;
+  lockedKeys: Set<CategoryKey>;
+  rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>>;
+  accentHue: number;
+  accentChroma: number;
+  darkAccentTargetTone: number;
+  lightAccentTone: number;
+  darkSubWindow: { lo: number; hi: number } | null;
+  lightSubWindow: { lo: number; hi: number } | null;
+  fingerprint: RollVisualFingerprint;
+}
+
+function buildRollBlueprint(
+  mood: RollMoodProfile,
   theme: ThemeState,
   locks: ThemeLocks,
   backgroundModes: BackgroundModes,
-  syncs?: ThemeSyncs,
-  activeMode?: Mode,
-  rollScope: RollScope = 'both',
-): RollThemeResult {
-  const mood = drawNextMood();
+): RollBlueprint {
   const warmCoolWarmFg = mood.categoryStrategy === 'warmCool' ? Math.random() < 0.5 : false;
+  const seedHue = sampleCandidateSeedHue(mood, warmCoolWarmFg);
+  const tierKey: RollCharacterTier =
+    mood.categoryStrategy === 'industrial' || mood.categoryStrategy === 'blueprint'
+      ? 'balanced'
+      : mood.categoryStrategy === 'curated'
+        ? (['inkDeep', 'balanced', 'vividPop'] as const)[Math.floor(Math.random() * 3)]
+        : ROLL_TIER_POOL[Math.floor(Math.random() * ROLL_TIER_POOL.length)];
+  const tier = CHARACTER_TIERS[tierKey];
 
-  let seedHue: number;
-  if (mood.heroHues && mood.heroHues.length > 0) {
-    const lastTwo = recentSeedHues.slice(-2);
-    let chosen = mood.heroHues[0];
-    let bestScore = -1;
-    for (const h of mood.heroHues) {
-      const candidate = normalizeHue(h + randomRange(-12, 12));
-      const minNear = lastTwo.length
-        ? lastTwo.reduce((m, prev) => Math.min(m, hueDistance(candidate, prev)), Infinity)
-        : 180;
-      const minAll = recentSeedHues.length
-        ? recentSeedHues.reduce((m, prev) => Math.min(m, hueDistance(candidate, prev)), Infinity)
-        : 180;
-      const score = minNear * 1.4 + minAll + Math.random() * 12;
-      if (score > bestScore) {
-        bestScore = score;
-        chosen = candidate;
-      }
-    }
-    seedHue = recordSeedHue(chosen);
-  } else if (mood.categoryStrategy === 'warmCool') {
-    const range: readonly [number, number] = warmCoolWarmFg ? [20, 66] : [196, 256];
-    seedHue = drawDistinctSeedHue(range);
-  } else {
-    seedHue = drawDistinctSeedHue(mood.seedHueRange);
-  }
-
-  // 鲜艳玻璃与纯单色避开浑浊黄绿（86°–122°），保证高纯度质感
-  if (
-    (mood.surfaceMode === 'vividGlass' || mood.categoryStrategy === 'chromaticMono') &&
-    seedHue >= 86 &&
-    seedHue <= 122
-  ) {
-    seedHue = recordSeedHue(seedHue < 104 ? 76 : 132);
-  }
   const seedChroma = randomRange(mood.accentChroma[0], mood.accentChroma[1]);
   const sourceHct = Hct.from(seedHue, seedChroma, 55);
 
@@ -3464,7 +3607,6 @@ export function rollFullThemeWithRecipe(
 
   let darkGroupedTone: number;
   let darkCardTone: number;
-  let darkTertiaryTone: number;
   let darkCustomBgTone: number;
   let lightGroupedTone: number;
   let lightCardTone: number;
@@ -3499,7 +3641,6 @@ export function rollFullThemeWithRecipe(
   };
 
   if (mood.surfaceMode === 'vividGlass') {
-    // 深色走 Porter-Duff 黑玻璃压暗，浅色收敛到柔和雾玻璃（tone 88–93, chroma 14–24）守住二级灰字 ≥ 3.0:1
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
     );
@@ -3532,14 +3673,11 @@ export function rollFullThemeWithRecipe(
 
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
-    darkTertiaryTone = Hct.fromInt(safeArgb(darkTertHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 6, 14);
     lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
     lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
-    lightTertiaryTone = Hct.fromInt(safeArgb(lightTertHex)).tone;
     lightCustomBgTone = clamp(lightCardTone, 95, 99);
   } else if (mood.surfaceMode === 'deepRecessed') {
-    // 深色：中暗有色页底（tone 14–19, chroma 18–32）+ 黑玻璃下沉卡片（tone 9–13）+ 更暗内层
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
     );
@@ -3553,10 +3691,8 @@ export function rollFullThemeWithRecipe(
     darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4.5, 6.5));
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
-    darkTertiaryTone = Hct.fromInt(safeArgb(darkTertHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 8, 14);
 
-    // 浅色：淡彩雾底 + 纯白卡片
     const linkedLightChroma = clamp(
       darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
       4,
@@ -3578,7 +3714,6 @@ export function rollFullThemeWithRecipe(
     lightTertHex = formatSurfaceHctHex(lightSurfaceHue, linkedLightChroma, lightTertiaryTone);
     lightCustomBgTone = 98.5;
   } else {
-    // oledBlack / deepTinted / softNeutral / tintedMist / whitePageInverted
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
     );
@@ -3587,7 +3722,7 @@ export function rollFullThemeWithRecipe(
       8,
       PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
     );
-    darkTertiaryTone = clamp(
+    const darkTertiaryTone = clamp(
       darkCardTone + Math.round(randomRange(5, 6)),
       14,
       23,
@@ -3622,7 +3757,11 @@ export function rollFullThemeWithRecipe(
       mood.surfaceMode === 'softNeutral'
         ? Math.min(linkedLightChroma, randomRange(2, 7))
         : mood.surfaceMode === 'tintedMist' || mood.surfaceMode === 'deepTinted'
-          ? clamp(Math.max(linkedLightChroma, lightSurfaceChroma), 6, PALETTE_POLICY.roll.dualMode.lightChromaCap)
+          ? clamp(
+              Math.max(linkedLightChroma, lightSurfaceChroma),
+              6,
+              PALETTE_POLICY.roll.dualMode.lightChromaCap,
+            )
           : linkedLightChroma;
 
     if (isInverted) {
@@ -3648,7 +3787,8 @@ export function rollFullThemeWithRecipe(
       lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
       const useWarmPaper =
         mood.surfaceMode === 'softNeutral' &&
-        (lightSurfaceHue >= 25 && lightSurfaceHue <= 120);
+        lightSurfaceHue >= 25 &&
+        lightSurfaceHue <= 120;
       lightCardHex = useWarmPaper ? LIGHT_CARD_WARM_HEX : '#FFFFFF';
       lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
       lightTertiaryTone = clamp(lightGroupedTone - Math.round(randomRange(3, 4)), 83, 91);
@@ -3733,6 +3873,13 @@ export function rollFullThemeWithRecipe(
   };
 
   const baseStyleChroma = randomRange(mood.categoryChroma[0], mood.categoryChroma[1]);
+  const tierChromaScale =
+    mood.categoryStrategy === 'industrial' ||
+    mood.categoryStrategy === 'blueprint' ||
+    mood.categoryStrategy === 'focalPop'
+      ? 1
+      : randomRange(tier.chromaMult[0], tier.chromaMult[1]);
+
   const rollAnalogousSet =
     mood.categoryStrategy === 'analogous'
       ? new TemperatureCache(
@@ -3748,7 +3895,6 @@ export function rollFullThemeWithRecipe(
         )
       : [];
 
-  // 每轮构造特征旋转/跨度/方位参数
   const duoPoleGap = randomRange(135, 205);
   const focalPopHue = normalizeHue(seedHue + randomRange(140, 220));
   const arcSpan = randomRange(95, 135);
@@ -3767,7 +3913,18 @@ export function rollFullThemeWithRecipe(
   const lockedKeys = new Set<CategoryKey>();
   const rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>> = {};
 
-  // Stage 1: 按当前原型结构原生生成所有未锁定分类槽位候选色（不绑红绿语义）。
+  const applyTierChroma = (raw: number, fallbackFloor: number, fallbackCeil: number): number => {
+    if (
+      mood.categoryStrategy === 'industrial' ||
+      mood.categoryStrategy === 'blueprint' ||
+      mood.categoryStrategy === 'focalPop'
+    ) {
+      return clamp(raw, fallbackFloor, fallbackCeil);
+    }
+    const scaled = raw * tierChromaScale;
+    return clamp(scaled, Math.max(fallbackFloor * 0.75, tier.chromaFloor), Math.min(fallbackCeil, tier.chromaCeil));
+  };
+
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
     if (locks[key]) {
@@ -3787,7 +3944,7 @@ export function rollFullThemeWithRecipe(
       const isSecondary = DUO_ACCENT_MASK[slot] === 1;
       const pole = isSecondary ? normalizeHue(seedHue + duoPoleGap) : seedHue;
       targetHue = normalizeHue(pole + DUO_ACCENT_SPREADS[slot] + randomRange(-6, 6));
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-6, 6),
         34,
         92,
@@ -3818,7 +3975,7 @@ export function rollFullThemeWithRecipe(
     } else if (mood.categoryStrategy === 'analogousArc') {
       const arcPos = ANALOGOUS_ARC_POSITIONS[slot];
       targetHue = normalizeHue(seedHue + arcDirection * arcPos * arcSpan + randomRange(-4, 4));
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-6, 6),
         28,
         88,
@@ -3833,7 +3990,7 @@ export function rollFullThemeWithRecipe(
       targetHue = normalizeHue(
         seedHue + clusterDirection * MULTI_CLUSTER_OFFSETS[slot] + randomRange(-7, 7),
       );
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale,
         30,
         92,
@@ -3860,7 +4017,7 @@ export function rollFullThemeWithRecipe(
     } else if (mood.categoryStrategy === 'analogous') {
       const picked = rollAnalogousSet[slot % rollAnalogousSet.length] ?? sourceHct;
       targetHue = normalizeHue(picked.hue + randomRange(-5, 5));
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-6, 6),
         26,
         88,
@@ -3876,7 +4033,7 @@ export function rollFullThemeWithRecipe(
       targetHue = normalizeHue(
         seedHue + leg * 120 + TRIADIC_SPREADS[slot] + randomRange(-6, 6),
       );
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-7, 7),
         34,
         90,
@@ -3893,7 +4050,7 @@ export function rollFullThemeWithRecipe(
       targetHue = normalizeHue(
         seedHue + legAngle + SPLIT_COMP_SPREADS[slot] + randomRange(-6, 6),
       );
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-8, 8),
         36,
         92,
@@ -3907,7 +4064,7 @@ export function rollFullThemeWithRecipe(
     } else if (mood.categoryStrategy === 'poline') {
       const pt = polinePoints[slot];
       targetHue = normalizeHue(pt.hue + randomRange(-5, 5));
-      catChroma = clamp(pt.chroma + randomRange(-5, 5), 28, 90);
+      catChroma = applyTierChroma(pt.chroma + randomRange(-5, 5), 28, 90);
       darkBaseTone =
         randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
         pt.toneShift * 0.25;
@@ -3917,7 +4074,7 @@ export function rollFullThemeWithRecipe(
     } else if (mood.categoryStrategy === 'warmCool') {
       const anchorHue = WARM_COOL_MASK[slot] === 1 ? warmCoolSurfaceHue : seedHue;
       targetHue = normalizeHue(anchorHue + WARM_COOL_OFFSETS[slot] + randomRange(-7, 7));
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-7, 7),
         34,
         90,
@@ -3947,7 +4104,7 @@ export function rollFullThemeWithRecipe(
       targetHue = normalizeHue(
         seedHue + CHROMATIC_MONO_HUE_SLOTS[slot] + randomRange(-4, 4),
       );
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * CHROMATIC_MONO_CHROMA_MULT[slot] + randomRange(-5, 5),
         24,
         86,
@@ -3963,7 +4120,7 @@ export function rollFullThemeWithRecipe(
       targetHue = normalizeHue(
         seedHue + legAngle + TETRADIC_SPREADS[slot] + randomRange(-6, 6),
       );
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-7, 7),
         36,
         92,
@@ -3979,7 +4136,7 @@ export function rollFullThemeWithRecipe(
       targetHue = normalizeHue(
         seedHue + leg * 180 + COMPLEMENTARY_SPREADS[slot] + randomRange(-6, 6),
       );
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] + randomRange(-7, 7),
         36,
         92,
@@ -3991,10 +4148,9 @@ export function rollFullThemeWithRecipe(
         randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
     } else {
-      // curated 4-cluster art-directed world
       const curatedHue = mood.curatedHues?.[key] ?? band.center;
       targetHue = normalizeHue(curatedHue + groupRotation + randomRange(-5, 5));
-      catChroma = clamp(
+      catChroma = applyTierChroma(
         baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-5, 5),
         Math.max(26, mood.categoryChroma[0] - 4),
         92,
@@ -4015,11 +4171,8 @@ export function rollFullThemeWithRecipe(
     };
   }
 
-  // Stage 2: roll 阶段不再锁死或强塞红绿语义
   const adoptedKeys = new Set<AdoptableSemanticKey>();
-
-  // Stage 2.5: 从分类色板挑选控件色 `accent`，再走各自三栖求解器保可读性。
-  const { hue: accentHue, chroma: accentChroma } = pickAccentFromCandidates(
+  const { hue: accentHue, chroma: rawAccentChroma } = pickAccentFromCandidates(
     mood,
     seedHue,
     seedChroma,
@@ -4027,13 +4180,150 @@ export function rollFullThemeWithRecipe(
     rawCandidates,
     adoptedKeys,
   );
+  const accentChroma =
+    mood.categoryStrategy === 'industrial'
+      ? rawAccentChroma
+      : clamp(rawAccentChroma * (tier.tier === 'mutedMorandi' ? 0.65 : 1), 28, 92);
   const maxWhiteSafeTone = Math.floor(safeDarker(100, 3.6, 52));
   const darkAccentTargetTone = randomRange(mood.darkAccentTone[0], mood.darkAccentTone[1]);
   const lightAccentTone = clamp(
-    Math.round(randomRange(mood.lightAccentTone[0] + 6, mood.lightAccentTone[1] + 8)),
-    36,
+    Math.round(randomRange(tier.lightAccentRange[0], tier.lightAccentRange[1])),
+    24,
     Math.min(52, maxWhiteSafeTone),
   );
+
+  const darkSubWindow = pickToneSubWindow(darkSurfaces, 'dark', true, tier.darkToneAnchor);
+  const lightSubWindow = pickToneSubWindow(lightSurfaces, 'light', false, tier.lightToneAnchor);
+
+  const fastDarkCats: [number, number, number][] = [];
+  const fastLightCats: [number, number, number][] = [];
+  for (const key of CATEGORY_KEYS) {
+    if (lockedKeys.has(key)) {
+      fastDarkCats.push(hexToLab(darkWorking[key]));
+      fastLightCats.push(hexToLab(lightWorking[key]));
+      continue;
+    }
+    const cand = rawCandidates[key]!;
+    const dt = remapTone(clamp(cand.darkBaseTone, 55, 61.5), 'dark', darkSubWindow);
+    const lt = remapTone(clamp(cand.lightBaseTone, 30, 49.5), 'light', lightSubWindow);
+    fastDarkCats.push(hexToLab(formatHctHex(cand.targetHue, cand.catChroma, dt)));
+    fastLightCats.push(hexToLab(formatHctHex(cand.targetHue, cand.catChroma, lt)));
+  }
+
+  const fastDarkAcc = formatHctHex(
+    deflectHueBand(accentHue, 89, 112, 70, 134),
+    accentChroma,
+    darkAccentTargetTone,
+  );
+  const fastLightAcc = formatHctHex(
+    deflectHueBand(accentHue, 68, 114, 46, 138),
+    accentChroma,
+    lightAccentTone,
+  );
+
+  const fingerprint: RollVisualFingerprint = {
+    darkPage: hexToLab(darkPageHex),
+    darkCard: hexToLab(darkCardHex),
+    darkAccent: hexToLab(fastDarkAcc),
+    darkCats: fastDarkCats,
+    lightPage: hexToLab(lightPageHex),
+    lightCard: hexToLab(lightCardHex),
+    lightAccent: hexToLab(fastLightAcc),
+    lightCats: fastLightCats,
+  };
+
+  return {
+    mood,
+    tier,
+    seedHue,
+    seedChroma,
+    baseStyleChroma,
+    darkPageHex,
+    darkCardHex,
+    lightPageHex,
+    lightCardHex,
+    darkSurfaces,
+    lightSurfaces,
+    nextColors,
+    darkWorking,
+    lightWorking,
+    lockedKeys,
+    rawCandidates,
+    accentHue,
+    accentChroma,
+    darkAccentTargetTone,
+    lightAccentTone,
+    darkSubWindow,
+    lightSubWindow,
+    fingerprint,
+  };
+}
+
+/**
+ * Pool 1（「懒人配置」一键配色）：
+ * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
+ * using perceptual farthest-point sampling across 30 boundary-compliant archetypes.
+ */
+export function rollFullThemeWithRecipe(
+  theme: ThemeState,
+  locks: ThemeLocks,
+  backgroundModes: BackgroundModes,
+  syncs?: ThemeSyncs,
+  activeMode?: Mode,
+  rollScope: RollScope = 'both',
+): RollThemeResult {
+  const eligibleIndices = getEligibleMoodIndices();
+  const candidateCount = recentRollFingerprints.length === 0 ? 1 : 16;
+  const startOffset = Math.floor(Math.random() * eligibleIndices.length);
+
+  let bestIdxInBag = eligibleIndices[startOffset];
+  let bestBlueprint: RollBlueprint | null = null;
+  let bestScore = -Infinity;
+
+  for (let c = 0; c < candidateCount; c += 1) {
+    const bagIdx = eligibleIndices[(startOffset + c) % eligibleIndices.length];
+    const mood = moodBag[bagIdx] ?? ROLL_MOODS[0];
+    const bp = buildRollBlueprint(mood, theme, locks, backgroundModes);
+    let score = scoreFingerprintAgainstHistory(bp.fingerprint, rollScope);
+    if (Number.isFinite(score)) {
+      if (!recentVisualFamilies.includes(mood.visualFamily)) score += 2.5;
+      if (!recentSurfaceModes.includes(mood.surfaceMode)) score += 1.5;
+    }
+    if (!bestBlueprint || score > bestScore) {
+      bestScore = score;
+      bestBlueprint = bp;
+      bestIdxInBag = bagIdx;
+    }
+  }
+
+  const chosen = bestBlueprint!;
+  moodBag.splice(bestIdxInBag, 1);
+  recordCooldownMood(chosen.mood);
+  recordSeedHue(chosen.seedHue);
+
+  const {
+    mood,
+    seedHue,
+    darkPageHex,
+    darkCardHex,
+    lightPageHex,
+    lightCardHex,
+    darkSurfaces,
+    lightSurfaces,
+    nextColors,
+    darkWorking,
+    lightWorking,
+    lockedKeys,
+    rawCandidates,
+    accentHue,
+    accentChroma,
+    darkAccentTargetTone,
+    lightAccentTone,
+    darkSubWindow,
+    lightSubWindow,
+  } = chosen;
+  const adoptedKeys = new Set<AdoptableSemanticKey>();
+
   const solvedLightAccent = solveLightAccentHex(
     accentHue,
     accentChroma,
@@ -4061,8 +4351,6 @@ export function rollFullThemeWithRecipe(
   nextColors.accent = accent;
 
   // Stage 3: 基于最终槽位施加各自层级约束并在可行子窗口内求解最终 HEX。
-  const darkSubWindow = pickToneSubWindow(darkSurfaces, 'dark', true);
-  const lightSubWindow = pickToneSubWindow(lightSurfaces, 'light', false);
   for (const key of CATEGORY_KEYS) {
     if (lockedKeys.has(key)) continue;
     const cand = rawCandidates[key];
@@ -4159,30 +4447,28 @@ export function rollFullThemeWithRecipe(
     };
   }
 
-  if (rollScope !== 'both') {
-    const mergedColors: ThemeState['colors'] = { ...theme.colors };
-    for (const key of ALL_KEYS) {
-      mergedColors[key] = {
-        ...theme.colors[key],
-        [rollScope]: nextColors[key][rollScope],
-      };
-    }
-    return {
-      theme: {
-        name: 'Untitled',
-        colors: mergedColors,
-      },
-      recipe: moodToRecipeSnapshot(mood, seedHue, mergedColors),
-      moodId: mood.id,
-    };
-  }
+  const finalColors: ThemeState['colors'] =
+    rollScope !== 'both'
+      ? (() => {
+          const merged: ThemeState['colors'] = { ...theme.colors };
+          for (const key of ALL_KEYS) {
+            merged[key] = {
+              ...theme.colors[key],
+              [rollScope]: nextColors[key][rollScope],
+            };
+          }
+          return merged;
+        })()
+      : nextColors;
+
+  recordRollFingerprint(themeToRollFingerprint(finalColors));
 
   return {
     theme: {
       name: 'Untitled',
-      colors: nextColors,
+      colors: finalColors,
     },
-    recipe: moodToRecipeSnapshot(mood, seedHue, nextColors),
+    recipe: moodToRecipeSnapshot(mood, seedHue, finalColors),
     moodId: mood.id,
   };
 }

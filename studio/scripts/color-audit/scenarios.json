@@ -1,6 +1,6 @@
 {
   "seed": 20261213,
-  "generatedAt": "2026-12-13T03:02:19.254Z",
+  "generatedAt": "2026-12-13T03:22:46.753Z",
   "pass": 10,
   "total": 10,
   "rows": [
@@ -21,8 +21,8 @@
       "measured": {
         "context": "derived",
         "seedChanged": true,
-        "deltaToRoll": 35.4,
-        "worstWhiteIcon": 2.58
+        "deltaToRoll": 75.2,
+        "worstWhiteIcon": 2.38
       },
       "verdict": "PASS"
     },
@@ -31,7 +31,7 @@
       "title": "手改表面 → 换一批",
       "expect": "分类色变、结构层与 accent 一个字节都不动",
       "measured": {
-        "categoryDelta": 83,
+        "categoryDelta": 14.6,
         "structDelta": 0,
         "accentInOutput": false
       },
@@ -42,7 +42,7 @@
       "title": "只改配色法则（语义 → 邻近色）",
       "expect": "分类色变、结构层与 accent 不动",
       "measured": {
-        "categoryDelta": 59.4,
+        "categoryDelta": 85.8,
         "structDelta": 0
       },
       "verdict": "PASS"
@@ -64,7 +64,7 @@
       "measured": {
         "context": "free",
         "hueGap": 0,
-        "worstWhiteIcon": 2.6
+        "worstWhiteIcon": 2.67
       },
       "verdict": "PASS"
     },
@@ -73,9 +73,9 @@
       "title": "同色系法则连按 5 次换一批",
       "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
       "measured": {
-        "inPaletteWorstMin": 6.7,
-        "acrossMedian": 16.4,
-        "acrossMin": 8.6
+        "inPaletteWorstMin": 7.4,
+        "acrossMedian": 16.7,
+        "acrossMin": 6.2
       },
       "verdict": "PASS"
     },
@@ -85,8 +85,8 @@
       "expect": "红不被写入（保持主题原值），其余分类色变化",
       "measured": {
         "redWritten": false,
-        "redInTheme": "#FF8586",
-        "otherDelta": 62.9
+        "redInTheme": "#A088A2",
+        "otherDelta": 29.7
       },
       "verdict": "PASS"
     },
@@ -95,8 +95,8 @@
       "title": "明度滑杆 +5",
       "expect": "锚点失效、按推导重解；对比度仍达标",
       "measured": {
-        "deltaToBase": 8.9,
-        "worstWhiteIcon": 2.23
+        "deltaToBase": 96,
+        "worstWhiteIcon": 2.51
       },
       "verdict": "PASS"
     },
