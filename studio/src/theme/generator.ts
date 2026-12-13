@@ -28,7 +28,7 @@ import {
 import { contrastRatio } from '../lib/color';
 
 export type RollScope = 'both' | 'dark' | 'light';
-export type SeedSource = 'custom' | 'background' | 'random';
+export type SeedSource = 'custom' | 'background';
 export type SurfaceStyle =
   | 'keep'
   | 'standard'
@@ -1839,9 +1839,6 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
           : pseudoRandom(`recipe:hue:${mode}`, variation) * 360;
       analogousBaseChroma = profile.baseChroma;
     }
-  } else if (seedSource === 'random') {
-    seedHue = pseudoRandom(`recipe:hue:${mode}`, variation + 11) * 360;
-    analogousBaseChroma = profile.baseChroma;
   } else {
     const rawHct = Hct.fromInt(safeArgb(seedHex));
     seedHue =

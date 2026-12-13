@@ -90,7 +90,6 @@ const SEED_SOURCE_OPTIONS: ReadonlyArray<{
 }> = [
   { value: 'custom', label: '自由选色' },
   { value: 'background', label: '跟随背景' },
-  { value: 'random', label: '随机' },
 ];
 
 const SURFACE_STYLE_OPTIONS: ReadonlyArray<{
@@ -220,6 +219,7 @@ export function GeneratorPanel({
     chromaShift,
     variation,
   } = controls;
+  const seedSourceValue: SeedSource = seedSource;
 
   const accentFallback =
     theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB';
@@ -244,7 +244,7 @@ export function GeneratorPanel({
     chromaShift?: number;
     variation?: number;
   }) => {
-    const resolvedSeedSource = overrides.seedSource ?? seedSource;
+    const resolvedSeedSource = overrides.seedSource ?? seedSourceValue;
     const resolvedSeedHex = overrides.seedHex ?? resolvedSeed;
     const resolvedSurfaceStyle = overrides.surfaceStyle ?? surfaceStyle;
     const resolvedPaletteStrategy = overrides.paletteStrategy ?? paletteStrategy;
@@ -329,23 +329,9 @@ export function GeneratorPanel({
               </span>
             </div>
             <Tabs
-              value={seedSource}
+              value={seedSourceValue}
               onValueChange={(value) => {
                 const next = value as SeedSource;
-                if (next === 'random') {
-                  const nextVariation =
-                    Math.floor(Math.random() * 1_000_000) + 1;
-                  onChangeControls({
-                    seedSource: next,
-                    variation: nextVariation,
-                  });
-                  applyPalette({
-                    seedSource: next,
-                    variation: nextVariation,
-                    preserveSurfaces: true,
-                  });
-                  return;
-                }
                 if (next === 'background') {
                   // 种子来源只决定"主色相从哪来"，不该顺手改结构层；
                   // variation 归零，保证来回切同一个来源得到同一套色
@@ -371,7 +357,7 @@ export function GeneratorPanel({
               }}
               className="gap-0"
             >
-              <TabsList className="grid h-8 w-full grid-cols-3">
+              <TabsList className="grid h-8 w-full grid-cols-2">
                 {SEED_SOURCE_OPTIONS.map((option) => (
                   <TabsTrigger
                     key={option.value}
