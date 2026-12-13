@@ -347,19 +347,27 @@ export function GeneratorPanel({
                   return;
                 }
                 if (next === 'background') {
-                  onChangeControls({ seedSource: next, surfaceStyle: 'keep' });
+                  // 种子来源只决定"主色相从哪来"，不该顺手改结构层；
+                  // variation 归零，保证来回切同一个来源得到同一套色
+                  onChangeControls({ seedSource: next, variation: 0 });
                   applyPalette({
                     seedSource: next,
-                    surfaceStyle: 'keep',
                     preserveSurfaces: true,
+                    variation: 0,
                   });
                   return;
                 }
                 onChangeControls(
                   customSeed === null
-                    ? { seedSource: 'custom', customSeed: resolvedSeed }
-                    : { seedSource: 'custom' },
+                    ? { seedSource: 'custom', customSeed: resolvedSeed, variation: 0 }
+                    : { seedSource: 'custom', variation: 0 },
                 );
+                applyPalette({
+                  seedSource: 'custom',
+                  seedHex: resolvedSeed,
+                  preserveSurfaces: true,
+                  variation: 0,
+                });
               }}
               className="gap-0"
             >
