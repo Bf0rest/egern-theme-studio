@@ -44,7 +44,7 @@
 |---|---|---|
 | `semanticChromaEnvelope` | 0.78–1.12 | 语义类每轮的彩度包络（色相不动） |
 | `semanticZoneShift` | ±10° | 非锚走廊每轮整体平移；走廊最小间隙 5°，这是上限 |
-| `semanticAnchorKeys` | red / green | 不参与平移（延迟判级 + 连接圆点徽标要能认出红绿） |
+| `semanticAnchorKeys` | red / green | **已停用**：roll 阶段不再有语义锚，红绿同样参与自由分配 |
 | `fixedGroupRotation` | ±28° | curated / 工业 / 蓝图 色组整体旋转，组内关系不变 |
 | `panelChromaEnvelope` | 0.62–1.28 | 面板「换一批」用的更宽彩度包络（roll 侧仍用 0.78–1.12） |
 | `dualMode.lightChromaFromDark` | 0.38 | **双模联动**：浅色结构面彩度 = 深色同键彩度 × 系数 |
@@ -80,7 +80,7 @@
 - 实现上由 `stripStructure()` 兜底：凡是不带「重推表面」意图的动作，产出都裁回 9 个分类色 + accent，只有「结构层」控件能写 `groupedBackground / background / secondaryGroupedBackground / tertiaryGroupedBackground / tabBarBackground`。
 - 对应探针：`P16_panelScope.maxDeltaE = 0`、`P19`（分类色动作 0 非法键 / 结构层动作仍可写表面）。
 
-**语义锚的相衬修正**（roll 与面板语义档都生效）：
+**语义锚的相衬修正**（**只在面板语义档生效**；roll 已不产语义红绿，对应探针改为 `P20_panelSemantic`）：
 
 | 规则 | 值 | 为什么 |
 |---|---|---|

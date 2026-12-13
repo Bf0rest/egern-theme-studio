@@ -3228,7 +3228,6 @@ function pickAccentFromCandidates(
 function moodToRecipeSnapshot(
   mood: RollMoodProfile,
   seedHue: number,
-  adoptedKeys: ReadonlySet<AdoptableSemanticKey>,
   colors?: ThemeState['colors'],
 ): ThemeRecipeSnapshot {
   let surfaceStyle: SurfaceStyle = 'standard';
@@ -3283,7 +3282,6 @@ function moodToRecipeSnapshot(
   const avgChroma = (mood.categoryChroma[0] + mood.categoryChroma[1]) / 2;
   const intensity: PaletteIntensity =
     avgChroma <= 44 ? 'soft' : avgChroma >= 64 ? 'vivid' : 'balanced';
-  const isSemantic = paletteStrategy === 'semantic';
 
   // 记录 roll 的实际色：面板在"策略/浓淡/微调都没动"时按这些锚点复现首帧，
   // 而不是拿压缩后的配方重新推导（后者会换一张脸）。
@@ -3313,8 +3311,9 @@ function moodToRecipeSnapshot(
     surfaceStyle,
     paletteStrategy,
     intensity,
-    lockRedSemantic: isSemantic || adoptedKeys.has('red'),
-    lockGreenSemantic: isSemantic || adoptedKeys.has('green'),
+    // roll 不再产出语义红绿，因此配方不再默认锁红绿；语义回正由配色器按用户手动锁定
+    lockRedSemantic: false,
+    lockGreenSemantic: false,
     slotAnchors,
   };
 }
@@ -3874,9 +3873,21 @@ export function rollFullThemeWithRecipe(
     }
 
     if (rollFreeHue) {
+      // 色相：等距 40° + 抖动；彩度与明度也改成按"槽位"，不再按键名取 profile
       targetHue = normalizeHue(
         freeHueBase + slot * (360 / CATEGORY_KEYS.length) + (Math.random() - 0.5) * 14,
       );
+      catChroma = clamp(
+        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale,
+        20,
+        92,
+      );
+      darkBaseTone =
+        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.5;
+      lightBaseTone =
+        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.6;
     }
     rawCandidates[key] = {
       targetHue,
@@ -3887,7 +3898,7 @@ export function rollFullThemeWithRecipe(
   }
 
   // Stage 2: 非语义原型若自然长出了红色系/绿色系，直接领养归位到 red/green 槽；缺席则不强塞。
-  const adoptedKeys = isSemanticMood
+  const adoptedKeys = rollFreeHue ? new Set<AdoptableSemanticKey>() : isSemanticMood
     ? new Set<AdoptableSemanticKey>()
     : adoptNativeRedGreen(rawCandidates, lockedKeys);
 
@@ -4065,7 +4076,7 @@ export function rollFullThemeWithRecipe(
         name: 'Untitled',
         colors: mergedColors,
       },
-      recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys, mergedColors),
+      recipe: moodToRecipeSnapshot(mood, seedHue, mergedColors),
       moodId: mood.id,
     };
   }
@@ -4075,7 +4086,7 @@ export function rollFullThemeWithRecipe(
       name: 'Untitled',
       colors: nextColors,
     },
-    recipe: moodToRecipeSnapshot(mood, seedHue, adoptedKeys, nextColors),
+    recipe: moodToRecipeSnapshot(mood, seedHue, nextColors),
     moodId: mood.id,
   };
 }

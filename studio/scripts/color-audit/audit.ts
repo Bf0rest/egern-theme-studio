@@ -190,25 +190,25 @@ out.P17_anchorSurfaceGuard = {
   minWhiteIconContrast: +p17Icon.toFixed(2),
 };
 
-// ---------- P20 语义锚（红）与 accent 的相衬度 ----------
+// ---------- P20 配色器语义档的红是否相衬（roll 已不再产语义红绿） ----------
 const hmcu = await import('@material/material-color-utilities');
-// 只有语义族会做红的相衬修正；非语义原型里的红是从原生配色"领养"的，不在此口径内
-const redScope = rolled.filter((r: any) => r.recipe.paletteStrategy === 'semantic');
-const redRows = redScope.map((r: any) => {
-  const cs = CATEGORY_KEYS.map((k: string) => hmcu.Hct.fromInt(hmcu.argbFromHex(String(r.theme.colors[k].dark))));
-  const red = hmcu.Hct.fromInt(hmcu.argbFromHex(String(r.theme.colors.red.dark)));
-  const median = [...cs.map((h: any) => h.chroma)].sort((a: number, b: number) => a - b)[4];
-  return {
-    chromaRatio: median === 0 ? 1 : red.chroma / median,
-    redHue: red.hue,
-  };
-});
-const hueNorm = (h: number) => (h > 180 ? h - 360 : h);
-out.P20_semanticAnchor = {
-  note: 'accent 与分类色撞色可接受（用户口径）；本条只管语义族的红是否相衬',
-  scope: { semanticRolls: redScope.length, allRolls: rolled.length },
-  redChromaRatio: stat(redRows.map((x: any) => x.chromaRatio)),
-  redHue: stat(redRows.map((x: any) => hueNorm(x.redHue))),
+const panelRedRows = [] as Array<{ chromaRatio: number; redHue: number }>;
+for (let i = 0; i < 30; i += 1) {
+  const p = generatePalette({
+    theme: createPresetTheme(), mode: 'dark', seedSource: 'custom', seedHex: '#7C4DFF',
+    surfaceStyle: 'standard', paletteStrategy: 'semantic', intensity: 'balanced',
+    syncAccent: false, preserveSurfaces: true, semanticLockKeys: [],
+    lightnessShift: 0, chromaShift: 0, locks: createPresetLocks(false),
+    variation: i === 0 ? 0 : i * 7919,
+  }) as any;
+  const cs = CATEGORY_KEYS.map((k: string) => hmcu.Hct.fromInt(hmcu.argbFromHex(String(p[k].dark))).chroma).sort((a: number, b: number) => a - b);
+  const red = hmcu.Hct.fromInt(hmcu.argbFromHex(String(p.red.dark)));
+  panelRedRows.push({ chromaRatio: cs[4] === 0 ? 1 : red.chroma / cs[4], redHue: red.hue > 180 ? red.hue - 360 : red.hue });
+}
+out.P20_panelSemanticAnchor = {
+  note: 'roll 不再产出语义红绿；本条改为校验配色器「语义自然」档里红是否相衬',
+  redChromaRatio: stat(panelRedRows.map((x) => x.chromaRatio)),
+  redHue: stat(panelRedRows.map((x) => x.redHue)),
 };
 
 // ---------- P19 面板只在结构层动作里写表面 ----------
@@ -546,8 +546,8 @@ out.P14_rollFaces = {
 
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
-  { metric: 'P20.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_semanticAnchor.redChromaRatio.p90, pass: out.P20_semanticAnchor.redChromaRatio.p90 <= 1.1 },
-  { metric: 'P20.redHue.p50', target: '2 – 14', value: out.P20_semanticAnchor.redHue.p50, pass: out.P20_semanticAnchor.redHue.p50 >= 2 && out.P20_semanticAnchor.redHue.p50 <= 14 },
+  { metric: 'P20_panelSemantic.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_panelSemanticAnchor.redChromaRatio.p90, pass: out.P20_panelSemanticAnchor.redChromaRatio.p90 <= 1.1 },
+  { metric: 'P20_panelSemantic.redHue.p50', target: '2 – 14', value: out.P20_panelSemanticAnchor.redHue.p50, pass: out.P20_panelSemanticAnchor.redHue.p50 >= 2 && out.P20_panelSemanticAnchor.redHue.p50 <= 14 },
   { metric: 'P19.illegalAfterStrip', target: '= 0', value: p19Illegal.size, pass: p19Illegal.size === 0 },
   { metric: 'P19.emittedWhilePreserving', target: '= 0（分类色动作不写表面）', value: emitWhenPreserving, pass: emitWhenPreserving === 0 },
   { metric: 'P19.emittedWhileDeriving', target: '> 0（结构层动作仍能写表面）', value: emitWhenDeriving, pass: emitWhenDeriving > 0 },

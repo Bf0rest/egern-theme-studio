@@ -1,6 +1,6 @@
 {
   "seed": 20261213,
-  "generatedAt": "2026-12-13T00:25:13.159Z",
+  "generatedAt": "2026-12-13T02:18:18.082Z",
   "pass": 10,
   "total": 10,
   "rows": [
@@ -9,7 +9,7 @@
       "title": "一键配色 → 打开配色器（首帧）",
       "expect": "9 色与 roll 结果几乎一致（ΔE ≈ 0）",
       "measured": {
-        "deltaToRoll": 0.3,
+        "deltaToRoll": 0.4,
         "context": "trace"
       },
       "verdict": "PASS"
@@ -21,7 +21,7 @@
       "measured": {
         "context": "derived",
         "seedChanged": true,
-        "deltaToRoll": 25.1,
+        "deltaToRoll": 22.6,
         "worstWhiteIcon": 2.23
       },
       "verdict": "PASS"
@@ -42,20 +42,18 @@
       "title": "只改配色法则（语义 → 邻近色）",
       "expect": "分类色变、结构层与 accent 不动",
       "measured": {
-        "categoryDelta": 72.9,
+        "categoryDelta": 94.4,
         "structDelta": 0
       },
       "verdict": "PASS"
     },
     {
       "id": "S5",
-      "title": "语义红是否相衬（红彩度 / 红色相）",
-      "expect": "红色相 p50 落在 2–14°；彩度不超过全盘中位的 1.1 倍",
+      "title": "配色器「语义自然」档：红是否相衬",
+      "expect": "红色相 p50 落在 2–14°；彩度 p90 ≤ 全盘中位 ×1.1",
       "measured": {
-        "semanticRolls": 20,
         "redHueP50": 12,
-        "redChromaRatioP90": 1.05,
-        "accentGapMedian": 55.5
+        "redChromaRatioP90": 1.06
       },
       "verdict": "PASS"
     },
@@ -66,7 +64,7 @@
       "measured": {
         "context": "free",
         "hueGap": 0,
-        "worstWhiteIcon": 3.02
+        "worstWhiteIcon": 3.04
       },
       "verdict": "PASS"
     },
@@ -75,9 +73,9 @@
       "title": "同色系法则连按 5 次换一批",
       "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
       "measured": {
-        "inPaletteWorstMin": 6.9,
-        "acrossMedian": 22.8,
-        "acrossMin": 5.4
+        "inPaletteWorstMin": 6.7,
+        "acrossMedian": 16.6,
+        "acrossMin": 15.4
       },
       "verdict": "PASS"
     },
@@ -87,8 +85,8 @@
       "expect": "红不被写入（保持主题原值），其余分类色变化",
       "measured": {
         "redWritten": false,
-        "redInTheme": "#F66260",
-        "otherDelta": 69.5
+        "redInTheme": "#9081FF",
+        "otherDelta": 78.1
       },
       "verdict": "PASS"
     },
@@ -97,8 +95,8 @@
       "title": "明度滑杆 +5",
       "expect": "锚点失效、按推导重解；对比度仍达标",
       "measured": {
-        "deltaToBase": 6.7,
-        "worstWhiteIcon": 3.06
+        "deltaToBase": 17.8,
+        "worstWhiteIcon": 2.22
       },
       "verdict": "PASS"
     },

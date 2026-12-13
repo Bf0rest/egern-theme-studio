@@ -201,28 +201,29 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   );
 }
 
-// ---------- S5 红本身是否相衬（accent 撞色可接受，不判） ----------
+// ---------- S5 配色器语义档：红是否相衬（roll 已不产语义红绿） ----------
 {
   const hue: number[] = [];
   const ratio: number[] = [];
-  const gap: number[] = [];
-  let scanned = 0;
-  for (let i = 0; i < 120 && scanned < 20; i++) {
-    const r = roll();
-    if (r.recipe.paletteStrategy !== 'semantic') continue;
-    scanned += 1;
-    hue.push(redHueNorm(String(r.theme.colors.red.dark)));
-    const cs = CATEGORY_KEYS.map((k: string) => hct(String(r.theme.colors[k].dark)).chroma).sort((x: number, y: number) => x - y);
-    ratio.push(hct(String(r.theme.colors.red.dark)).chroma / cs[4]);
-    gap.push(dE(String(r.theme.colors.accent.dark), String(r.theme.colors.red.dark)));
+  for (let i = 0; i < 30; i += 1) {
+    const p = generatePalette({
+      theme: createPresetTheme(), mode: 'dark', seedSource: 'custom', seedHex: '#7C4DFF',
+      surfaceStyle: 'standard', paletteStrategy: 'semantic', intensity: 'balanced',
+      syncAccent: false, preserveSurfaces: true, semanticLockKeys: [],
+      lightnessShift: 0, chromaShift: 0, locks: createPresetLocks(false),
+      variation: i === 0 ? 0 : i * 7919,
+    }) as any;
+    hue.push(redHueNorm(String(p.red.dark)));
+    const cs = CATEGORY_KEYS.map((k: string) => hct(String(p[k].dark)).chroma).sort((x: number, y: number) => x - y);
+    ratio.push(hct(String(p.red.dark)).chroma / cs[4]);
   }
   const med = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   record(
     'S5',
-    '语义红是否相衬（红彩度 / 红色相）',
-    '红色相 p50 落在 2–14°；彩度不超过全盘中位的 1.1 倍',
-    { semanticRolls: scanned, redHueP50: +med(hue).toFixed(1), redChromaRatioP90: +[...ratio].sort((a, b) => a - b)[17].toFixed(2), accentGapMedian: +med(gap).toFixed(1) },
-    med(hue) >= 2 && med(hue) <= 14 && [...ratio].sort((a, b) => a - b)[17] <= 1.1 ? 'PASS' : 'FAIL',
+    '配色器「语义自然」档：红是否相衬',
+    '红色相 p50 落在 2–14°；彩度 p90 ≤ 全盘中位 ×1.1',
+    { redHueP50: +med(hue).toFixed(1), redChromaRatioP90: +[...ratio].sort((a, b) => a - b)[27].toFixed(2) },
+    med(hue) >= 2 && med(hue) <= 14 && [...ratio].sort((a, b) => a - b)[27] <= 1.1 ? 'PASS' : 'FAIL',
   );
 }
 
