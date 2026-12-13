@@ -1,6 +1,6 @@
 {
   "seed": 20261213,
-  "generatedAt": "2026-12-13T06:28:17.402Z",
+  "generatedAt": "2026-12-13T06:50:34.889Z",
   "pass": 15,
   "total": 15,
   "rows": [
@@ -42,7 +42,7 @@
       "title": "只改配色法则（语义 → 邻近色）",
       "expect": "分类色变、结构层与 accent 不动",
       "measured": {
-        "categoryDelta": 85.8,
+        "categoryDelta": 85.9,
         "structDelta": 0
       },
       "verdict": "PASS"
@@ -73,9 +73,9 @@
       "title": "同色系法则连按 5 次换一批",
       "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
       "measured": {
-        "inPaletteWorstMin": 7.4,
-        "acrossMedian": 17.9,
-        "acrossMin": 13.6
+        "inPaletteWorstMin": 6.6,
+        "acrossMedian": 20.4,
+        "acrossMin": 13.5
       },
       "verdict": "PASS"
     },
@@ -85,8 +85,8 @@
       "expect": "红不被写入（保持主题原值），其余分类色变化",
       "measured": {
         "redWritten": false,
-        "redInTheme": "#A088A2",
-        "otherDelta": 20.4
+        "redInTheme": "#B58CB3",
+        "otherDelta": 12
       },
       "verdict": "PASS"
     },
@@ -95,7 +95,7 @@
       "title": "明度滑杆 +5",
       "expect": "锚点失效、按推导重解；对比度仍达标",
       "measured": {
-        "deltaToBase": 6.5,
+        "deltaToBase": 8.9,
         "worstWhiteIcon": 2.22
       },
       "verdict": "PASS"
@@ -130,7 +130,7 @@
       "expect": "深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5",
       "measured": {
         "worstWhiteIcon": 2.22,
-        "worstPairDeltaE": 7
+        "worstPairDeltaE": 7.3
       },
       "verdict": "PASS"
     },
@@ -141,23 +141,23 @@
       "measured": {
         "semanticFallbacks": 0,
         "strategies": [
-          "focalPop",
-          "duoAccent",
           "multiCluster",
-          "analogous",
-          "splitComplementary",
+          "industrial",
+          "duoAccent",
           "chromaticMono",
+          "triadic",
           "poline",
           "warmCool",
-          "industrial",
-          "triadic"
+          "analogous",
+          "focalPop",
+          "splitComplementary"
         ],
         "surfaces": [
           "deepTinted",
-          "vividGlass",
           "softMist",
           "highContrast",
-          "standard"
+          "standard",
+          "vividGlass"
         ]
       },
       "verdict": "PASS"
@@ -168,7 +168,7 @@
       "expect": "工业暖/冷种子 ΔE ≥ 6；duoAccent 连按 6 次换一批最小步长 ≥ 8",
       "measured": {
         "indSeedDelta": 26.8,
-        "minRollStep": 46.6
+        "minRollStep": 19.5
       },
       "verdict": "PASS"
     },
@@ -178,10 +178,10 @@
       "expect": "改种子退回 derived 且 ΔE ≥ 15；开红锁立刻进入朱红走廊",
       "measured": {
         "contextAfterSeedChange": "derived",
-        "deltaOnSeedChange": 51.1,
-        "lockedRedHue": 30.1,
-        "rollRedHex": "#6BA388",
-        "lockedRedHex": "#EF7259"
+        "deltaOnSeedChange": 28,
+        "lockedRedHue": 17.2,
+        "rollRedHex": "#928F93",
+        "lockedRedHex": "#E07D80"
       },
       "verdict": "PASS"
     }

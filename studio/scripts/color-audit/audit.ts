@@ -600,7 +600,7 @@ out.P14_rollFaces = {
   perMood: perMoodLooks.sort((a, b) => a.medianPair - b.medianPair).map((p) => `${p.mood}:${p.looks}/${p.medianPair}`).join(' '),
 };
 
-// ---------- P21 表面二级灰字 & indigo 选中药丸文字可读性 ----------
+// ---------- P21 表面二级灰字 & indigo 选中药丸文字可读性 & 页卡明度间距 ----------
 const darkSecLabels = rollRows.flatMap((r) => [
   secLabelContrast(r.darkPage, 'dark'),
   secLabelContrast(r.darkCard, 'dark'),
@@ -613,10 +613,18 @@ const indigoPillRatios = rollRows.flatMap((r) => [
   indigoPillContrast(r.darkIndigo, r.darkCard, 'dark'),
   indigoPillContrast(r.lightIndigo, r.lightCard, 'light'),
 ]);
+const darkPageCardGaps = rollRows.map((r) =>
+  Math.abs(mcu.Hct.fromInt(mcu.argbFromHex(r.darkPage)).tone - mcu.Hct.fromInt(mcu.argbFromHex(r.darkCard)).tone),
+);
+const lightPageCardGaps = rollRows.map((r) =>
+  Math.abs(mcu.Hct.fromInt(mcu.argbFromHex(r.lightPage)).tone - mcu.Hct.fromInt(mcu.argbFromHex(r.lightCard)).tone),
+);
 out.P21_surfaceReadability = {
   darkSecondaryLabelMin: +Math.min(...darkSecLabels).toFixed(2),
   lightSecondaryLabelMin: +Math.min(...lightSecLabels).toFixed(2),
   indigoPillTextMin: +Math.min(...indigoPillRatios).toFixed(2),
+  darkPageCardToneGapMin: +Math.min(...darkPageCardGaps).toFixed(2),
+  lightPageCardToneGapMin: +Math.min(...lightPageCardGaps).toFixed(2),
 };
 
 // ---------- P22 人眼口径：无序色集 + 表面加权的短窗防撞脸 ----------
@@ -651,6 +659,8 @@ out.P22_humanEyeRollVariety = {
 const p23DarkSecLabels: number[] = [];
 const p23LightSecLabels: number[] = [];
 const p23DarkCardTones: number[] = [];
+const p23DarkPageCardGaps: number[] = [];
+const p23LightPageCardGaps: number[] = [];
 const p23LightNonGlassCardCs: number[] = [];
 const p23LightAllCardCs: number[] = [];
 const p23VividGlassLightTones: number[] = [];
@@ -673,7 +683,9 @@ for (const surfaceStyle of ['standard', 'highContrast', 'softMist', 'deepTinted'
           const darkPage = String(darkOut.groupedBackground.dark);
           const darkCard = String(darkOut.secondaryGroupedBackground.dark);
           p23DarkSecLabels.push(secLabelContrast(darkPage, 'dark'), secLabelContrast(darkCard, 'dark'));
-          p23DarkCardTones.push(mcu.Hct.fromInt(mcu.argbFromHex(darkCard)).tone);
+          const darkCardTone = mcu.Hct.fromInt(mcu.argbFromHex(darkCard)).tone;
+          p23DarkCardTones.push(darkCardTone);
+          p23DarkPageCardGaps.push(Math.abs(mcu.Hct.fromInt(mcu.argbFromHex(darkPage)).tone - darkCardTone));
 
           const lightOut = generatePalette({
             theme: p23BaseTheme, mode: 'light', seedSource: 'custom', seedHex,
@@ -685,6 +697,9 @@ for (const surfaceStyle of ['standard', 'highContrast', 'softMist', 'deepTinted'
           const lightPage = String(lightOut.groupedBackground.light);
           const lightCard = String(lightOut.secondaryGroupedBackground.light);
           p23LightSecLabels.push(secLabelContrast(lightPage, 'light'), secLabelContrast(lightCard, 'light'));
+          p23LightPageCardGaps.push(
+            Math.abs(mcu.Hct.fromInt(mcu.argbFromHex(lightPage)).tone - mcu.Hct.fromInt(mcu.argbFromHex(lightCard)).tone),
+          );
           const cardLab = lab(lightCard);
           const cardC = Math.hypot(cardLab[1], cardLab[2]);
           p23LightAllCardCs.push(cardC);
@@ -703,6 +718,8 @@ out.P23_panelSurfaceReadability = {
   darkSecondaryLabelMin: +Math.min(...p23DarkSecLabels).toFixed(2),
   lightSecondaryLabelMin: +Math.min(...p23LightSecLabels).toFixed(2),
   darkCardMaxTone: +Math.max(...p23DarkCardTones).toFixed(1),
+  darkPageCardToneGapMin: +Math.min(...p23DarkPageCardGaps).toFixed(2),
+  lightPageCardToneGapMin: +Math.min(...p23LightPageCardGaps).toFixed(2),
   lightNonGlassCardMaxLabC: +Math.max(...p23LightNonGlassCardCs).toFixed(2),
   lightCardMaxLabC: +Math.max(...p23LightAllCardCs).toFixed(2),
   vividGlassLightPageToneMin: +Math.min(...p23VividGlassLightTones).toFixed(2),
@@ -855,12 +872,16 @@ const ACCEPTANCE = [
   { metric: 'P21.darkSecondaryLabelMin', target: '≥ 4.4', value: out.P21_surfaceReadability.darkSecondaryLabelMin, pass: out.P21_surfaceReadability.darkSecondaryLabelMin >= 4.4 },
   { metric: 'P21.lightSecondaryLabelMin', target: '≥ 3.0', value: out.P21_surfaceReadability.lightSecondaryLabelMin, pass: out.P21_surfaceReadability.lightSecondaryLabelMin >= 3.0 },
   { metric: 'P21.indigoPillTextMin', target: '≥ 4.5', value: out.P21_surfaceReadability.indigoPillTextMin, pass: out.P21_surfaceReadability.indigoPillTextMin >= 4.5 },
+  { metric: 'P21.darkPageCardToneGapMin', target: '≥ 3.5', value: out.P21_surfaceReadability.darkPageCardToneGapMin, pass: out.P21_surfaceReadability.darkPageCardToneGapMin >= 3.5 },
+  { metric: 'P21.lightPageCardToneGapMin', target: '≥ 4.0', value: out.P21_surfaceReadability.lightPageCardToneGapMin, pass: out.P21_surfaceReadability.lightPageCardToneGapMin >= 4.0 },
   { metric: 'P22.darkShortWindowMedian', target: '≥ 20', value: out.P22_humanEyeRollVariety.darkShortWindowMedian, pass: out.P22_humanEyeRollVariety.darkShortWindowMedian >= 20 },
   { metric: 'P22.lightShortWindowMedian', target: '≥ 18', value: out.P22_humanEyeRollVariety.lightShortWindowMedian, pass: out.P22_humanEyeRollVariety.lightShortWindowMedian >= 18 },
   { metric: 'P22.darkConsecutiveUnder14Share', target: '≤ 0.08', value: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share, pass: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share <= 0.08 },
   { metric: 'P23.darkSecondaryLabelMin', target: '≥ 4.4', value: out.P23_panelSurfaceReadability.darkSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.darkSecondaryLabelMin >= 4.4 },
   { metric: 'P23.lightSecondaryLabelMin', target: '≥ 3.0', value: out.P23_panelSurfaceReadability.lightSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.lightSecondaryLabelMin >= 3.0 },
   { metric: 'P23.darkCardMaxTone', target: '≤ 18', value: out.P23_panelSurfaceReadability.darkCardMaxTone, pass: out.P23_panelSurfaceReadability.darkCardMaxTone <= 18 },
+  { metric: 'P23.darkPageCardToneGapMin', target: '≥ 3.5', value: out.P23_panelSurfaceReadability.darkPageCardToneGapMin, pass: out.P23_panelSurfaceReadability.darkPageCardToneGapMin >= 3.5 },
+  { metric: 'P23.lightPageCardToneGapMin', target: '≥ 4.0', value: out.P23_panelSurfaceReadability.lightPageCardToneGapMin, pass: out.P23_panelSurfaceReadability.lightPageCardToneGapMin >= 4.0 },
   { metric: 'P23.lightNonGlassCardMaxLabC', target: '≤ 2.0', value: out.P23_panelSurfaceReadability.lightNonGlassCardMaxLabC, pass: out.P23_panelSurfaceReadability.lightNonGlassCardMaxLabC <= 2.0 },
   { metric: 'P23.vividGlassLightPageToneMin', target: '≥ 88', value: out.P23_panelSurfaceReadability.vividGlassLightPageToneMin, pass: out.P23_panelSurfaceReadability.vividGlassLightPageToneMin >= 88 },
   { metric: 'P23.vividGlassLightPageToneMax', target: '≤ 93', value: out.P23_panelSurfaceReadability.vividGlassLightPageToneMax, pass: out.P23_panelSurfaceReadability.vividGlassLightPageToneMax <= 93 },

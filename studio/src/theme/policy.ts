@@ -39,6 +39,8 @@ export const PALETTE_POLICY = {
   surface: {
     /** iOS 固定二级灰字 rgba(235,235,245,0.60) / rgba(60,60,67,0.60) 相对页底/卡片底的最小对比度 */
     secondaryLabelMin: { dark: 4.4, light: 3.0 },
+    /** 页面底（groupedBackground）与卡片底（secondaryGroupedBackground）的最小 HCT 明度差，防卡片融入背景 */
+    pageCardToneGapMin: { dark: 3.5, light: 4.0 },
     /** Policies 选中节点药丸（indigo 35% 深 / 26% 浅叠卡片）上一级黑白字的最小对比度 */
     indigoPillTextMin: 4.5,
     /** 深色中暗有色底安全区（页 tone 10–18、彩度 15–32，卡片避开 #38383A ≈ tone 23 分割线） */

@@ -1833,8 +1833,8 @@ function deriveSurfacesForStyle(
       };
     }
     const chroma = r1 * 5;
-    const cardTone = clamp(96 + Math.round(r1 * 1.5), 95.5, 97.5);
-    const tertiaryTone = clamp(88 + Math.round(r2 * 3), 87, 91);
+    const cardTone = clamp(94 + r1 * 1.5, 93.8, 95.6);
+    const tertiaryTone = clamp(86 + Math.round(r2 * 3), 85, 89);
     return {
       pageHex: '#FFFFFF',
       cardHex: formatLightCardHctHex(variedHue, chroma * 0.85, cardTone, 0.2),
@@ -1903,10 +1903,10 @@ function deriveSurfacesForStyle(
             ? ([22, 32] as const)
             : ([18, 28] as const);
       const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
-      const pageTone = clamp(11 + Math.round(r1 * 4 + lightnessShift * 0.15), 10, 16);
+      let pageTone = clamp(10 + Math.round(r1 * 3 + lightnessShift * 0.12), 10, 13.5);
       let cardTone = clamp(
-        pageTone + 4 + Math.round(r2),
-        14,
+        Math.max(pageTone + 4 + Math.round(r2), 14.5),
+        14.5,
         PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
       );
       const tertiaryTone = clamp(cardTone + 5, 19, 23);
@@ -1928,13 +1928,28 @@ function deriveSurfacesForStyle(
           cardTone,
         );
       }
-      return {
-        pageHex: ensureDarkSecondarySafe(
+      let pageHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, pageTone),
+        variedHue,
+        chroma,
+        pageTone,
+      );
+      const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
+      while (
+        resolvedCardTone - Hct.fromInt(safeArgb(pageHex)).tone <
+          PALETTE_POLICY.surface.pageCardToneGapMin.dark &&
+        pageTone > 9
+      ) {
+        pageTone -= 0.5;
+        pageHex = ensureDarkSecondarySafe(
           formatSurfaceHctHex(variedHue, chroma, pageTone),
           variedHue,
           chroma,
           pageTone,
-        ),
+        );
+      }
+      return {
+        pageHex,
         cardHex,
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma * 0.82, tertiaryTone),
       };
@@ -2783,7 +2798,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     lightSurfaceChroma: [0, 3],
     darkGroupedTone: [0, 2],
     darkCardGap: [8, 10],
-    lightGroupedTone: [98, 100],
+    lightGroupedTone: [91, 95],
     lightCardGap: [-3, -2],
     darkAccentTone: [55, 59],
     lightAccentTone: [35, 43],
@@ -2909,7 +2924,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     lightSurfaceChroma: [0, 3],
     darkGroupedTone: [0, 2],
     darkCardGap: [8, 10],
-    lightGroupedTone: [98, 100],
+    lightGroupedTone: [91, 95],
     lightCardGap: [-3, -2],
     darkAccentTone: [55, 59],
     lightAccentTone: [34, 43],
@@ -3098,7 +3113,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     lightSurfaceChroma: [0, 3],
     darkGroupedTone: [0, 2],
     darkCardGap: [8, 10],
-    lightGroupedTone: [98, 100],
+    lightGroupedTone: [91, 95],
     lightCardGap: [-3, -2],
     darkAccentTone: [55, 59],
     lightAccentTone: [33, 43],
@@ -3224,7 +3239,7 @@ const ROLL_MOODS: readonly RollMoodProfile[] = [
     lightSurfaceChroma: [0, 3],
     darkGroupedTone: [0, 2],
     darkCardGap: [8, 10],
-    lightGroupedTone: [98, 100],
+    lightGroupedTone: [91, 95],
     lightCardGap: [-3, -2],
     darkAccentTone: [55, 59],
     lightAccentTone: [30, 42],
@@ -4123,8 +4138,13 @@ function buildRollBlueprint(
       darkSurfaceChroma,
       darkGroupedTone,
     );
-    darkCardHex = solveGlassHex(darkPageHex, '#000000', randomRange(9.5, 13));
-    darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4.5, 6.5));
+    const actualDarkPageTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
+    const targetRecessedCardTone = Math.min(
+      randomRange(9.5, 12.5),
+      Math.max(7.5, actualDarkPageTone - 4.5),
+    );
+    darkCardHex = solveGlassHex(darkPageHex, '#000000', targetRecessedCardTone);
+    darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4.0, 5.5));
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 8, 14);
@@ -4180,6 +4200,20 @@ function buildRollBlueprint(
     darkTertHex = formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma * 0.82, darkTertiaryTone);
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
+    let guardPageTone = darkGroupedTone;
+    while (
+      darkCardTone - darkGroupedTone < PALETTE_POLICY.surface.pageCardToneGapMin.dark &&
+      guardPageTone > 4
+    ) {
+      guardPageTone -= 0.5;
+      darkPageHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, guardPageTone),
+        darkSurfaceHue,
+        darkSurfaceChroma,
+        guardPageTone,
+      );
+      darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
+    }
 
     const linkedLightChroma = clamp(
       darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
@@ -4203,11 +4237,11 @@ function buildRollBlueprint(
     if (isInverted) {
       lightGroupedTone = 100;
       lightPageHex = '#FFFFFF';
-      lightCardTone = Math.round(randomRange(95.5, 97));
+      lightCardTone = randomRange(94, 95.5);
       const safeInvHue =
         lightSurfaceHue >= 20 && lightSurfaceHue <= 148 ? 225 : lightSurfaceHue;
       lightCardHex = formatLightCardHctHex(safeInvHue, 2.0, lightCardTone, 0.2);
-      lightTertiaryTone = Math.round(randomRange(87, 90));
+      lightTertiaryTone = Math.round(randomRange(86, 89));
       lightTertHex = formatLightCardHctHex(safeInvHue, 2.2, lightTertiaryTone, 0.25);
       lightCustomBgTone = lightCardTone;
     } else {
