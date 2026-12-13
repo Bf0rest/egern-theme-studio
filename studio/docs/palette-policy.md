@@ -22,8 +22,8 @@
 | 项 | 值 | 说明 |
 |---|---|---|
 | `legacySpan` | 深 55–61.5 / 浅 30–49.5 | mood 给的 targetTone 落在这里，映射进实际窗口时按比例 |
-| `windowMaxSpan` | 深 17 / 浅 24 | 单张盘内阶梯的最大高度，再宽就不像"同层级类别色" |
-| `subWindowWidth` | 深 7 / 浅 10 | 每轮在窗口里挑的子窗口；越窄，盘内阶梯越平但盘间差异越大 |
+| `windowMaxSpan` | 深 17 / 浅 30 | 单张盘内阶梯的最大高度，再宽就不像"同层级类别色" |
+| `subWindowWidth` | 深 6 / 浅 9 | 每轮在窗口里挑的子窗口；越窄，盘内阶梯越平但盘间差异越大 |
 
 **耦合关系**：`subWindowWidth` 与 `windowMaxSpan` 争同一段空间——盘内阶梯 + 盘间位移 ≤ 窗口高度。
 深色窗口实测只有约 8.5 点（由 `tag.dark = 3.0` 卡住上界、`card.dark = 4.5` 卡住下界），所以这两项不能同时放大。
@@ -75,12 +75,13 @@
 
 | 动作 | 结构层 | accent | 分类色 |
 |---|---|---|---|
-| 换一批 | 不动 | 不动 | 换 |
-| 改配色法则 / 浓淡 | 不动 | 不动（除非开「联动主色」） | 换 |
-| 改结构层 | 换（这是它的职责） | 跟随新表面求解 | 不动 |
+| 换一批 | 不动 | 不动（除非开「联动主色」） | 换 |
+| 改配色算法 / 浓淡 | 不动 | 不动（除非开「联动主色」） | 换 |
+| 改结构层 | 换（这是它的职责） | 不动（除非开「联动主色」） | 不动 |
 | 改主色相 | 不动 | 不动（除非开联动） | 换色相族 |
 
-- `syncAccent` 默认 **false**：面板不再顺手重写用户手调的 accent。
+- `syncAccent` / `lockRedSemantic` / `lockGreenSemantic` 默认均为 **false**：归属用户显式手动开关，面板不会擅自改写用户手调的 `accent` 或在非语义算法里强塞红绿。
+- 面板结构层（6 档：`keep` / `highContrast` / `standard` / `softMist` / `deepTinted` / `vividGlass`）与配色算法（12 档：补入 `duoAccent` / `focalPop` / `multiCluster`）已与 `roll-v2` 配方对齐，「换一批」通过 `pickDistinctPanelVariation`（8 候选 Chamfer Lab 最远点采样 + 近 10 轮历史记忆）配合子窗口明度偏移与 `panelChromaEnvelope` 避免连续撞脸。
 - 换一批固定 `preserveSurfaces: true`，背景不会再"顺手被换"。
 - 实现上由 `stripStructure()` 兜底：凡是不带「重推表面」意图的动作，产出都裁回 9 个分类色 + accent，只有「结构层」控件能写 `groupedBackground / background / secondaryGroupedBackground / tertiaryGroupedBackground / tabBarBackground`。
 - 对应探针：`P16_panelScope.maxDeltaE = 0`、`P19`（分类色动作 0 非法键 / 结构层动作仍可写表面）。

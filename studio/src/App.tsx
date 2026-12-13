@@ -111,14 +111,23 @@ import {
 } from './theme/generator';
 
 type RollMode = 'dual' | 'single';
+type GeneratorControlsByMode = Record<Mode, GeneratorControlsState>;
+
+function createDefaultGeneratorControlsByMode(): GeneratorControlsByMode {
+  return {
+    light: createDefaultGeneratorControls(),
+    dark: createDefaultGeneratorControls(),
+  };
+}
 
 interface HistorySnapshot {
   theme: ThemeState;
   syncs: ThemeSyncs;
   backgroundModes: BackgroundModes;
   baselineTheme: ThemeState;
-  generatorControls: GeneratorControlsState;
+  generatorControls: GeneratorControlsByMode;
   lastRollMoodId: string | null;
+  slotAnchors: SlotAnchors | null;
 }
 
 interface HistoryState {
@@ -184,8 +193,9 @@ function createInitialHistory(): HistoryState {
       syncs: createPresetSyncs(false),
       backgroundModes: loadStoredBackgroundModes(theme),
       baselineTheme: theme,
-      generatorControls: createDefaultGeneratorControls(),
+      generatorControls: createDefaultGeneratorControlsByMode(),
       lastRollMoodId: null,
+      slotAnchors: null,
     },
     past: [],
     future: [],
@@ -257,6 +267,8 @@ export default function App() {
     mode: Mode;
     value: string;
   } | null>(null);
+  const [palettePreviewOverride, setPalettePreviewOverride] =
+    useState<GeneratedPalette | null>(null);
   const tier = useViewportTier();
   const [activeTab, setActiveTab] = useState<InteractiveTabId>('analytics');
   const [connectionsOpen, setConnectionsOpen] = useState(false);
@@ -269,14 +281,16 @@ export default function App() {
   const [rollMode, setRollMode] = useState<RollMode>('single');
   const [mobileCustom, setMobileCustom] = useState(false);
   const [generatorControls, setGeneratorControls] =
-    useState<GeneratorControlsState>(() => history.present.generatorControls);
+    useState<GeneratorControlsByMode>(() => history.present.generatorControls);
   const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(
     () => history.present.lastRollMoodId,
   );
-  const generatorControlsRef = useRef<GeneratorControlsState>(
+  const generatorControlsRef = useRef<GeneratorControlsByMode>(
     history.present.generatorControls,
   );
-  const lastRollAnchorsRef = useRef<SlotAnchors | null>(null);
+  const lastRollAnchorsRef = useRef<SlotAnchors | null>(
+    history.present.slotAnchors,
+  );
   const lastRollMoodIdRef = useRef<string | null>(
     history.present.lastRollMoodId,
   );
@@ -488,6 +502,7 @@ export default function App() {
   const commitSnapshot = useCallback(
     (patch: Partial<HistorySnapshot>) => {
       setPreviewOverride(null);
+      setPalettePreviewOverride(null);
       dispatch({
         type: 'commit',
         next: {
@@ -501,6 +516,10 @@ export default function App() {
             patch.lastRollMoodId !== undefined
               ? patch.lastRollMoodId
               : lastRollMoodIdRef.current,
+          slotAnchors:
+            patch.slotAnchors !== undefined
+              ? patch.slotAnchors
+              : lastRollAnchorsRef.current,
         },
       });
     },
@@ -516,24 +535,28 @@ export default function App() {
 
   const handleUndo = useCallback(() => {
     setPreviewOverride(null);
+    setPalettePreviewOverride(null);
     const previous = history.past[history.past.length - 1];
     if (previous) {
       generatorControlsRef.current = previous.generatorControls;
       setGeneratorControls(previous.generatorControls);
       lastRollMoodIdRef.current = previous.lastRollMoodId;
       setLastRollMoodId(previous.lastRollMoodId);
+      lastRollAnchorsRef.current = previous.slotAnchors;
     }
     dispatch({ type: 'undo' });
   }, [dispatch, history.past]);
 
   const handleRedo = useCallback(() => {
     setPreviewOverride(null);
+    setPalettePreviewOverride(null);
     const next = history.future[0];
     if (next) {
       generatorControlsRef.current = next.generatorControls;
       setGeneratorControls(next.generatorControls);
       lastRollMoodIdRef.current = next.lastRollMoodId;
       setLastRollMoodId(next.lastRollMoodId);
+      lastRollAnchorsRef.current = next.slotAnchors;
     }
     dispatch({ type: 'redo' });
   }, [dispatch, history.future]);
@@ -582,6 +605,7 @@ export default function App() {
     setHoverToken(null);
     setEditingToken(null);
     setPreviewOverride(null);
+    setPalettePreviewOverride(null);
   }, []);
 
   const handleFocusToken = useCallback(
@@ -731,12 +755,13 @@ export default function App() {
             ...backgroundModes,
             [mode]: 'secondaryGroupedBackground',
           },
+          slotAnchors: null,
         });
         return;
       }
-      commit(nextTheme);
+      commitSnapshot({ theme: nextTheme, slotAnchors: null });
     },
-    [backgroundModes, commit, commitSnapshot, mode, syncs, theme],
+    [backgroundModes, commitSnapshot, mode, syncs, theme],
   );
 
   const handleUnlockAll = useCallback(() => {
@@ -745,11 +770,15 @@ export default function App() {
 
   const handleChangeGeneratorControls = useCallback(
     (patch: Partial<GeneratorControlsState>) => {
-      const next = { ...generatorControlsRef.current, ...patch };
+      const prev = generatorControlsRef.current;
+      const next: GeneratorControlsByMode = {
+        ...prev,
+        [mode]: { ...prev[mode], ...patch },
+      };
       generatorControlsRef.current = next;
       setGeneratorControls(next);
     },
-    [],
+    [mode],
   );
 
   const handleReset = useCallback(
@@ -758,10 +787,11 @@ export default function App() {
       const presetBgModes = createPresetBackgroundModes();
 
       if (scope === 'all') {
-        const defaultControls = createDefaultGeneratorControls();
+        const defaultControls = createDefaultGeneratorControlsByMode();
         setLocks(createPresetLocks(false));
         lastRollMoodIdRef.current = null;
         setLastRollMoodId(null);
+        lastRollAnchorsRef.current = null;
         generatorControlsRef.current = defaultControls;
         setGeneratorControls(defaultControls);
         commitSnapshot({
@@ -771,6 +801,7 @@ export default function App() {
           baselineTheme: preset,
           generatorControls: defaultControls,
           lastRollMoodId: null,
+          slotAnchors: null,
         });
         showToast('已还原全部默认配色');
         return;
@@ -794,16 +825,21 @@ export default function App() {
           nextColors[key].light === preset.colors[key].light &&
           nextColors[key].dark === preset.colors[key].dark,
       );
-      let nextControls = generatorControlsRef.current;
+      const nextControls: GeneratorControlsByMode = isNowDefaultPreset
+        ? createDefaultGeneratorControlsByMode()
+        : {
+            ...generatorControlsRef.current,
+            [mode]: createDefaultGeneratorControls(),
+          };
       let nextMoodId = lastRollMoodIdRef.current;
       if (isNowDefaultPreset) {
-        nextControls = createDefaultGeneratorControls();
         nextMoodId = null;
         lastRollMoodIdRef.current = null;
         setLastRollMoodId(null);
-        generatorControlsRef.current = nextControls;
-        setGeneratorControls(nextControls);
       }
+      lastRollAnchorsRef.current = null;
+      generatorControlsRef.current = nextControls;
+      setGeneratorControls(nextControls);
 
       commitSnapshot({
         theme: {
@@ -823,6 +859,7 @@ export default function App() {
         },
         generatorControls: nextControls,
         lastRollMoodId: nextMoodId,
+        slotAnchors: null,
       });
       showToast(mode === 'dark' ? '已还原深色默认配色' : '已还原浅色默认配色');
     },
@@ -832,13 +869,20 @@ export default function App() {
   const handleImport = useCallback(
     (imported: ThemeState) => {
       // 导入的主题没有配方：用它自己的 accent 当主色相，而不是工作台默认色
-      const defaultControls: GeneratorControlsState = {
-        ...createDefaultGeneratorControls(),
-        customSeed: inferSeedHex(imported.colors, mode),
+      const defaultControls: GeneratorControlsByMode = {
+        light: {
+          ...createDefaultGeneratorControls(),
+          customSeed: inferSeedHex(imported.colors, 'light'),
+        },
+        dark: {
+          ...createDefaultGeneratorControls(),
+          customSeed: inferSeedHex(imported.colors, 'dark'),
+        },
       };
       setLocks(createPresetLocks(false));
       lastRollMoodIdRef.current = null;
       setLastRollMoodId(null);
+      lastRollAnchorsRef.current = null;
       generatorControlsRef.current = defaultControls;
       setGeneratorControls(defaultControls);
       if (tier === 'mobile') {
@@ -851,6 +895,7 @@ export default function App() {
         baselineTheme: imported,
         generatorControls: defaultControls,
         lastRollMoodId: null,
+        slotAnchors: null,
       });
       showToast(`已导入「${imported.name}」`);
     },
@@ -935,9 +980,12 @@ export default function App() {
   }, [handleRedo, handleUndo]);
 
   const displayTheme = useMemo(() => {
-    if (!previewOverride) return theme;
+    let next = palettePreviewOverride
+      ? applyCategoryUpdates(theme, palettePreviewOverride, { syncs, mode })
+      : theme;
+    if (!previewOverride) return next;
     const { key, mode: previewMode, value } = previewOverride;
-    let next = withModeColor(theme, key, previewMode, value);
+    next = withModeColor(next, key, previewMode, value);
     const bgMode = backgroundModes[previewMode];
     if (
       (key === 'groupedBackground' && bgMode === 'groupedBackground') ||
@@ -947,7 +995,7 @@ export default function App() {
       next = withModeColor(next, 'background', previewMode, value);
     }
     return next;
-  }, [backgroundModes, previewOverride, theme]);
+  }, [backgroundModes, mode, palettePreviewOverride, previewOverride, syncs, theme]);
 
   const effectiveHoverToken = editingToken ?? hoverToken;
 
@@ -972,14 +1020,16 @@ export default function App() {
   const renderGenerator = (hideHeader = false) => (
     <GeneratorPanel
       theme={theme}
+      previewTheme={displayTheme}
       mode={mode}
       locks={locks}
-      controls={generatorControls}
+      controls={generatorControls[mode]}
       canUndo={history.past.length > 0}
       canRedo={history.future.length > 0}
       slotAnchors={lastRollAnchorsRef.current}
       hideHeader={hideHeader}
       onChangeControls={handleChangeGeneratorControls}
+      onPreview={setPalettePreviewOverride}
       onApply={handleApplyGenerated}
       onToggleLock={handleToggleLock}
       onUnlockAll={handleUnlockAll}
@@ -1016,22 +1066,27 @@ export default function App() {
       mode,
       rollScope,
     );
-    const nextControls: GeneratorControlsState = {
-      ...generatorControlsRef.current,
+    const rolledControls: GeneratorControlsState = {
+      ...createDefaultGeneratorControls(),
       seedSource: recipe.seedSource,
       customSeed: recipe.seedHex,
       surfaceStyle: recipe.surfaceStyle,
       paletteStrategy: recipe.paletteStrategy,
       intensity: recipe.intensity,
-      // accent 是用户满意度的来源：roll 之后面板不再顺手改写它
+      // accent 与红绿锁默认归属用户手动开关
       syncAccent: false,
-      lockRedSemantic: recipe.lockRedSemantic,
-      lockGreenSemantic: recipe.lockGreenSemantic,
+      lockRedSemantic: false,
+      lockGreenSemantic: false,
       lightnessShift: 0,
       chromaShift: 0,
       variation: 0,
     };
-    lastRollAnchorsRef.current = recipe.slotAnchors ?? null;
+    const nextControls: GeneratorControlsByMode =
+      rollScope === 'both'
+        ? { light: rolledControls, dark: rolledControls }
+        : { ...generatorControlsRef.current, [rollScope]: rolledControls };
+    const nextAnchors = recipe.slotAnchors ?? null;
+    lastRollAnchorsRef.current = nextAnchors;
     lastRollMoodIdRef.current = moodId;
     setLastRollMoodId(moodId);
     generatorControlsRef.current = nextControls;
@@ -1042,6 +1097,7 @@ export default function App() {
       backgroundModes: nextBackgroundModes,
       generatorControls: nextControls,
       lastRollMoodId: moodId,
+      slotAnchors: nextAnchors,
     });
   }, [backgroundModes, commitSnapshot, mode, rollMode, theme]);
 

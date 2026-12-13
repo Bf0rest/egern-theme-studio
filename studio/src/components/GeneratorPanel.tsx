@@ -15,9 +15,12 @@ import type {
   SeedSource,
   SurfaceStyle,
 } from '../theme/generator';
-import { generatePalette } from '../theme/generator';
-import type { SlotAnchors } from '../theme/generator';
-import { stripStructure } from '../theme/generator';
+import {
+  generatePalette,
+  pickDistinctPanelVariation,
+  stripStructure,
+} from '../theme/generator';
+import type { GenerateInput, SlotAnchors } from '../theme/generator';
 import { resolveSolveContext } from '../theme/solverContext';
 import { ColorPickerPopover } from './ColorPickerPopover';
 import { Badge } from './ui/badge';
@@ -57,8 +60,8 @@ export function createDefaultGeneratorControls(): GeneratorControlsState {
     paletteStrategy: 'semantic',
     intensity: 'balanced',
     syncAccent: false,
-    lockRedSemantic: true,
-    lockGreenSemantic: true,
+    lockRedSemantic: false,
+    lockGreenSemantic: false,
     lightnessShift: 0,
     chromaShift: 0,
     variation: 0,
@@ -67,6 +70,7 @@ export function createDefaultGeneratorControls(): GeneratorControlsState {
 
 interface GeneratorPanelProps {
   theme: ThemeState;
+  previewTheme?: ThemeState;
   mode: Mode;
   locks: ThemeLocks;
   controls: GeneratorControlsState;
@@ -76,6 +80,7 @@ interface GeneratorPanelProps {
   /** roll 的实际色锚点：策略/浓淡未改时用它复现首帧 */
   slotAnchors?: SlotAnchors | null;
   onChangeControls: (patch: Partial<GeneratorControlsState>) => void;
+  onPreview?: (updates: ReturnType<typeof generatePalette> | null) => void;
   onApply: (updates: ReturnType<typeof generatePalette>) => void;
   onToggleLock: (key: CategoryKey) => void;
   onUnlockAll: () => void;
@@ -96,33 +101,36 @@ const SURFACE_STYLE_OPTIONS: ReadonlyArray<{
   value: SurfaceStyle;
   label: string;
   hint: string;
-  colSpan?: number;
 }> = [
   {
     value: 'keep',
-    label: '保持当前底色',
+    label: '保持底色',
     hint: '仅调整分类色与主色，不改动现有背景与卡片底色',
-    colSpan: 2,
-  },
-  {
-    value: 'standard',
-    label: '标准微染',
-    hint: '基于主色相派生带轻微色偏的深浅层级底面',
   },
   {
     value: 'highContrast',
     label: '极简反差',
-    hint: '深色极暗 OLED / 浅色纯白纸张的高对比底面',
+    hint: '深色极暗 OLED / 浅色纯白纸面与极浅灰卡',
+  },
+  {
+    value: 'standard',
+    label: '标准微染',
+    hint: '基于主色相派生轻微色偏的深浅层级底面',
   },
   {
     value: 'softMist',
     label: '柔和雾纸',
-    hint: '低彩度雾灰与复古暖纸质感的舒缓底面',
+    hint: '低彩度雾灰与暖白纸面质感的舒缓底面',
+  },
+  {
+    value: 'deepTinted',
+    label: '深邃有色',
+    hint: '深色中暗有色底 / 浅色淡彩雾底与纯白卡片',
   },
   {
     value: 'vividGlass',
     label: '鲜艳玻璃',
-    hint: '高饱和彩色底面叠加黑/白玻璃通透卡片层次',
+    hint: '深色彩色玻璃与浅色淡彩雾玻璃通透层次',
   },
 ];
 
@@ -137,14 +145,29 @@ const PALETTE_STRATEGY_OPTIONS: ReadonlyArray<{
     hint: '保留 9 个分类各自色名语义并融入当前主色氛围',
   },
   {
-    value: 'analogous',
-    label: '邻近色',
-    hint: '基于 HCT 色温提纯展开鲜艳通透的邻近和谐色盘',
-  },
-  {
     value: 'chromaticMono',
     label: '同色系',
     hint: '围绕主色相展开单色明暗与彩度层次',
+  },
+  {
+    value: 'industrial',
+    label: '低彩工业',
+    hint: '围绕主色相展开克制低彩度的金属工业层次',
+  },
+  {
+    value: 'duoAccent',
+    label: '双极撞色',
+    hint: '主色与对冲副色构成双极撞色聚焦层次',
+  },
+  {
+    value: 'focalPop',
+    label: '焦点跳色',
+    hint: '6 格克制锚色托起 3 格高饱和焦点跳色',
+  },
+  {
+    value: 'analogous',
+    label: '邻近色',
+    hint: '基于 HCT 色温提纯展开鲜艳通透的邻近和谐色盘',
   },
   {
     value: 'triadic',
@@ -162,14 +185,14 @@ const PALETTE_STRATEGY_OPTIONS: ReadonlyArray<{
     hint: '冷底暖前景或暖底冷前景的电影感撞色',
   },
   {
+    value: 'multiCluster',
+    label: '多簇分布',
+    hint: '240° 非均匀多簇分布并保留留白呼吸感',
+  },
+  {
     value: 'poline',
     label: '极坐标',
     hint: 'Poline 极坐标锚点平滑曲线插值',
-  },
-  {
-    value: 'industrial',
-    label: '低彩工业',
-    hint: '克制低彩度的冷灰金属工业风格',
   },
   {
     value: 'colorblind',
@@ -191,6 +214,7 @@ const MODE_TEXT: Record<Mode, string> = { light: '浅色', dark: '深色' };
 
 export function GeneratorPanel({
   theme,
+  previewTheme,
   mode,
   locks,
   controls,
@@ -199,6 +223,7 @@ export function GeneratorPanel({
   hideHeader = false,
   slotAnchors,
   onChangeControls,
+  onPreview,
   onApply,
   onToggleLock,
   onUnlockAll,
@@ -221,16 +246,17 @@ export function GeneratorPanel({
   } = controls;
   const seedSourceValue: SeedSource = seedSource;
 
+  const displayTheme = previewTheme ?? theme;
   const accentFallback =
     theme.colors.accent[mode] ?? theme.colors.indigo[mode] ?? '#5956EB';
   const resolvedSeed = customSeed ?? accentFallback;
   const indigoHex =
-    theme.colors.indigo[mode] ?? theme.colors.accent[mode] ?? '#5956EB';
+    displayTheme.colors.indigo[mode] ?? displayTheme.colors.accent[mode] ?? '#5956EB';
   const lockedCount = CATEGORY_KEYS.filter((key) => locks[key]).length;
   const isSemanticStrategy =
     paletteStrategy === 'semantic' || paletteStrategy === 'colorblind';
 
-  const applyPalette = (overrides: {
+  type PaletteOverrides = {
     seedSource?: SeedSource;
     seedHex?: string;
     surfaceStyle?: SurfaceStyle;
@@ -238,12 +264,17 @@ export function GeneratorPanel({
     intensity?: PaletteIntensity;
     syncAccent?: boolean;
     preserveSurfaces?: boolean;
+    preserveCategories?: boolean;
     lockRedSemantic?: boolean;
     lockGreenSemantic?: boolean;
     lightnessShift?: number;
     chromaShift?: number;
     variation?: number;
-  }) => {
+  };
+
+  const buildGenerateInput = (
+    overrides: PaletteOverrides,
+  ): Omit<GenerateInput, 'variation'> => {
     const resolvedSeedSource = overrides.seedSource ?? seedSourceValue;
     const resolvedSeedHex = overrides.seedHex ?? resolvedSeed;
     const resolvedSurfaceStyle = overrides.surfaceStyle ?? surfaceStyle;
@@ -270,7 +301,7 @@ export function GeneratorPanel({
       recipeSeedHex: resolvedSeedSource === 'custom' ? resolvedSeedHex : null,
     });
 
-    const updates = generatePalette({
+    return {
       theme,
       mode,
       seedSource: resolvedSeedSource,
@@ -280,17 +311,30 @@ export function GeneratorPanel({
       intensity: resolvedIntensity,
       syncAccent: resolvedSyncAccent,
       preserveSurfaces: overrides.preserveSurfaces ?? false,
+      preserveCategories: overrides.preserveCategories ?? false,
       semanticLockKeys,
       lightnessShift: overrides.lightnessShift ?? lightnessShift,
       chromaShift: overrides.chromaShift ?? chromaShift,
       locks,
-      variation: overrides.variation ?? variation,
       slotAnchors: solve.anchors ?? undefined,
+    };
+  };
+
+  const computePalette = (overrides: PaletteOverrides) => {
+    const updates = generatePalette({
+      ...buildGenerateInput(overrides),
+      variation: overrides.variation ?? variation,
     });
 
     // 只有「结构层」控件能写表面：其余动作一律裁回分类色 + accent
-    const scoped =
-      (overrides.preserveSurfaces ?? false) ? stripStructure(updates) : updates;
+    return (overrides.preserveSurfaces ?? false)
+      ? stripStructure(updates)
+      : updates;
+  };
+
+  const applyPalette = (overrides: PaletteOverrides) => {
+    const scoped = computePalette(overrides);
+    onPreview?.(null);
 
     if (Object.keys(scoped).length === 0) {
       onToast('没有可更新的配色，请先解锁');
@@ -301,10 +345,21 @@ export function GeneratorPanel({
   };
 
   const handleRoll = () => {
-    const nextVariation = Math.floor(Math.random() * 1_000_000) + 1;
+    const baseInput = buildGenerateInput({ preserveSurfaces: true });
+    const { variation: nextVariation, updates } = pickDistinctPanelVariation({
+      ...baseInput,
+      slotAnchors: undefined,
+    });
     onChangeControls({ variation: nextVariation });
-    // 换一批只换 9 个分类色：结构层与 accent 是用户满意度的来源，默认不动
-    applyPalette({ variation: nextVariation, preserveSurfaces: true, syncAccent: false });
+    const scoped = stripStructure(updates);
+    onPreview?.(null);
+
+    if (Object.keys(scoped).length === 0) {
+      onToast('没有可更新的配色，请先解锁');
+      return;
+    }
+
+    onApply(scoped);
   };
 
   const rollHint = '按当前配置换一批分类色';
@@ -378,11 +433,12 @@ export function GeneratorPanel({
                   fallback={accentFallback}
                   label="主色相"
                   onChange={(nextSeed) => {
-                    onChangeControls({ customSeed: nextSeed });
+                    onChangeControls({ customSeed: nextSeed, variation: 0 });
                     applyPalette({
                       seedSource: 'custom',
                       seedHex: nextSeed,
                       preserveSurfaces: true,
+                      variation: 0,
                     });
                   }}
                 />
@@ -422,6 +478,7 @@ export function GeneratorPanel({
                     seedHex: currentBg,
                     surfaceStyle: next,
                     preserveSurfaces: false,
+                    preserveCategories: true,
                   });
                   return;
                 }
@@ -429,6 +486,7 @@ export function GeneratorPanel({
                 applyPalette({
                   surfaceStyle: next,
                   preserveSurfaces: false,
+                  preserveCategories: true,
                 });
               }}
               className="grid grid-cols-3 gap-2"
@@ -437,13 +495,7 @@ export function GeneratorPanel({
                 const id = `surface-style-${option.value}`;
                 const checked = surfaceStyle === option.value;
                 return (
-                  <div
-                    key={option.value}
-                    className={cn(
-                      'relative',
-                      option.colSpan === 2 && 'col-span-2',
-                    )}
-                  >
+                  <div key={option.value} className="relative">
                     <RadioGroupItem
                       id={id}
                       value={option.value}
@@ -478,15 +530,16 @@ export function GeneratorPanel({
 
             <div className="flex flex-col gap-3">
               <div className="gen-section">
-                <span className="gen-label">配色法则</span>
+                <span className="gen-label">配色算法</span>
                 <RadioGroup
                   value={paletteStrategy}
                   onValueChange={(value) => {
                     const next = value as PaletteStrategy;
-                    onChangeControls({ paletteStrategy: next });
+                    onChangeControls({ paletteStrategy: next, variation: 0 });
                     applyPalette({
                       paletteStrategy: next,
                       preserveSurfaces: true,
+                      variation: 0,
                     });
                   }}
                   className="grid grid-cols-3 gap-2"
@@ -525,8 +578,12 @@ export function GeneratorPanel({
                   value={intensity}
                   onValueChange={(value) => {
                     const next = value as PaletteIntensity;
-                    onChangeControls({ intensity: next });
-                    applyPalette({ intensity: next, preserveSurfaces: true });
+                    onChangeControls({ intensity: next, variation: 0 });
+                    applyPalette({
+                      intensity: next,
+                      preserveSurfaces: true,
+                      variation: 0,
+                    });
                   }}
                   className="gap-0"
                 >
@@ -558,6 +615,13 @@ export function GeneratorPanel({
                     onValueChange={(next) => {
                       if (typeof next[0] === 'number') {
                         onChangeControls({ lightnessShift: next[0] });
+                        const preview = computePalette({
+                          lightnessShift: next[0],
+                          preserveSurfaces: true,
+                        });
+                        onPreview?.(
+                          Object.keys(preview).length > 0 ? preview : null,
+                        );
                       }
                     }}
                     onValueCommit={(next) => {
@@ -588,6 +652,13 @@ export function GeneratorPanel({
                     onValueChange={(next) => {
                       if (typeof next[0] === 'number') {
                         onChangeControls({ chromaShift: next[0] });
+                        const preview = computePalette({
+                          chromaShift: next[0],
+                          preserveSurfaces: true,
+                        });
+                        onPreview?.(
+                          Object.keys(preview).length > 0 ? preview : null,
+                        );
                       }
                     }}
                     onValueCommit={(next) => {
@@ -708,7 +779,7 @@ export function GeneratorPanel({
                   aria-label="分类色卡（点击色块可锁定）"
                 >
                   {CATEGORY_KEYS.map((key) => {
-                    const color = theme.colors[key][mode] ?? indigoHex;
+                    const color = displayTheme.colors[key][mode] ?? indigoHex;
                     const locked = locks[key];
                     return (
                       <Tooltip key={key}>

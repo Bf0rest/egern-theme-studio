@@ -30,7 +30,7 @@ const gen = await import('../../src/theme/generator.ts');
 const model = await import('../../src/theme/model.ts');
 const solve = await import('../../src/theme/solverContext.ts');
 const mcu = await import('@material/material-color-utilities');
-const { generatePalette, rollFullThemeWithRecipe, stripStructure, surfaceFingerprint } = gen as any;
+const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe, stripStructure, surfaceFingerprint } = gen as any;
 const { createPresetLocks, createPresetTheme, createPresetSyncs, CATEGORY_KEYS } = model as any;
 
 // ---------- 色彩数学 ----------
@@ -332,6 +332,165 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       scopedHasStructure: STRUCT_KEYS.some((k) => k in scoped),
     },
     !STRUCT_KEYS.some((k) => k in scoped) ? 'PASS' : 'FAIL',
+  );
+}
+
+// ---------- S11 改结构层只写结构键，不动分类色；accent 仅在联动开启时写入 ----------
+{
+  const r = roll();
+  const off = genFrom(r, {
+    surfaceStyle: 'softMist',
+    preserveSurfaces: false,
+    preserveCategories: true,
+    syncAccent: false,
+  });
+  const on = genFrom(r, {
+    surfaceStyle: 'softMist',
+    preserveSurfaces: false,
+    preserveCategories: true,
+    syncAccent: true,
+  });
+  const offCats = CATEGORY_KEYS.some((k: string) => k in off);
+  const onCats = CATEGORY_KEYS.some((k: string) => k in on);
+  record(
+    'S11',
+    '结构层控件只写表面（accent 随开关）',
+    '9 分类色不入产出；syncAccent=false 不写 accent，true 才写',
+    {
+      offHasCategories: offCats,
+      offHasAccent: 'accent' in off,
+      offHasStructure: STRUCT_KEYS.some((k) => k in off),
+      onHasCategories: onCats,
+      onHasAccent: 'accent' in on,
+    },
+    !offCats && !('accent' in off) && STRUCT_KEYS.some((k) => k in off) && !onCats && 'accent' in on
+      ? 'PASS'
+      : 'FAIL',
+  );
+}
+
+// ---------- S12 非语义算法明度滑杆 ±15 仍守住白图标 ≥ 2.2 与 ΔE 去重 ----------
+{
+  const r = roll();
+  let worstIcon = Infinity;
+  let worstPair = Infinity;
+  for (const shift of [-15, 15]) {
+    const out = genFrom(r, {
+      paletteStrategy: 'chromaticMono',
+      lightnessShift: shift,
+    });
+    worstIcon = Math.min(worstIcon, worstWhiteIcon(out));
+    for (let i = 0; i < 9; i++) {
+      for (let j = i + 1; j < 9; j++) {
+        worstPair = Math.min(worstPair, dE(String(out[CATEGORY_KEYS[i]].dark), String(out[CATEGORY_KEYS[j]].dark)));
+      }
+    }
+  }
+  record(
+    'S12',
+    '非语义算法明度滑杆 ±15 护栏不旁路',
+    '深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5',
+    { worstWhiteIcon: +worstIcon.toFixed(2), worstPairDeltaE: +worstPair.toFixed(1) },
+    worstIcon >= 2.2 && worstPair >= 6.5 ? 'PASS' : 'FAIL',
+  );
+}
+
+// ---------- S13 roll-v2 配方回显对齐（零退化到 semantic，覆盖新算法与深邃有色底） ----------
+{
+  const rolls = Array.from({ length: 30 }, () => roll());
+  const strategies = new Set(rolls.map((r) => String(r.recipe.paletteStrategy)));
+  const surfaces = new Set(rolls.map((r) => String(r.recipe.surfaceStyle)));
+  const semanticFallbacks = rolls.filter((r) => r.recipe.paletteStrategy === 'semantic').length;
+  record(
+    'S13',
+    'roll-v2 30 轮配方回显对齐',
+    '0 轮落回 semantic；覆盖 duoAccent/focalPop/multiCluster/deepTinted',
+    {
+      semanticFallbacks,
+      strategies: [...strategies],
+      surfaces: [...surfaces],
+    },
+    semanticFallbacks === 0 &&
+      strategies.has('duoAccent') &&
+      strategies.has('focalPop') &&
+      strategies.has('multiCluster') &&
+      surfaces.has('deepTinted')
+      ? 'PASS'
+      : 'FAIL',
+  );
+}
+
+// ---------- S14 工业算法跟随主色相 & 面板换一批最远点采样连点不重复 ----------
+{
+  const base = createPresetTheme();
+  const indWarm = generatePalette({
+    theme: base, mode: 'dark', seedSource: 'custom', seedHex: '#E06D3B',
+    surfaceStyle: 'keep', paletteStrategy: 'industrial', intensity: 'balanced',
+    syncAccent: true, preserveSurfaces: true, semanticLockKeys: [],
+    lightnessShift: 0, chromaShift: 0, locks: createPresetLocks(false), variation: 0,
+  }) as any;
+  const indCool = generatePalette({
+    theme: base, mode: 'dark', seedSource: 'custom', seedHex: '#3B82E0',
+    surfaceStyle: 'keep', paletteStrategy: 'industrial', intensity: 'balanced',
+    syncAccent: true, preserveSurfaces: true, semanticLockKeys: [],
+    lightnessShift: 0, chromaShift: 0, locks: createPresetLocks(false), variation: 0,
+  }) as any;
+  const indSeedDelta = paletteDelta(indWarm, indCool, 'dark');
+
+  resetPanelRollHistory();
+  const steps: number[] = [];
+  let prev: any = null;
+  for (let i = 0; i < 6; i += 1) {
+    const { updates } = pickDistinctPanelVariation({
+      theme: base, mode: 'dark', seedSource: 'custom', seedHex: '#5956EB',
+      surfaceStyle: 'keep', paletteStrategy: 'duoAccent', intensity: 'balanced',
+      syncAccent: false, preserveSurfaces: true, semanticLockKeys: [],
+      lightnessShift: 0, chromaShift: 0, locks: createPresetLocks(false),
+    });
+    if (prev) steps.push(paletteDelta(prev, updates, 'dark'));
+    prev = updates;
+  }
+  const minStep = Math.min(...steps);
+  record(
+    'S14',
+    '工业算法随主色相 + 换一批最远点连点差异',
+    '工业暖/冷种子 ΔE ≥ 6；duoAccent 连按 6 次换一批最小步长 ≥ 8',
+    { indSeedDelta: +indSeedDelta.toFixed(1), minRollStep: +minStep.toFixed(1) },
+    indSeedDelta >= 6 && minStep >= 8 ? 'PASS' : 'FAIL',
+  );
+}
+
+// ---------- S15 roll 后首次改主色相 / 开红语义锁不被旧锚点吞掉 ----------
+{
+  const r = roll();
+  const ctxChanged = solve.resolveSolveContext({
+    colors: r.theme.colors,
+    mode: 'dark',
+    anchors: r.recipe.slotAnchors,
+    recipeSeedHex: '#E06D3B',
+  });
+  const seedChangedOut = genFrom(r, { seedHex: '#E06D3B' });
+  const deltaOnSeedChange = paletteDelta(r.theme.colors, seedChangedOut, 'dark');
+
+  const lockedRedOut = genFrom(r, { semanticLockKeys: ['red'] });
+  const lockedRedHue = redHueNorm(String(lockedRedOut.red.dark));
+  record(
+    'S15',
+    'roll 后改主色相 / 开语义锁不被旧锚点吞掉',
+    '改种子退回 derived 且 ΔE ≥ 15；开红锁立刻进入朱红走廊',
+    {
+      contextAfterSeedChange: ctxChanged.kind,
+      deltaOnSeedChange: +deltaOnSeedChange.toFixed(1),
+      lockedRedHue: +lockedRedHue.toFixed(1),
+      rollRedHex: String(r.theme.colors.red.dark),
+      lockedRedHex: String(lockedRedOut.red.dark),
+    },
+    ctxChanged.kind === 'derived' &&
+      deltaOnSeedChange >= 15 &&
+      lockedRedHue >= -10 &&
+      lockedRedHue <= 35
+      ? 'PASS'
+      : 'FAIL',
   );
 }
 

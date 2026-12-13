@@ -33,7 +33,7 @@ Math.random = () => {
   return rngState / 4294967296;
 };
 
-const { generatePalette, rollFullThemeWithRecipe } = await import('../../src/theme/generator.ts');
+const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe } = await import('../../src/theme/generator.ts');
 const model = await import('../../src/theme/model.ts');
 const { createPresetLocks, createPresetTheme, createPresetSyncs, CATEGORY_KEYS } = model as any;
 
@@ -219,7 +219,7 @@ const p19Illegal = new Set<string>();
 let emitWhenPreserving = 0;
 let emitWhenDeriving = 0;
 for (const r of rolled.slice(0, 12)) {
-  for (const law of ['semantic', 'analogous', 'chromaticMono', 'triadic', 'splitComplementary', 'warmCool', 'poline', 'industrial', 'colorblind']) {
+  for (const law of ['semantic', 'analogous', 'chromaticMono', 'triadic', 'splitComplementary', 'warmCool', 'duoAccent', 'focalPop', 'multiCluster', 'poline', 'industrial', 'colorblind']) {
     for (const variation of [0, 12345]) {
       for (const sync of [true, false]) {
         const keeping = gen(r, variation, { paletteStrategy: law, syncAccent: sync, preserveSurfaces: true }) as any;
@@ -296,7 +296,7 @@ out.P4_seedSensitivity = { note: 'semantic 法则下把主色相转满 360°（2
 
 // ---------- P5 每个法则「换一批」的有效产出 ----------
 const lawPool: any = {};
-for (const law of ['semantic', 'analogous', 'triadic', 'splitComplementary', 'poline', 'chromaticMono', 'warmCool', 'industrial', 'colorblind']) {
+for (const law of ['semantic', 'analogous', 'triadic', 'splitComplementary', 'duoAccent', 'focalPop', 'multiCluster', 'poline', 'chromaticMono', 'warmCool', 'industrial', 'colorblind']) {
   const base = rolled.find((r: any) => r.recipe.paletteStrategy === law) ?? rolled[0];
   const patched = { ...base, recipe: { ...base.recipe, paletteStrategy: law, intensity: 'balanced' } };
   const first = gen(patched, 0);
@@ -335,7 +335,7 @@ for (const law of ['semantic', 'analogous', 'triadic', 'splitComplementary', 'po
 out.P5_variationPool = lawPool;
 
 // ---------- P6 法则之间的可分辨度 ----------
-const laws = ['semantic', 'analogous', 'triadic', 'splitComplementary', 'poline', 'chromaticMono', 'warmCool', 'industrial', 'colorblind'];
+const laws = ['semantic', 'analogous', 'triadic', 'splitComplementary', 'duoAccent', 'focalPop', 'multiCluster', 'poline', 'chromaticMono', 'warmCool', 'industrial', 'colorblind'];
 const lawPal: Record<string, any> = {};
 for (const law of laws) lawPal[law] = gen({ ...semBase, recipe: { ...semBase.recipe, paletteStrategy: law, intensity: 'balanced' } }, 0);
 const pairs: any[] = [];
@@ -647,6 +647,175 @@ out.P22_humanEyeRollVariety = {
   consecutiveSameFamilyShare: +(consecSameFamily / darkConsecDists.length).toFixed(3),
 };
 
+// ---------- P23 面板结构层重推表面可视性与边界 ----------
+const p23DarkSecLabels: number[] = [];
+const p23LightSecLabels: number[] = [];
+const p23DarkCardTones: number[] = [];
+const p23LightNonGlassCardCs: number[] = [];
+const p23LightAllCardCs: number[] = [];
+const p23VividGlassLightTones: number[] = [];
+const p23VividGlassLightChromas: number[] = [];
+const p23BaseTheme = createPresetTheme();
+const p23Locks = createPresetLocks(false);
+for (const surfaceStyle of ['standard', 'highContrast', 'softMist', 'deepTinted', 'vividGlass'] as const) {
+  for (const intensity of ['soft', 'balanced', 'vivid'] as const) {
+    for (let hue = 0; hue < 360; hue += 30) {
+      const seedHex = hueSeed(hue);
+      for (const lightnessShift of [-15, 0, 15]) {
+        for (const variation of [0, 12345]) {
+          const darkOut = generatePalette({
+            theme: p23BaseTheme, mode: 'dark', seedSource: 'custom', seedHex,
+            surfaceStyle, paletteStrategy: 'semantic', intensity,
+            syncAccent: false, preserveSurfaces: false, preserveCategories: true,
+            semanticLockKeys: [], lightnessShift, chromaShift: 0,
+            locks: p23Locks, variation,
+          }) as any;
+          const darkPage = String(darkOut.groupedBackground.dark);
+          const darkCard = String(darkOut.secondaryGroupedBackground.dark);
+          p23DarkSecLabels.push(secLabelContrast(darkPage, 'dark'), secLabelContrast(darkCard, 'dark'));
+          p23DarkCardTones.push(mcu.Hct.fromInt(mcu.argbFromHex(darkCard)).tone);
+
+          const lightOut = generatePalette({
+            theme: p23BaseTheme, mode: 'light', seedSource: 'custom', seedHex,
+            surfaceStyle, paletteStrategy: 'semantic', intensity,
+            syncAccent: false, preserveSurfaces: false, preserveCategories: true,
+            semanticLockKeys: [], lightnessShift, chromaShift: 0,
+            locks: p23Locks, variation,
+          }) as any;
+          const lightPage = String(lightOut.groupedBackground.light);
+          const lightCard = String(lightOut.secondaryGroupedBackground.light);
+          p23LightSecLabels.push(secLabelContrast(lightPage, 'light'), secLabelContrast(lightCard, 'light'));
+          const cardLab = lab(lightCard);
+          const cardC = Math.hypot(cardLab[1], cardLab[2]);
+          p23LightAllCardCs.push(cardC);
+          if (surfaceStyle !== 'vividGlass') p23LightNonGlassCardCs.push(cardC);
+          if (surfaceStyle === 'vividGlass') {
+            const pageHct = mcu.Hct.fromInt(mcu.argbFromHex(lightPage));
+            p23VividGlassLightTones.push(pageHct.tone);
+            p23VividGlassLightChromas.push(pageHct.chroma);
+          }
+        }
+      }
+    }
+  }
+}
+out.P23_panelSurfaceReadability = {
+  darkSecondaryLabelMin: +Math.min(...p23DarkSecLabels).toFixed(2),
+  lightSecondaryLabelMin: +Math.min(...p23LightSecLabels).toFixed(2),
+  darkCardMaxTone: +Math.max(...p23DarkCardTones).toFixed(1),
+  lightNonGlassCardMaxLabC: +Math.max(...p23LightNonGlassCardCs).toFixed(2),
+  lightCardMaxLabC: +Math.max(...p23LightAllCardCs).toFixed(2),
+  vividGlassLightPageToneMin: +Math.min(...p23VividGlassLightTones).toFixed(2),
+  vividGlassLightPageToneMax: +Math.max(...p23VividGlassLightTones).toFixed(2),
+  vividGlassLightPageChromaMin: +Math.min(...p23VividGlassLightChromas).toFixed(2),
+  vividGlassLightPageChromaMax: +Math.max(...p23VividGlassLightChromas).toFixed(2),
+};
+
+// ---------- P24 面板非语义算法在明度滑块偏移下的对比度与白图标兜底 ----------
+const p24DarkIcons: number[] = [];
+const p24DarkCards: number[] = [];
+const p24LightCards: number[] = [];
+const p24LightTags: number[] = [];
+const p24LightTerts: number[] = [];
+const p24Surfaces = [p23BaseTheme, rolled[0].theme];
+for (const base of p24Surfaces) {
+  for (const law of ['analogous', 'chromaticMono', 'triadic', 'splitComplementary', 'warmCool', 'duoAccent', 'focalPop', 'multiCluster', 'poline', 'industrial'] as const) {
+    for (const seedHex of ['#5956EB', '#A37F00', '#E06D3B', '#1F9D7A'] as const) {
+      for (const variation of [0, 12345] as const) {
+        for (const lightnessShift of [-15, -8, 8, 15]) {
+          const darkOut = generatePalette({
+            theme: base, mode: 'dark', seedSource: 'custom', seedHex,
+            surfaceStyle: 'keep', paletteStrategy: law, intensity: 'balanced',
+            syncAccent: false, preserveSurfaces: true, semanticLockKeys: [],
+            lightnessShift, chromaShift: 0, locks: p23Locks, variation,
+          }) as any;
+          const darkCard = String(base.colors.secondaryGroupedBackground.dark);
+          for (const k of CATEGORY_KEYS) {
+            const hex = String(darkOut[k].dark);
+            p24DarkCards.push(contrast(hex, darkCard));
+            if (WHITE_ICON_KEYS.includes(k)) p24DarkIcons.push(contrast('#FFFFFF', hex));
+          }
+
+          const lightOut = generatePalette({
+            theme: base, mode: 'light', seedSource: 'custom', seedHex,
+            surfaceStyle: 'keep', paletteStrategy: law, intensity: 'balanced',
+            syncAccent: false, preserveSurfaces: true, semanticLockKeys: [],
+            lightnessShift, chromaShift: 0, locks: p23Locks, variation,
+          }) as any;
+          const lightCard = String(base.colors.secondaryGroupedBackground.light);
+          const lightRootBg = String(base.colors.background.light ?? lightCard);
+          const lightTert = String(base.colors.tertiaryGroupedBackground.light);
+          for (const k of CATEGORY_KEYS) {
+            const hex = String(lightOut[k].light);
+            p24LightCards.push(contrast(hex, lightCard));
+            p24LightTags.push(contrast(hex, blendHex(hex, 0.12, lightRootBg)));
+            p24LightTerts.push(contrast(blendHex(hex, 0.91, lightTert), lightTert));
+          }
+        }
+      }
+    }
+  }
+}
+out.P24_panelLightnessGuards = {
+  darkWhiteIconMin: +Math.min(...p24DarkIcons).toFixed(2),
+  darkCardMin: +Math.min(...p24DarkCards).toFixed(2),
+  lightCardMin: +Math.min(...p24LightCards).toFixed(2),
+  lightTagMin: +Math.min(...p24LightTags).toFixed(2),
+  lightTertiaryMin: +Math.min(...p24LightTerts).toFixed(2),
+};
+
+// ---------- P25 roll-v2 到面板的配方与质感对齐度 ----------
+const p25Strategies = new Set(rolled.map((r) => String(r.recipe.paletteStrategy)));
+const p25Surfaces = new Set(rolled.map((r) => String(r.recipe.surfaceStyle)));
+const p25Intensities = new Set(rolled.map((r) => String(r.recipe.intensity)));
+const p25SemanticFallbacks = rolled.filter((r) => r.recipe.paletteStrategy === 'semantic').length;
+out.P25_rollToPanelAlignment = {
+  semanticFallbackCount: p25SemanticFallbacks,
+  distinctStrategyCount: p25Strategies.size,
+  distinctSurfaceCount: p25Surfaces.size,
+  distinctIntensityCount: p25Intensities.size,
+  strategies: [...p25Strategies],
+  surfaces: [...p25Surfaces],
+};
+
+// ---------- P26 面板「换一批」8 候选最远点采样连点差异 ----------
+const p26DarkSteps: number[] = [];
+const p26LightSteps: number[] = [];
+for (const law of ['duoAccent', 'focalPop', 'triadic', 'chromaticMono'] as const) {
+  resetPanelRollHistory();
+  for (const targetMode of ['dark', 'light'] as const) {
+    let prevColors: string[] | null = null;
+    for (let step = 0; step < 12; step += 1) {
+      const { updates } = pickDistinctPanelVariation({
+        theme: p23BaseTheme,
+        mode: targetMode,
+        seedSource: 'custom',
+        seedHex: '#5956EB',
+        surfaceStyle: 'keep',
+        paletteStrategy: law,
+        intensity: 'balanced',
+        syncAccent: false,
+        preserveSurfaces: true,
+        semanticLockKeys: [],
+        lightnessShift: 0,
+        chromaShift: 0,
+        locks: p23Locks,
+      });
+      const cols = CATEGORY_KEYS.map((k: string) => String((updates as any)[k][targetMode]));
+      if (prevColors) {
+        const d = chamferPaletteDE(prevColors, cols);
+        if (targetMode === 'dark') p26DarkSteps.push(d);
+        else p26LightSteps.push(d);
+      }
+      prevColors = cols;
+    }
+  }
+}
+out.P26_panelVarietyBoost = {
+  darkConsecutiveChamferMedian: +median(p26DarkSteps).toFixed(1),
+  lightConsecutiveChamferMedian: +median(p26LightSteps).toFixed(1),
+};
+
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
   { metric: 'P20_panelSemantic.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_panelSemanticAnchor.redChromaRatio.p90, pass: out.P20_panelSemanticAnchor.redChromaRatio.p90 <= 1.1 },
@@ -689,6 +858,25 @@ const ACCEPTANCE = [
   { metric: 'P22.darkShortWindowMedian', target: '≥ 20', value: out.P22_humanEyeRollVariety.darkShortWindowMedian, pass: out.P22_humanEyeRollVariety.darkShortWindowMedian >= 20 },
   { metric: 'P22.lightShortWindowMedian', target: '≥ 18', value: out.P22_humanEyeRollVariety.lightShortWindowMedian, pass: out.P22_humanEyeRollVariety.lightShortWindowMedian >= 18 },
   { metric: 'P22.darkConsecutiveUnder14Share', target: '≤ 0.08', value: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share, pass: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share <= 0.08 },
+  { metric: 'P23.darkSecondaryLabelMin', target: '≥ 4.4', value: out.P23_panelSurfaceReadability.darkSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.darkSecondaryLabelMin >= 4.4 },
+  { metric: 'P23.lightSecondaryLabelMin', target: '≥ 3.0', value: out.P23_panelSurfaceReadability.lightSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.lightSecondaryLabelMin >= 3.0 },
+  { metric: 'P23.darkCardMaxTone', target: '≤ 18', value: out.P23_panelSurfaceReadability.darkCardMaxTone, pass: out.P23_panelSurfaceReadability.darkCardMaxTone <= 18 },
+  { metric: 'P23.lightNonGlassCardMaxLabC', target: '≤ 2.0', value: out.P23_panelSurfaceReadability.lightNonGlassCardMaxLabC, pass: out.P23_panelSurfaceReadability.lightNonGlassCardMaxLabC <= 2.0 },
+  { metric: 'P23.vividGlassLightPageToneMin', target: '≥ 88', value: out.P23_panelSurfaceReadability.vividGlassLightPageToneMin, pass: out.P23_panelSurfaceReadability.vividGlassLightPageToneMin >= 88 },
+  { metric: 'P23.vividGlassLightPageToneMax', target: '≤ 93', value: out.P23_panelSurfaceReadability.vividGlassLightPageToneMax, pass: out.P23_panelSurfaceReadability.vividGlassLightPageToneMax <= 93 },
+  { metric: 'P23.vividGlassLightPageChromaMin', target: '≥ 14', value: out.P23_panelSurfaceReadability.vividGlassLightPageChromaMin, pass: out.P23_panelSurfaceReadability.vividGlassLightPageChromaMin >= 14 },
+  { metric: 'P23.vividGlassLightPageChromaMax', target: '≤ 24.5', value: out.P23_panelSurfaceReadability.vividGlassLightPageChromaMax, pass: out.P23_panelSurfaceReadability.vividGlassLightPageChromaMax <= 24.5 },
+  { metric: 'P24.darkWhiteIconMin', target: '≥ 2.2', value: out.P24_panelLightnessGuards.darkWhiteIconMin, pass: out.P24_panelLightnessGuards.darkWhiteIconMin >= 2.2 },
+  { metric: 'P24.darkCardMin', target: '≥ 4.5', value: out.P24_panelLightnessGuards.darkCardMin, pass: out.P24_panelLightnessGuards.darkCardMin >= 4.5 },
+  { metric: 'P24.lightCardMin', target: '≥ 3.8', value: out.P24_panelLightnessGuards.lightCardMin, pass: out.P24_panelLightnessGuards.lightCardMin >= 3.8 },
+  { metric: 'P24.lightTagMin', target: '≥ 3.5', value: out.P24_panelLightnessGuards.lightTagMin, pass: out.P24_panelLightnessGuards.lightTagMin >= 3.5 },
+  { metric: 'P24.lightTertiaryMin', target: '≥ 3.05', value: out.P24_panelLightnessGuards.lightTertiaryMin, pass: out.P24_panelLightnessGuards.lightTertiaryMin >= 3.05 },
+  { metric: 'P25.semanticFallbackCount', target: '= 0', value: out.P25_rollToPanelAlignment.semanticFallbackCount, pass: out.P25_rollToPanelAlignment.semanticFallbackCount === 0 },
+  { metric: 'P25.distinctStrategyCount', target: '≥ 7', value: out.P25_rollToPanelAlignment.distinctStrategyCount, pass: out.P25_rollToPanelAlignment.distinctStrategyCount >= 7 },
+  { metric: 'P25.distinctSurfaceCount', target: '≥ 4', value: out.P25_rollToPanelAlignment.distinctSurfaceCount, pass: out.P25_rollToPanelAlignment.distinctSurfaceCount >= 4 },
+  { metric: 'P25.distinctIntensityCount', target: '≥ 2', value: out.P25_rollToPanelAlignment.distinctIntensityCount, pass: out.P25_rollToPanelAlignment.distinctIntensityCount >= 2 },
+  { metric: 'P26.darkConsecutiveChamferMedian', target: '≥ 10', value: out.P26_panelVarietyBoost.darkConsecutiveChamferMedian, pass: out.P26_panelVarietyBoost.darkConsecutiveChamferMedian >= 10 },
+  { metric: 'P26.lightConsecutiveChamferMedian', target: '≥ 9', value: out.P26_panelVarietyBoost.lightConsecutiveChamferMedian, pass: out.P26_panelVarietyBoost.lightConsecutiveChamferMedian >= 9 },
 ];
 out.acceptance = { pass: ACCEPTANCE.every((a) => a.pass), checks: ACCEPTANCE };
 

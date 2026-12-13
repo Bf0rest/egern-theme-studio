@@ -34,6 +34,7 @@ export type SurfaceStyle =
   | 'standard'
   | 'highContrast'
   | 'softMist'
+  | 'deepTinted'
   | 'vividGlass';
 export type PaletteStrategy =
   | 'semantic'
@@ -42,6 +43,9 @@ export type PaletteStrategy =
   | 'triadic'
   | 'splitComplementary'
   | 'warmCool'
+  | 'duoAccent'
+  | 'focalPop'
+  | 'multiCluster'
   | 'poline'
   | 'industrial'
   | 'colorblind';
@@ -57,9 +61,11 @@ export interface SlotAnchor {
 }
 
 export interface SlotAnchors {
-  /** 这些锚点属于哪个配方；只有策略/浓淡都没变时才拿来复现 */
+  /** 这些锚点属于哪个配方；只有策略/浓淡/种子都没变时才拿来复现 */
   paletteStrategy: PaletteStrategy;
   intensity: PaletteIntensity;
+  /** 生成这些锚点时的主色种子；种子变化时作废锚点 */
+  seedHex?: string;
   /** 生成这些锚点时的表面指纹；表面被手改过就必须作废锚点 */
   surfacesHash: string;
   dark: Partial<Record<CategoryKey, SlotAnchor>>;
@@ -93,6 +99,8 @@ export interface GenerateInput {
   chromaShift: number;
   locks: ThemeLocks;
   variation: number;
+  /** 仅重推结构层（及显式联动的 accent）时传 true，保持 9 个分类色不动 */
+  preserveCategories?: boolean;
   /** 传入后：策略、浓淡、明度/彩度微调都没变且 variation=0 时，按 roll 的实际色复现首帧 */
   slotAnchors?: SlotAnchors;
 }
@@ -420,6 +428,28 @@ function secondaryLabelRatio(bgHex: string, mode: Mode): number {
   const labelRgb = mode === 'dark' ? '#EBEBF5' : '#3C3C43';
   const blended = compositeHex(labelRgb, 0.6, bgHex);
   return contrastRatio(blended, bgHex);
+}
+
+function ensureDarkSecondarySafe(hex: string, hue: number, chroma: number, tone: number): string {
+  let t = tone;
+  let out = hex;
+  const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.dark;
+  while (secondaryLabelRatio(out, 'dark') < minRatio && t > 2) {
+    t -= 1;
+    out = formatSurfaceHctHex(hue, chroma, t);
+  }
+  return out;
+}
+
+function ensureLightSecondarySafe(hex: string, hue: number, chroma: number, tone: number): string {
+  let t = tone;
+  let out = hex;
+  const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.light;
+  while (secondaryLabelRatio(out, 'light') < minRatio && t < 96) {
+    t += 1;
+    out = formatSurfaceHctHex(hue, chroma, t);
+  }
+  return out;
 }
 
 interface SurfaceContext {
@@ -760,6 +790,35 @@ function ladderTone(
   return base + (ceil - base) * clamp(step / stepMax, 0, 1);
 }
 
+/** 面板「换一批」确定性子窗口：variation ≠ 0 时在可行窗口内漂移子区间，拉开不同批次整体明暗节奏。 */
+function ladderToneForVariation(
+  step: number,
+  stepMax: number,
+  surfaces: SurfaceContext,
+  mode: Mode,
+  needsWhiteIcon: boolean,
+  paletteStrategy: PaletteStrategy,
+  variation: number,
+): number {
+  if (variation === 0) {
+    return ladderTone(step, stepMax, surfaces, mode, needsWhiteIcon);
+  }
+  const win = resolveToneWindow(surfaces, mode, needsWhiteIcon);
+  if (!win) {
+    return ladderTone(step, stepMax, surfaces, mode, needsWhiteIcon);
+  }
+  const span = win.hi - win.lo;
+  const width = Math.min(
+    span,
+    Math.max(PALETTE_POLICY.tone.subWindowWidth[mode] + 2, span * 0.58),
+  );
+  const maxOffset = Math.max(0, span - width);
+  const frac = pseudoRandom(`recipe:subwin:${mode}:${paletteStrategy}`, variation + 73);
+  const subLo = win.lo + maxOffset * frac;
+  const subHi = subLo + width;
+  return subLo + (subHi - subLo) * clamp(step / stepMax, 0, 1);
+}
+
 /**
  * 以 HCT 生成候选 hex 后，用真实 WCAG 对比度对最终 hex 复算；
  * 若低于安全阈值，则按精确方向逐级调整 tone（黄绿色带同步收敛 chroma）。
@@ -787,8 +846,26 @@ function formatHctHexWithContrast(
 
   for (let i = 0; i < maxIterations; i += 1) {
     if (contrastRatio(candidate, backgroundHex) >= safeMinRatio) return candidate;
+    if (
+      pushDarker &&
+      isYellowGreenHue(safeHue) &&
+      Hct.fromInt(safeArgb(candidate)).tone > tone + 6 &&
+      currentChroma > 12
+    ) {
+      currentChroma = Math.min(currentChroma * 0.72, 15.5);
+      candidate = formatHctHex(safeHue, currentChroma, tone);
+      continue;
+    }
     const nextTone = pushDarker ? tone - toneStep : tone + toneStep;
-    if (nextTone < minTone || nextTone > maxTone) break;
+    if (nextTone < minTone || nextTone > maxTone) {
+      if (pushDarker && isYellowGreenHue(safeHue) && currentChroma > 12) {
+        tone = minTone;
+        currentChroma = Math.min(currentChroma * 0.72, 15.5);
+        candidate = formatHctHex(safeHue, currentChroma, tone);
+        continue;
+      }
+      break;
+    }
     tone = nextTone;
     if (isYellowGreenHue(safeHue) && pushDarker && currentChroma > 15) {
       currentChroma *= 0.82;
@@ -1080,14 +1157,14 @@ function formatHctHexAtTargetContrast(
     ? Math.max(minTone, bgTone - 40)
     : clamp(bgTone + 40, minTone, maxTone);
 
+  const tertCeiling = pushDarker
+    ? contrastRatio('#000000', surfaces.tertiaryHex)
+    : contrastRatio('#FFFFFF', surfaces.tertiaryHex);
+
   const meetsTarget = (hex: string): boolean => {
     if (contrastRatio(hex, surfaces.cardHex) < safeTarget) return false;
-    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) {
-      // 仅当在 tertiary 上物理可达 3.05 时才要求
-      const tertCeiling = pushDarker
-        ? contrastRatio('#000000', surfaces.tertiaryHex)
-        : contrastRatio('#FFFFFF', surfaces.tertiaryHex);
-      if (tertCeiling >= 4.0) return false;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05 && tertCeiling >= 4.0) {
+      return false;
     }
     if (pushDarker && tagContrastRatio(hex, surfaces.rootBgHex, preferredMode) < safeTagFloor) {
       return false;
@@ -1138,8 +1215,59 @@ function formatHctHexAtTargetContrast(
       : clamp(targetTone + toneOffset, feasibleLow, feasibleHigh);
   let candidate = formatHctHex(safeHue, workingChroma, adjustedTone);
 
-  const fallbackTarget = needsWhiteIcon ? cardFloor : safeTarget;
-  if (toneOffset === 0 && contrastRatio(candidate, surfaces.cardHex) < fallbackTarget) {
+  const fallbackTarget = needsWhiteIcon || toneOffset !== 0 ? cardFloor : safeTarget;
+  const meetsFloor = (hex: string): boolean => {
+    if (contrastRatio(hex, surfaces.cardHex) < fallbackTarget) return false;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05 && tertCeiling >= 4.0) {
+      return false;
+    }
+    if (pushDarker && tagContrastRatio(hex, surfaces.rootBgHex, preferredMode) < safeTagFloor) {
+      return false;
+    }
+    return true;
+  };
+
+  if (!meetsFloor(candidate)) {
+    let repairTone = adjustedTone;
+    let repairChroma = workingChroma;
+    const repairCap = needsWhiteIcon ? maxTone : 94;
+    for (let i = 0; i < 60; i += 1) {
+      if (
+        pushDarker &&
+        isYellowGreenHue(safeHue) &&
+        Hct.fromInt(safeArgb(candidate)).tone > repairTone + 6 &&
+        repairChroma > 12
+      ) {
+        repairChroma = Math.min(repairChroma * 0.72, 15.5);
+        candidate = formatHctHex(safeHue, repairChroma, repairTone);
+        if (meetsFloor(candidate)) break;
+      }
+      const nextTone = pushDarker ? repairTone - 1.25 : repairTone + 1.25;
+      if (nextTone < minTone || nextTone > repairCap) {
+        if (pushDarker && isYellowGreenHue(safeHue) && repairChroma > 12) {
+          repairTone = minTone;
+          repairChroma = Math.min(repairChroma * 0.72, 15.5);
+          candidate = formatHctHex(safeHue, repairChroma, repairTone);
+          if (meetsFloor(candidate)) break;
+          continue;
+        }
+        if (!pushDarker && contrastRatio(candidate, surfaces.cardHex) < cardFloor && nextTone <= 94) {
+          repairTone = nextTone;
+        } else {
+          break;
+        }
+      } else {
+        repairTone = nextTone;
+        if (pushDarker && isYellowGreenHue(safeHue) && repairChroma > 14) {
+          repairChroma *= 0.8;
+        }
+      }
+      candidate = formatHctHex(safeHue, repairChroma, repairTone);
+      if (meetsFloor(candidate)) break;
+    }
+  }
+
+  if (contrastRatio(candidate, surfaces.cardHex) < fallbackTarget) {
     candidate = formatHctHexWithContrast(
       safeHue,
       workingChroma,
@@ -1153,7 +1281,6 @@ function formatHctHexAtTargetContrast(
 
   if (
     needsWhiteIcon &&
-    toneOffset === 0 &&
     contrastRatio('#FFFFFF', candidate) < ICON_MIN_RATIO
   ) {
     let iconTone = Hct.fromInt(safeArgb(candidate)).tone;
@@ -1610,33 +1737,71 @@ function deriveSurfacesForStyle(
   const variedHue = normalizeHue(surfaceHue + surfHueShift);
 
   if (surfaceStyle === 'vividGlass') {
-    const safeHue =
-      variedHue >= 86 && variedHue <= 122
-        ? variedHue < 104
-          ? 76
-          : 132
-        : variedHue;
+    const safeHue = deflectHueBand(variedHue, 86, 122, 62, 144);
     if (mode === 'dark') {
       const chromaRange = profile.vividDarkSurfaceChroma;
       const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
-      const pageTone = clamp(22 + r1 * 8 + lightnessShift * 0.25, 18, 32);
-      const pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+      const pageTone = clamp(18 + r1 * 7 + lightnessShift * 0.25, 16, 25);
+      const pageHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(safeHue, chroma, pageTone),
+        safeHue,
+        chroma,
+        pageTone,
+      );
+      const rawCardHex = solveGlassHex(pageHex, '#000000', 10 + r2 * 3);
+      const cardHct = Hct.fromInt(safeArgb(rawCardHex));
+      const clampedCardTone = Math.min(cardHct.tone, PALETTE_POLICY.surface.darkTintedPage.cardMaxTone);
+      const cardHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(cardHct.hue, cardHct.chroma, clampedCardTone),
+        cardHct.hue,
+        cardHct.chroma,
+        clampedCardTone,
+      );
       return {
         pageHex,
-        cardHex: solveGlassHex(pageHex, '#000000', 10 + r2 * 3),
+        cardHex,
         tertiaryHex: solveGlassHex(pageHex, '#000000', 4.2 + r1 * 1.8),
       };
     }
     const [tLo, tHi] = PALETTE_POLICY.surface.vividGlassLight.tone;
     const [cLo, cHi] = PALETTE_POLICY.surface.vividGlassLight.chroma;
     const intensityScale = intensity === 'soft' ? 0.85 : intensity === 'vivid' ? 1.15 : 1.0;
-    const chroma = clamp((cLo + r2 * (cHi - cLo)) * intensityScale, 12, 26);
-    let pageTone = clamp(tLo + r1 * (tHi - tLo) + lightnessShift * 0.15, tLo, 95);
-    let pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+    const chroma = clamp((cLo + r2 * (cHi - cLo)) * intensityScale, cLo, cHi);
+    let pageTone = clamp(tLo + r1 * (tHi - tLo) + lightnessShift * 0.15, tLo + 0.3, tHi - 0.3);
+    let pageHex = ensureLightSecondarySafe(
+      formatSurfaceHctHex(safeHue, chroma, pageTone),
+      safeHue,
+      chroma,
+      pageTone,
+    );
     const secMin = PALETTE_POLICY.surface.secondaryLabelMin.light;
-    while (secondaryLabelRatio(pageHex, 'light') < secMin && pageTone < 95) {
-      pageTone += 1;
+    while (Hct.fromInt(safeArgb(pageHex)).tone < tLo && pageTone < tHi - 0.3) {
+      pageTone += 0.5;
       pageHex = formatSurfaceHctHex(safeHue, chroma, pageTone);
+    }
+    while (Hct.fromInt(safeArgb(pageHex)).tone > tHi && pageTone > tLo + 0.5) {
+      const nextTone = pageTone - 0.5;
+      const trial = formatSurfaceHctHex(safeHue, chroma, nextTone);
+      if (
+        secondaryLabelRatio(trial, 'light') < secMin ||
+        Hct.fromInt(safeArgb(trial)).tone < tLo
+      ) {
+        break;
+      }
+      pageTone = nextTone;
+      pageHex = trial;
+    }
+    while (Hct.fromInt(safeArgb(pageHex)).chroma < cLo && pageTone > tLo + 0.5) {
+      const nextTone = pageTone - 0.5;
+      const trial = formatSurfaceHctHex(safeHue, Math.min(cHi, chroma + 2), nextTone);
+      if (
+        secondaryLabelRatio(trial, 'light') < secMin ||
+        Hct.fromInt(safeArgb(trial)).tone < tLo
+      ) {
+        break;
+      }
+      pageTone = nextTone;
+      pageHex = trial;
     }
     return {
       pageHex,
@@ -1652,8 +1817,18 @@ function deriveSurfacesForStyle(
       const cardTone = clamp(8 + Math.round(r2 * 4 + lightnessShift * 0.2), 8, 14);
       const tertiaryTone = clamp(cardTone + 6, 14, 21);
       return {
-        pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-        cardHex: formatSurfaceHctHex(variedHue, chroma, cardTone),
+        pageHex: ensureDarkSecondarySafe(
+          formatSurfaceHctHex(variedHue, chroma, pageTone),
+          variedHue,
+          chroma,
+          pageTone,
+        ),
+        cardHex: ensureDarkSecondarySafe(
+          formatSurfaceHctHex(variedHue, chroma, cardTone),
+          variedHue,
+          chroma,
+          cardTone,
+        ),
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
       };
     }
@@ -1671,11 +1846,25 @@ function deriveSurfacesForStyle(
     if (mode === 'dark') {
       const chroma = 6 + r2 * 6;
       const pageTone = clamp(7 + Math.round(r1 * 3 + lightnessShift * 0.2), 5, 11);
-      const cardTone = clamp(pageTone + 5 + Math.round(r2), 11, 16);
+      const cardTone = clamp(
+        pageTone + 5 + Math.round(r2),
+        11,
+        PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
+      );
       const tertiaryTone = clamp(cardTone + 6, 17, 23);
       return {
-        pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-        cardHex: formatSurfaceHctHex(variedHue, chroma, cardTone),
+        pageHex: ensureDarkSecondarySafe(
+          formatSurfaceHctHex(variedHue, chroma, pageTone),
+          variedHue,
+          chroma,
+          pageTone,
+        ),
+        cardHex: ensureDarkSecondarySafe(
+          formatSurfaceHctHex(variedHue, chroma, cardTone),
+          variedHue,
+          chroma,
+          cardTone,
+        ),
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
       };
     }
@@ -1688,12 +1877,82 @@ function deriveSurfacesForStyle(
       ) +
       r2 * 2;
     // 雾纸档页面保持柔和明度，卡片明度由暖白常量固定（不再随 r2 下探）
-    const pageTone = clamp(88 + Math.round(r1 * 6 + lightnessShift * 0.15), 86, 95);
-    const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 83, 91);
+    const pageTone = clamp(89 + Math.round(r1 * 5 + lightnessShift * 0.15), 89, 95);
+    const pageHex = ensureLightSecondarySafe(
+      formatSurfaceHctHex(variedHue, chroma, pageTone),
+      variedHue,
+      chroma,
+      pageTone,
+    );
+    const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+    const tertiaryTone = clamp(resolvedPageTone - 3 - Math.round(r2), 83, 91);
     return {
-      pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
+      pageHex,
       // 雾纸档保留极轻暖白，这是唯一允许卡片带温度的一档（实测在 iPhone 上可接受）
       cardHex: LIGHT_CARD_WARM_HEX,
+      tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+    };
+  }
+
+  if (surfaceStyle === 'deepTinted') {
+    if (mode === 'dark') {
+      const chromaRange =
+        intensity === 'soft'
+          ? ([15, 22] as const)
+          : intensity === 'vivid'
+            ? ([22, 32] as const)
+            : ([18, 28] as const);
+      const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
+      const pageTone = clamp(11 + Math.round(r1 * 4 + lightnessShift * 0.15), 10, 16);
+      let cardTone = clamp(
+        pageTone + 4 + Math.round(r2),
+        14,
+        PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
+      );
+      const tertiaryTone = clamp(cardTone + 5, 19, 23);
+      let cardHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma * 0.88, cardTone),
+        variedHue,
+        chroma * 0.88,
+        cardTone,
+      );
+      while (
+        Hct.fromInt(safeArgb(cardHex)).tone > PALETTE_POLICY.surface.darkTintedPage.cardMaxTone &&
+        cardTone > 10
+      ) {
+        cardTone -= 0.5;
+        cardHex = ensureDarkSecondarySafe(
+          formatSurfaceHctHex(variedHue, chroma * 0.88, cardTone),
+          variedHue,
+          chroma * 0.88,
+          cardTone,
+        );
+      }
+      return {
+        pageHex: ensureDarkSecondarySafe(
+          formatSurfaceHctHex(variedHue, chroma, pageTone),
+          variedHue,
+          chroma,
+          pageTone,
+        ),
+        cardHex,
+        tertiaryHex: formatSurfaceHctHex(variedHue, chroma * 0.82, tertiaryTone),
+      };
+    }
+    const baseChroma = intensity === 'soft' ? 7 : intensity === 'vivid' ? 12 : 9;
+    const chroma = clamp(baseChroma + r2 * 3, 6, PALETTE_POLICY.roll.dualMode.lightChromaCap);
+    const pageTone = clamp(90 + Math.round(r1 * 4 + lightnessShift * 0.15), 90, 94);
+    const pageHex = ensureLightSecondarySafe(
+      formatSurfaceHctHex(variedHue, chroma, pageTone),
+      variedHue,
+      chroma,
+      pageTone,
+    );
+    const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+    const tertiaryTone = clamp(resolvedPageTone - 3.5, 84, 91);
+    return {
+      pageHex,
+      cardHex: '#FFFFFF',
       tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -1703,11 +1962,25 @@ function deriveSurfacesForStyle(
     const chromaRange = profile.darkSurfaceChroma;
     const chroma = chromaRange[0] + r2 * (chromaRange[1] - chromaRange[0]);
     const pageTone = clamp(3 + Math.round(r1 * 4 + lightnessShift * 0.2), 1, 9);
-    const cardTone = clamp(pageTone + 6 + Math.round(r2), 8, 16);
+    const cardTone = clamp(
+      pageTone + 6 + Math.round(r2),
+      8,
+      PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
+    );
     const tertiaryTone = clamp(cardTone + 6 + Math.round(r1 * 2), 14, 23);
     return {
-      pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
-      cardHex: formatSurfaceHctHex(variedHue, chroma, cardTone),
+      pageHex: ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, pageTone),
+        variedHue,
+        chroma,
+        pageTone,
+      ),
+      cardHex: ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, cardTone),
+        variedHue,
+        chroma,
+        cardTone,
+      ),
       tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
     };
   }
@@ -1721,11 +1994,18 @@ function deriveSurfacesForStyle(
       PALETTE_POLICY.roll.dualMode.lightChromaCap,
     ) +
     r2 * 1.5;
-  const pageTone = clamp(88 + Math.round(r1 * 7 + lightnessShift * 0.15), 86, 96);
-  const cardTone = clamp(pageTone + 5 + Math.round(r2 * 2), 97.5, 100);
-  const tertiaryTone = clamp(pageTone - 3 - Math.round(r2), 84, 92);
+  const pageTone = clamp(89 + Math.round(r1 * 6 + lightnessShift * 0.15), 89, 95);
+  const pageHex = ensureLightSecondarySafe(
+    formatSurfaceHctHex(variedHue, chroma, pageTone),
+    variedHue,
+    chroma,
+    pageTone,
+  );
+  const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+  const cardTone = clamp(resolvedPageTone + 5 + Math.round(r2 * 2), 97.5, 100);
+  const tertiaryTone = clamp(resolvedPageTone - 3 - Math.round(r2), 84, 92);
   return {
-    pageHex: formatSurfaceHctHex(variedHue, chroma, pageTone),
+    pageHex,
     cardHex: formatLightCardHctHex(variedHue, chroma * 0.45, cardTone, 0.25),
     tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
   };
@@ -1839,6 +2119,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     intensity,
     syncAccent,
     preserveSurfaces = false,
+    preserveCategories = false,
     semanticLockKeys = [],
     lightnessShift,
     chromaShift,
@@ -1847,13 +2128,21 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     slotAnchors,
   } = input;
 
-  // 首帧延续：策略、浓淡、明度/彩度微调都没变且未换批时，按 roll 的实际色复现，
+  // 首帧延续：策略、浓淡、主色种子、明度/彩度微调都没变且未换批时，按 roll 的实际色复现，
   // 而不是用压缩配方重新推导。任何一项改变都会让 anchors 失效、回到法则推导。
+  const normalizedInputSeed = normalizeHex(seedHex) ?? seedHex.toUpperCase();
+  const normalizedAnchorSeed = slotAnchors?.seedHex
+    ? (normalizeHex(slotAnchors.seedHex) ?? slotAnchors.seedHex.toUpperCase())
+    : null;
+  const anchorSeedMatch =
+    !normalizedAnchorSeed ||
+    (seedSource === 'custom' && normalizedInputSeed === normalizedAnchorSeed);
   const replayAnchors =
     slotAnchors &&
     slotAnchors.paletteStrategy === paletteStrategy &&
     slotAnchors.intensity === intensity &&
     slotAnchors.surfacesHash === surfaceFingerprint(theme.colors) &&
+    anchorSeedMatch &&
     variation === 0 &&
     lightnessShift === 0 &&
     chromaShift === 0
@@ -1915,12 +2204,8 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   }
 
   seedHue = normalizeHue(seedHue);
-  if (
-    (surfaceStyle === 'vividGlass' || paletteStrategy === 'chromaticMono') &&
-    seedHue >= 86 &&
-    seedHue <= 122
-  ) {
-    seedHue = seedHue < 104 ? 76 : 132;
+  if (surfaceStyle === 'vividGlass' || paletteStrategy === 'chromaticMono') {
+    seedHue = deflectHueBand(seedHue, 86, 122, 62, 144);
   }
 
   const isSeedWarm = seedHue < 120 || seedHue >= 300;
@@ -1928,16 +2213,22 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     (isSeedWarm ? 222 : 34) +
       (pseudoRandom(`recipe:wch:${mode}`, variation) - 0.5) * 44,
   );
+  const duoPoleGap =
+    variation === 0
+      ? 165
+      : 135 + pseudoRandom(`recipe:duo:${mode}`, variation + 41) * 70;
+  const focalPopHue = normalizeHue(
+    seedHue +
+      (variation === 0
+        ? 175
+        : 140 + pseudoRandom(`recipe:focal:${mode}`, variation + 43) * 80),
+  );
 
   const shouldDeriveSurfaces =
     surfaceStyle !== 'keep' && !preserveSurfaces && seedSource !== 'background';
   if (shouldDeriveSurfaces) {
     const surfaceHue =
-      paletteStrategy === 'warmCool'
-        ? warmCoolSurfaceHue
-        : paletteStrategy === 'industrial'
-          ? 225
-          : seedHue;
+      paletteStrategy === 'warmCool' ? warmCoolSurfaceHue : seedHue;
     const derived = deriveSurfacesForStyle(
       surfaceStyle,
       surfaceHue,
@@ -1966,241 +2257,327 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   const immutable = new Set<CategoryKey>();
   const lockedSemanticSet = new Set<CategoryKey>(semanticLockKeys);
 
-  for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
-    const key = CATEGORY_KEYS[slot];
-    if (locks[key]) {
-      immutable.add(key);
-      working[key] = normalizeHex(theme.colors[key][mode] ?? '') ?? '#5956EB';
-    }
-  }
-
-  if (paletteStrategy === 'semantic' || paletteStrategy === 'colorblind') {
-    const semanticStyle: SemanticStyle =
-      paletteStrategy === 'colorblind' ? 'colorblind' : intensity;
-    const familyTilt =
-      variation === 0
-        ? 0
-        : (pseudoRandom(`sem:tilt:${mode}:${intensity}`, variation) - 0.5) * 28;
-    // 面板侧变异轴：每批的走廊平移（叠加主色相方向）+ 彩度包络 + 明度阶梯
-    const zoneFromVariation =
-      variation === 0
-        ? 0
-        : (pseudoRandom(`sem:zone:${mode}:${intensity}`, variation + 71) - 0.5) *
-          2 *
-          PALETTE_POLICY.roll.semanticZoneShift;
-    const zoneFromSeed = clamp(
-      ((((seedHue + 180) % 360) - 180) * 10) / 180,
-      -10,
-      10,
-    );
-    const semZoneShift = zoneFromVariation + zoneFromSeed;
-    const env = PALETTE_POLICY.roll.panelChromaEnvelope;
-    const semChromaScale =
-      variation === 0
-        ? 1
-        : env[0] + pseudoRandom(`sem:env:${mode}:${intensity}`, variation + 17) * (env[1] - env[0]);
-    const semToneSpreadTotal =
-      variation === 0
-        ? 0
-        : (pseudoRandom(`sem:ladder:${mode}:${intensity}`, variation + 37) - 0.5) * 9;
-    for (const key of CATEGORY_KEYS) {
-      if (immutable.has(key)) continue;
-      const anchor = replayAnchors?.[key];
-      if (anchor) {
-        working[key] = formatCategoryHexForHierarchy(
-          key,
-          anchor.h,
-          anchor.c,
-          anchor.t,
-          surfaces,
-          mode,
-          false,
-          anchorWindow,
-          true,
-        );
-        continue;
-      }
-      const keyIndex = CATEGORY_KEYS.indexOf(key);
-      working[key] = generateSemanticColor(
-        key,
-        mode,
-        semanticStyle,
-        sourceArgb,
-        surfaces,
-        familyTilt,
-        lightnessShift,
-        chromaShift,
-        variation,
-        semZoneShift,
-        semChromaScale,
-        (keyIndex / (CATEGORY_KEYS.length - 1) - 0.5) * semToneSpreadTotal,
-        (keyIndex / (CATEGORY_KEYS.length - 1) - 0.5) * 0.45 +
-          (variation === 0
-            ? 0
-            : (pseudoRandom(`sem:frac:${mode}:${intensity}`, variation + 59) - 0.5) * 0.5) +
-          lightnessShift * 0.02,
-      );
-    }
-  } else {
-    const analogousSet =
-      paletteStrategy === 'analogous'
-        ? new TemperatureCache(sourceHct).analogous(9, 12)
-        : [];
-    const polinePoints =
-      paletteStrategy === 'poline'
-        ? samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation)
-        : [];
-    const isMonoLike =
-      paletteStrategy === 'chromaticMono' || paletteStrategy === 'industrial';
-    const slotShift =
-      variation === 0
-        ? 0
-        : Math.floor(
-            pseudoRandom(`recipe:rot:${mode}:${paletteStrategy}`, variation + 7) *
-              CATEGORY_KEYS.length,
-          );
-
+  if (!preserveCategories) {
     for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
       const key = CATEGORY_KEYS[slot];
-      const effSlot = (slot + slotShift) % CATEGORY_KEYS.length;
-      if (immutable.has(key)) continue;
-
-      const replay = replayAnchors?.[key];
-      if (replay) {
-        working[key] = formatCategoryHexForHierarchy(
-          key,
-          replay.h,
-          replay.c,
-          replay.t,
-          surfaces,
-          mode,
-          false,
-          anchorWindow,
-          true,
-        );
-        continue;
+      if (locks[key]) {
+        immutable.add(key);
+        working[key] = normalizeHex(theme.colors[key][mode] ?? '') ?? '#5956EB';
       }
-      if (lockedSemanticSet.has(key) && (key === 'red' || key === 'green')) {
-        working[key] = generateCustomSemanticLockedSlot(
+    }
+
+    if (paletteStrategy === 'semantic' || paletteStrategy === 'colorblind') {
+      const semanticStyle: SemanticStyle =
+        paletteStrategy === 'colorblind' ? 'colorblind' : intensity;
+      const familyTilt =
+        variation === 0
+          ? 0
+          : (pseudoRandom(`sem:tilt:${mode}:${intensity}`, variation) - 0.5) * 28;
+      // 面板侧变异轴：每批的走廊平移（叠加主色相方向）+ 彩度包络 + 明度阶梯
+      const zoneFromVariation =
+        variation === 0
+          ? 0
+          : (pseudoRandom(`sem:zone:${mode}:${intensity}`, variation + 71) - 0.5) *
+            2 *
+            PALETTE_POLICY.roll.semanticZoneShift;
+      const zoneFromSeed = clamp(
+        ((((seedHue + 180) % 360) - 180) * 10) / 180,
+        -10,
+        10,
+      );
+      const semZoneShift = zoneFromVariation + zoneFromSeed;
+      const env = PALETTE_POLICY.roll.panelChromaEnvelope;
+      const semChromaScale =
+        variation === 0
+          ? 1
+          : env[0] + pseudoRandom(`sem:env:${mode}:${intensity}`, variation + 17) * (env[1] - env[0]);
+      const semToneSpreadTotal =
+        variation === 0
+          ? 0
+          : (pseudoRandom(`sem:ladder:${mode}:${intensity}`, variation + 37) - 0.5) * 9;
+      for (const key of CATEGORY_KEYS) {
+        if (immutable.has(key)) continue;
+        const anchor = replayAnchors?.[key];
+        if (anchor) {
+          working[key] = formatCategoryHexForHierarchy(
+            key,
+            anchor.h,
+            anchor.c,
+            anchor.t,
+            surfaces,
+            mode,
+            false,
+            anchorWindow,
+            true,
+          );
+          continue;
+        }
+        const keyIndex = CATEGORY_KEYS.indexOf(key);
+        working[key] = generateSemanticColor(
           key,
-          slot,
           mode,
-          sourceHct,
-          isMonoLike,
+          semanticStyle,
+          sourceArgb,
           surfaces,
+          familyTilt,
           lightnessShift,
           chromaShift,
           variation,
+          semZoneShift,
+          semChromaScale,
+          (keyIndex / (CATEGORY_KEYS.length - 1) - 0.5) * semToneSpreadTotal,
+          (keyIndex / (CATEGORY_KEYS.length - 1) - 0.5) * 0.45 +
+            (variation === 0
+              ? 0
+              : (pseudoRandom(`sem:frac:${mode}:${intensity}`, variation + 59) - 0.5) * 0.5) +
+            lightnessShift * 0.036,
         );
-        continue;
       }
-
-      const hueJitter =
+      if (paletteStrategy === 'semantic' && !replayAnchors) {
+        enforcePaletteDistinctness(working, surfaces, mode, immutable, {
+          lockedSemanticKeys: new Set(CATEGORY_KEYS),
+          preserveHueFamily: false,
+          minAdjacentDeltaE: PALETTE_POLICY.distinctness.panel.adjacent.default,
+          minPairDeltaE: PALETTE_POLICY.distinctness.panel.pair.default,
+          targetContrast: cardMinRatio(mode),
+        });
+      }
+    } else {
+      const analogousSet =
+        paletteStrategy === 'analogous'
+          ? new TemperatureCache(sourceHct).analogous(9, 12)
+          : [];
+      const polinePoints =
+        paletteStrategy === 'poline'
+          ? samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation)
+          : [];
+      const isMonoLike =
+        paletteStrategy === 'chromaticMono' || paletteStrategy === 'industrial';
+      const panelEnv = PALETTE_POLICY.roll.panelChromaEnvelope;
+      const panelChromaScale =
+        variation === 0
+          ? 1
+          : panelEnv[0] +
+            pseudoRandom(`recipe:env:${mode}:${paletteStrategy}`, variation + 61) *
+              (panelEnv[1] - panelEnv[0]);
+      const clusterDir =
+        variation === 0
+          ? 1
+          : pseudoRandom(`recipe:mcdir:${mode}`, variation + 47) < 0.5
+            ? 1
+            : -1;
+      const slotShift =
         variation === 0
           ? 0
-          : (pseudoRandom(`recipe:h:${key}:${mode}:${paletteStrategy}`, variation + 17) -
-              0.5) *
-            26;
-      const chromaJitter =
-        variation === 0
-          ? 0
-          : (pseudoRandom(`recipe:c:${key}:${mode}:${paletteStrategy}`, variation + 29) -
-              0.5) *
-            22;
+          : Math.floor(
+              pseudoRandom(`recipe:rot:${mode}:${paletteStrategy}`, variation + 7) *
+                CATEGORY_KEYS.length,
+            );
 
-      let hue = seedHue;
-      let chroma = profile.baseChroma;
-      let step: number = MULTI_HUE_CONTRAST_STEPS[effSlot];
+      for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
+        const key = CATEGORY_KEYS[slot];
+        const effSlot = (slot + slotShift) % CATEGORY_KEYS.length;
+        if (immutable.has(key)) continue;
 
-      if (paletteStrategy === 'analogous') {
-        const picked = analogousSet[effSlot % analogousSet.length] ?? sourceHct;
-        hue = normalizeHue(picked.hue + hueJitter * 0.75);
-        chroma = clamp(
-          (analogousBaseChroma * SLOT_CHROMA_SCALES[effSlot] + chromaJitter) * chromaMult,
-          profile.minCatChroma,
-          profile.maxCatChroma,
+        if (lockedSemanticSet.has(key) && (key === 'red' || key === 'green')) {
+          working[key] = generateCustomSemanticLockedSlot(
+            key,
+            slot,
+            mode,
+            sourceHct,
+            isMonoLike,
+            surfaces,
+            lightnessShift,
+            chromaShift,
+            variation,
+          );
+          continue;
+        }
+        const replay = replayAnchors?.[key];
+        if (replay) {
+          working[key] = formatCategoryHexForHierarchy(
+            key,
+            replay.h,
+            replay.c,
+            replay.t,
+            surfaces,
+            mode,
+            false,
+            anchorWindow,
+            true,
+          );
+          continue;
+        }
+
+        const hueJitter =
+          variation === 0
+            ? 0
+            : (pseudoRandom(`recipe:h:${key}:${mode}:${paletteStrategy}`, variation + 17) -
+                0.5) *
+              26;
+        const chromaJitter =
+          variation === 0
+            ? 0
+            : (pseudoRandom(`recipe:c:${key}:${mode}:${paletteStrategy}`, variation + 29) -
+                0.5) *
+              22;
+
+        let hue = seedHue;
+        let chroma = profile.baseChroma;
+        let step: number = MULTI_HUE_CONTRAST_STEPS[effSlot];
+
+        if (paletteStrategy === 'analogous') {
+          const picked = analogousSet[effSlot % analogousSet.length] ?? sourceHct;
+          hue = normalizeHue(picked.hue + hueJitter * 0.75);
+          chroma = clamp(
+            (analogousBaseChroma * SLOT_CHROMA_SCALES[effSlot] * panelChromaScale + chromaJitter) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+        } else if (paletteStrategy === 'chromaticMono') {
+          hue = normalizeHue(seedHue + CHROMATIC_MONO_HUE_SLOTS[effSlot] + hueJitter * 0.35);
+          chroma = clamp(
+            (profile.baseChroma *
+              CHROMATIC_MONO_CHROMA_MULT[effSlot] *
+              panelChromaScale +
+              chromaJitter * 0.55) *
+              chromaMult,
+            Math.max(16, profile.minCatChroma - 4),
+            profile.maxCatChroma,
+          );
+          step = MONO_CONTRAST_STEPS[effSlot];
+        } else if (paletteStrategy === 'triadic') {
+          const leg = TRIADIC_LEG_ORDER[effSlot];
+          hue = normalizeHue(
+            seedHue + leg * 120 + TRIADIC_SPREADS[effSlot] + hueJitter * 0.75,
+          );
+          chroma = clamp(
+            (Math.max(profile.baseChroma, 44) *
+              SLOT_CHROMA_SCALES[effSlot] *
+              panelChromaScale +
+              chromaJitter) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+        } else if (paletteStrategy === 'splitComplementary') {
+          const leg = SPLIT_COMP_LEG_ORDER[effSlot];
+          const legAngle = leg === 0 ? 0 : leg === 1 ? 150 : 210;
+          hue = normalizeHue(
+            seedHue + legAngle + SPLIT_COMP_SPREADS[effSlot] + hueJitter * 0.75,
+          );
+          chroma = clamp(
+            (Math.max(profile.baseChroma, 46) *
+              SLOT_CHROMA_SCALES[effSlot] *
+              panelChromaScale +
+              chromaJitter) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+        } else if (paletteStrategy === 'warmCool') {
+          const anchorHue = WARM_COOL_MASK[effSlot] === 1 ? warmCoolSurfaceHue : seedHue;
+          hue = normalizeHue(anchorHue + WARM_COOL_OFFSETS[effSlot] + hueJitter * 0.75);
+          chroma = clamp(
+            (profile.baseChroma * SLOT_CHROMA_SCALES[effSlot] * panelChromaScale + chromaJitter) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+        } else if (paletteStrategy === 'duoAccent') {
+          const pole =
+            DUO_ACCENT_MASK[effSlot] === 1 ? normalizeHue(seedHue + duoPoleGap) : seedHue;
+          hue = normalizeHue(pole + DUO_ACCENT_SPREADS[effSlot] + hueJitter * 0.5);
+          chroma = clamp(
+            (Math.max(profile.baseChroma, 44) *
+              SLOT_CHROMA_SCALES[effSlot] *
+              panelChromaScale +
+              chromaJitter * 0.7) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+        } else if (paletteStrategy === 'focalPop') {
+          const isFocal = FOCAL_POP_SLOTS.has(effSlot);
+          if (isFocal) {
+            hue = normalizeHue(
+              focalPopHue + (FOCAL_POP_OFFSETS[effSlot] ?? 0) + hueJitter * 0.5,
+            );
+            chroma = clamp(
+              (Math.max(profile.baseChroma * 1.15, 62) *
+                SLOT_CHROMA_SCALES[effSlot] *
+                panelChromaScale +
+                chromaJitter * 0.5) *
+                chromaMult,
+              50,
+              92,
+            );
+          } else {
+            hue = normalizeHue(seedHue + FOCAL_ANCHOR_OFFSETS[effSlot] + hueJitter * 0.4);
+            chroma = clamp(
+              (clamp(profile.baseChroma * 0.44, 18, 34) * SLOT_CHROMA_SCALES[effSlot] +
+                chromaJitter * 0.35) *
+                chromaMult,
+              14,
+              42,
+            );
+          }
+        } else if (paletteStrategy === 'multiCluster') {
+          hue = normalizeHue(
+            seedHue + clusterDir * MULTI_CLUSTER_OFFSETS[effSlot] + hueJitter * 0.6,
+          );
+          chroma = clamp(
+            (profile.baseChroma * SLOT_CHROMA_SCALES[effSlot] * panelChromaScale +
+              chromaJitter * 0.75) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+        } else if (paletteStrategy === 'poline') {
+          const pt = polinePoints[effSlot];
+          hue = normalizeHue(pt.hue + hueJitter * 0.6);
+          chroma = clamp(
+            (pt.chroma * (profile.baseChroma / 58) * panelChromaScale + chromaJitter * 0.65) *
+              chromaMult,
+            profile.minCatChroma,
+            profile.maxCatChroma,
+          );
+          step = clamp((pt.toneShift + 5) * 0.1, 0, 1.15);
+        } else {
+          // industrial
+          hue = normalizeHue(seedHue + (effSlot - 4) * 7 + hueJitter * 0.45);
+          const indBase = intensity === 'soft' ? 11 : intensity === 'vivid' ? 21 : 15;
+          chroma = clamp(
+            (indBase * INDUSTRIAL_CHROMA_MULT[effSlot] + chromaJitter * 0.35) * chromaMult,
+            4,
+            26,
+          );
+          step = MONO_CONTRAST_STEPS[effSlot];
+        }
+
+        // 明度阶梯改为窗口内的 tone 档位（对比度只作下限），不再是"4.5 + 档位"的比值阶梯
+        const ladder = ladderToneForVariation(
+          step,
+          isMonoLike ? 2.8 : 1.15,
+          surfaces,
+          mode,
+          mode === 'dark' && TOOLS_WHITE_ICON_KEYS.has(key),
+          paletteStrategy,
+          variation,
         );
-      } else if (paletteStrategy === 'chromaticMono') {
-        hue = normalizeHue(seedHue + CHROMATIC_MONO_HUE_SLOTS[effSlot] + hueJitter * 0.35);
-        chroma = clamp(
-          (profile.baseChroma * CHROMATIC_MONO_CHROMA_MULT[effSlot] + chromaJitter * 0.55) *
-            chromaMult,
-          Math.max(16, profile.minCatChroma - 4),
-          profile.maxCatChroma,
+        working[key] = formatHctHexAtTargetContrast(
+          key,
+          hue,
+          chroma,
+          surfaces,
+          cardMinRatio(mode),
+          mode,
+          lightnessShift,
+          ladder,
         );
-        step = MONO_CONTRAST_STEPS[effSlot];
-      } else if (paletteStrategy === 'triadic') {
-        const leg = TRIADIC_LEG_ORDER[effSlot];
-        hue = normalizeHue(
-          seedHue + leg * 120 + TRIADIC_SPREADS[effSlot] + hueJitter * 0.75,
-        );
-        chroma = clamp(
-          (Math.max(profile.baseChroma, 44) * SLOT_CHROMA_SCALES[effSlot] + chromaJitter) *
-            chromaMult,
-          profile.minCatChroma,
-          profile.maxCatChroma,
-        );
-      } else if (paletteStrategy === 'splitComplementary') {
-        const leg = SPLIT_COMP_LEG_ORDER[effSlot];
-        const legAngle = leg === 0 ? 0 : leg === 1 ? 150 : 210;
-        hue = normalizeHue(
-          seedHue + legAngle + SPLIT_COMP_SPREADS[effSlot] + hueJitter * 0.75,
-        );
-        chroma = clamp(
-          (Math.max(profile.baseChroma, 46) * SLOT_CHROMA_SCALES[effSlot] + chromaJitter) *
-            chromaMult,
-          profile.minCatChroma,
-          profile.maxCatChroma,
-        );
-      } else if (paletteStrategy === 'warmCool') {
-        const anchorHue = WARM_COOL_MASK[effSlot] === 1 ? warmCoolSurfaceHue : seedHue;
-        hue = normalizeHue(anchorHue + WARM_COOL_OFFSETS[effSlot] + hueJitter * 0.75);
-        chroma = clamp(
-          (profile.baseChroma * SLOT_CHROMA_SCALES[effSlot] + chromaJitter) * chromaMult,
-          profile.minCatChroma,
-          profile.maxCatChroma,
-        );
-      } else if (paletteStrategy === 'poline') {
-        const pt = polinePoints[effSlot];
-        hue = normalizeHue(pt.hue + hueJitter * 0.6);
-        chroma = clamp(
-          (pt.chroma * (profile.baseChroma / 58) + chromaJitter * 0.65) * chromaMult,
-          profile.minCatChroma,
-          profile.maxCatChroma,
-        );
-        step = clamp((pt.toneShift + 5) * 0.1, 0, 1.15);
-      } else {
-        // industrial
-        hue = normalizeHue(225 + (effSlot - 4) * 5 + hueJitter * 0.45);
-        chroma = clamp(
-          (14 * INDUSTRIAL_CHROMA_MULT[effSlot] + chromaJitter * 0.35) * chromaMult,
-          4,
-          24,
-        );
-        step = MONO_CONTRAST_STEPS[effSlot];
       }
 
-      // 明度阶梯改为窗口内的 tone 档位（对比度只作下限），不再是"4.5 + 档位"的比值阶梯
-      const ladder = ladderTone(
-        step,
-        isMonoLike ? 2.8 : 1.15,
-        surfaces,
-        mode,
-        mode === 'dark' && TOOLS_WHITE_ICON_KEYS.has(key),
-      );
-      working[key] = formatHctHexAtTargetContrast(
-        key,
-        hue,
-        chroma,
-        surfaces,
-        cardMinRatio(mode),
-        mode,
-        lightnessShift,
-        ladder,
-      );
-    }
-
-    if (lightnessShift === 0) {
       enforcePaletteDistinctness(working, surfaces, mode, immutable, {
         lockedSemanticKeys: lockedSemanticSet,
         preserveHueFamily: isMonoLike,
@@ -2210,32 +2587,38 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         minPairDeltaE: isMonoLike
           ? PALETTE_POLICY.distinctness.panel.pair.mono
           : PALETTE_POLICY.distinctness.panel.pair.default,
-        targetContrast: 4.5,
+        targetContrast: cardMinRatio(mode),
       });
     }
-  }
 
-  // 语义/色盲档：红也要跟全盘相衬（彩度贴中位、色相收在朱红区）
-  // 色盲档的红由 Okabe-Ito 固定角决定，不参与相衬调整（否则会压掉批间差异）
-  if (paletteStrategy === 'semantic' && !replayAnchors) {
-    if (!immutable.has('red')) harmonizeRedAnchor(working);
-  }
+    // 语义/色盲档：红也要跟全盘相衬（彩度贴中位、色相收在朱红区）
+    // 色盲档的红由 Okabe-Ito 固定角决定，不参与相衬调整（否则会压掉批间差异）
+    if (paletteStrategy === 'semantic' && !replayAnchors) {
+      if (!immutable.has('red')) harmonizeRedAnchor(working);
+    }
 
-  for (const key of CATEGORY_KEYS) {
-    if (immutable.has(key)) continue;
-    output[key] = { [mode]: working[key] };
+    for (const key of CATEGORY_KEYS) {
+      if (immutable.has(key)) continue;
+      output[key] = { [mode]: working[key] };
+    }
   }
 
   if (syncAccent) {
     const varStep = Math.abs(Math.trunc(variation));
     let accentHue = seedHue;
-    if (paletteStrategy === 'industrial') {
-      accentHue = 225;
-    } else if (paletteStrategy === 'splitComplementary') {
+    if (paletteStrategy === 'splitComplementary') {
       const scOffsets = [150, 210, 0];
       accentHue = normalizeHue(seedHue + scOffsets[varStep % 3]);
     } else if (paletteStrategy === 'triadic') {
       accentHue = normalizeHue(seedHue + (varStep % 3) * 120);
+    } else if (paletteStrategy === 'duoAccent' && varStep % 2 === 1) {
+      accentHue = normalizeHue(seedHue + duoPoleGap);
+    } else if (paletteStrategy === 'focalPop') {
+      accentHue = focalPopHue;
+    } else if (paletteStrategy === 'multiCluster' && variation > 0) {
+      accentHue = normalizeHue(
+        seedHue + MULTI_CLUSTER_OFFSETS[varStep % MULTI_CLUSTER_OFFSETS.length],
+      );
     } else if (paletteStrategy === 'warmCool' && varStep % 2 === 1) {
       accentHue = warmCoolSurfaceHue;
     } else if (paletteStrategy === 'analogous' && variation > 0) {
@@ -2245,9 +2628,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       const pPts = samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation);
       accentHue = pPts[varStep % pPts.length]?.hue ?? seedHue;
     }
-    if (accentHue >= 88 && accentHue <= 114) {
-      accentHue = accentHue < 101 ? 78 : 124;
-    }
+    accentHue = deflectHueBand(accentHue, 88, 114, 68, 134);
     const accentChroma =
       paletteStrategy === 'industrial'
         ? clamp(22 * chromaMult, 14, 34)
@@ -2276,6 +2657,63 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   }
 
   return output;
+}
+
+const recentPanelFingerprints: Record<Mode, Array<ReadonlyArray<[number, number, number]>>> = {
+  dark: [],
+  light: [],
+};
+
+export function resetPanelRollHistory(): void {
+  recentPanelFingerprints.dark.length = 0;
+  recentPanelFingerprints.light.length = 0;
+}
+
+/**
+ * 面板「换一批」最远点采样：评估 8 个候选 variation，按 Chamfer Lab 距离挑出离最近 10 轮最远的一组，
+ * 让连点「换一批」不重复也不单调；`generatePalette` 本身仍保持纯函数确定性。
+ */
+export function pickDistinctPanelVariation(
+  input: Omit<GenerateInput, 'variation'>,
+  candidateCount = 8,
+): { variation: number; updates: GeneratedPalette } {
+  const mode = input.mode;
+  const history = recentPanelFingerprints[mode];
+  const tries = history.length === 0 ? 1 : Math.max(1, candidateCount);
+
+  let bestVariation = Math.floor(Math.random() * 1_000_000) + 1;
+  let bestUpdates: GeneratedPalette = {};
+  let bestFingerprint: ReadonlyArray<[number, number, number]> = [];
+  let bestScore = -Infinity;
+
+  for (let i = 0; i < tries; i += 1) {
+    const variation = i === 0 ? bestVariation : Math.floor(Math.random() * 1_000_000) + 1;
+    const updates = generatePalette({ ...input, variation });
+    const fp = CATEGORY_KEYS.map((key) =>
+      hexToLab(
+        normalizeHex(updates[key]?.[mode] ?? input.theme.colors[key][mode] ?? '') ?? '#5956EB',
+      ),
+    );
+    let score = Infinity;
+    if (history.length > 0) {
+      for (let h = 0; h < history.length; h += 1) {
+        const recencyWeight = history.length - h <= 3 ? 0.85 : 1.0;
+        const d = chamferLab(fp, history[h]) * recencyWeight;
+        if (d < score) score = d;
+      }
+    }
+    if (i === 0 || score > bestScore) {
+      bestScore = score;
+      bestVariation = variation;
+      bestUpdates = updates;
+      bestFingerprint = fp;
+    }
+  }
+
+  history.push(bestFingerprint);
+  if (history.length > 10) history.shift();
+
+  return { variation: bestVariation, updates: bestUpdates };
 }
 
 type RollCategoryStrategy =
@@ -3450,6 +3888,7 @@ function moodToRecipeSnapshot(
   mood: RollMoodProfile,
   seedHue: number,
   colors?: ThemeState['colors'],
+  tierKey?: RollCharacterTier,
 ): ThemeRecipeSnapshot {
   let surfaceStyle: SurfaceStyle = 'standard';
   if (mood.surfaceMode === 'vividGlass') {
@@ -3459,30 +3898,36 @@ function moodToRecipeSnapshot(
     mood.surfaceMode === 'whitePageInverted'
   ) {
     surfaceStyle = 'highContrast';
-  } else if (
-    mood.surfaceMode === 'softNeutral' ||
-    mood.surfaceMode === 'tintedMist'
-  ) {
+  } else if (mood.surfaceMode === 'softNeutral') {
     surfaceStyle = 'softMist';
+  } else if (
+    mood.surfaceMode === 'deepTinted' ||
+    mood.surfaceMode === 'deepRecessed'
+  ) {
+    surfaceStyle = 'deepTinted';
   }
 
-  let paletteStrategy: PaletteStrategy = 'semantic';
+  let paletteStrategy: PaletteStrategy = 'multiCluster';
   switch (mood.categoryStrategy) {
+    case 'duoAccent':
+    case 'complementary':
+      paletteStrategy = 'duoAccent';
+      break;
+    case 'focalPop':
+      paletteStrategy = 'focalPop';
+      break;
     case 'analogous':
     case 'analogousArc':
       paletteStrategy = 'analogous';
       break;
     case 'chromaticMono':
+    case 'blueprint':
       paletteStrategy = 'chromaticMono';
       break;
     case 'triadic':
       paletteStrategy = 'triadic';
       break;
     case 'splitComplementary':
-    case 'tetradic':
-    case 'complementary':
-    case 'duoAccent':
-    case 'focalPop':
       paletteStrategy = 'splitComplementary';
       break;
     case 'warmCool':
@@ -3492,22 +3937,34 @@ function moodToRecipeSnapshot(
       paletteStrategy = 'poline';
       break;
     case 'industrial':
-    case 'blueprint':
       paletteStrategy = 'industrial';
       break;
+    case 'multiCluster':
+    case 'curated':
+    case 'tetradic':
     default:
-      paletteStrategy = 'semantic';
+      paletteStrategy = 'multiCluster';
       break;
   }
 
   const avgChroma = (mood.categoryChroma[0] + mood.categoryChroma[1]) / 2;
   const intensity: PaletteIntensity =
-    avgChroma <= 44 ? 'soft' : avgChroma >= 64 ? 'vivid' : 'balanced';
+    tierKey === 'mutedMorandi'
+      ? 'soft'
+      : tierKey === 'vividPop'
+        ? 'vivid'
+        : avgChroma <= 44
+          ? 'soft'
+          : avgChroma >= 64
+            ? 'vivid'
+            : 'balanced';
 
+  const recipeSeedHex = formatHctHex(seedHue, 68, 55);
   const slotAnchors: SlotAnchors | undefined = colors
     ? {
         paletteStrategy,
         intensity,
+        seedHex: recipeSeedHex,
         surfacesHash: surfaceFingerprint(colors),
         dark: Object.fromEntries(
           CATEGORY_KEYS.map((key) => {
@@ -3526,7 +3983,7 @@ function moodToRecipeSnapshot(
 
   return {
     seedSource: 'custom',
-    seedHex: formatHctHex(seedHue, 68, 55),
+    seedHex: recipeSeedHex,
     surfaceStyle,
     paletteStrategy,
     intensity,
@@ -3618,27 +4075,6 @@ function buildRollBlueprint(
   let lightPageHex: string;
   let lightCardHex: string;
   let lightTertHex: string;
-
-  const ensureDarkSecondarySafe = (hex: string, hue: number, chroma: number, tone: number): string => {
-    let t = tone;
-    let out = hex;
-    const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.dark;
-    while (secondaryLabelRatio(out, 'dark') < minRatio && t > 2) {
-      t -= 1;
-      out = formatSurfaceHctHex(hue, chroma, t);
-    }
-    return out;
-  };
-  const ensureLightSecondarySafe = (hex: string, hue: number, chroma: number, tone: number): string => {
-    let t = tone;
-    let out = hex;
-    const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.light;
-    while (secondaryLabelRatio(out, 'light') < minRatio && t < 96) {
-      t += 1;
-      out = formatSurfaceHctHex(hue, chroma, t);
-    }
-    return out;
-  };
 
   if (mood.surfaceMode === 'vividGlass') {
     darkGroupedTone = Math.round(
@@ -4468,7 +4904,7 @@ export function rollFullThemeWithRecipe(
       name: 'Untitled',
       colors: finalColors,
     },
-    recipe: moodToRecipeSnapshot(mood, seedHue, finalColors),
+    recipe: moodToRecipeSnapshot(mood, seedHue, finalColors, chosen.tier.tier),
     moodId: mood.id,
   };
 }

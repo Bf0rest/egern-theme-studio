@@ -67,7 +67,16 @@ export function resolveSolveContext(args: {
   const { colors, mode, anchors, recipeSeedHex } = args;
   const accentHue = hexHue(colors.accent?.[mode]);
 
-  if (anchors && anchors.surfacesHash === surfaceFingerprint(colors)) {
+  const anchorSeedMatches =
+    !anchors?.seedHex ||
+    (typeof recipeSeedHex === 'string' &&
+      anchors.seedHex.toUpperCase() === recipeSeedHex.trim().toUpperCase());
+
+  if (
+    anchors &&
+    anchors.surfacesHash === surfaceFingerprint(colors) &&
+    anchorSeedMatches
+  ) {
     return { kind: 'trace', seedHue: accentHue ?? 254, anchors };
   }
 

@@ -75,6 +75,7 @@ export const PALETTE_POLICY = {
     maxChromaByStyle: {
       standard: 0.25,
       softMist: 0.25,
+      deepTinted: 0.25,
       highContrast: 0.2,
       vividGlass: 0.5,
     },
