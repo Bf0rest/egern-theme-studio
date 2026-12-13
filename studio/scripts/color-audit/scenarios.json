@@ -1,0 +1,116 @@
+{
+  "seed": 20261213,
+  "generatedAt": "2026-12-13T00:12:55.707Z",
+  "pass": 10,
+  "total": 10,
+  "rows": [
+    {
+      "id": "S1",
+      "title": "一键配色 → 打开配色器（首帧）",
+      "expect": "9 色与 roll 结果几乎一致（ΔE ≈ 0）",
+      "measured": {
+        "deltaToRoll": 0.3,
+        "context": "trace"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S2",
+      "title": "先手改背景/卡片，再打开配色器",
+      "expect": "锚点作废（derived），按新表面重解，白图标仍达标",
+      "measured": {
+        "context": "derived",
+        "seedChanged": true,
+        "deltaToRoll": 25.1,
+        "worstWhiteIcon": 2.23
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S3",
+      "title": "手改表面 → 换一批",
+      "expect": "分类色变、结构层与 accent 一个字节都不动",
+      "measured": {
+        "categoryDelta": 6,
+        "structDelta": 0,
+        "accentInOutput": false
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S4",
+      "title": "只改配色法则（语义 → 邻近色）",
+      "expect": "分类色变、结构层与 accent 不动",
+      "measured": {
+        "categoryDelta": 72.9,
+        "structDelta": 0
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S5",
+      "title": "一键配色里 accent 与红/绿是否撞色",
+      "expect": "accent 与语义锚 ΔE ≥ 6；红彩度不超过全盘中位的 1.05 倍",
+      "measured": {
+        "minGap": 6.3,
+        "medianGap": 36.8,
+        "redChromaRatioP90": 1.33
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S6",
+      "title": "导入主题（无配方）→ 用自身 accent 推主色",
+      "expect": "free 态；种子贴合 accent；9 色可读",
+      "measured": {
+        "context": "free",
+        "hueGap": 0,
+        "worstWhiteIcon": 3.02
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S7",
+      "title": "同色系法则连按 5 次换一批",
+      "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
+      "measured": {
+        "inPaletteWorstMin": 6.7,
+        "acrossMedian": 19.9,
+        "acrossMin": 6.2
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S8",
+      "title": "锁住红 → 换一批",
+      "expect": "红不被写入（保持主题原值），其余分类色变化",
+      "measured": {
+        "redWritten": false,
+        "redInTheme": "#7294C9",
+        "otherDelta": 16.4
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S9",
+      "title": "明度滑杆 +5",
+      "expect": "锚点失效、按推导重解；对比度仍达标",
+      "measured": {
+        "deltaToBase": 17.3,
+        "worstWhiteIcon": 3.03
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S10",
+      "title": "分类色动作的产出裁剪",
+      "expect": "裁剪后只剩 9 色 + accent；重推表面时才写结构键",
+      "measured": {
+        "rawHasStructure": true,
+        "scopedKeys": [],
+        "scopedHasStructure": false
+      },
+      "verdict": "PASS"
+    }
+  ]
+}
