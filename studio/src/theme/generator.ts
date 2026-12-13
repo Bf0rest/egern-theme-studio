@@ -3647,6 +3647,11 @@ export function rollFullThemeWithRecipe(
   const rollSemanticShift =
     (Math.random() - 0.5) * PALETTE_POLICY.roll.semanticZoneShift * 2;
 
+  // roll 阶段不跟色键、不跟红绿：9 槽等距 + 整组随机方位；只守结构层级与可读性。
+  const rollFreeHue =
+    mood.categoryStrategy === 'semantic' || mood.categoryStrategy === 'semanticWarm';
+  const freeHueBase = Math.random() * 360;
+
   // Stage 1: 按当前原型策略原生生成所有未锁定分类槽位候选色。
   for (let slot = 0; slot < CATEGORY_KEYS.length; slot += 1) {
     const key = CATEGORY_KEYS[slot];
@@ -3868,6 +3873,11 @@ export function rollFullThemeWithRecipe(
         band.toneOffset * 0.4;
     }
 
+    if (rollFreeHue) {
+      targetHue = normalizeHue(
+        freeHueBase + slot * (360 / CATEGORY_KEYS.length) + (Math.random() - 0.5) * 14,
+      );
+    }
     rawCandidates[key] = {
       targetHue,
       catChroma,
@@ -4005,10 +4015,24 @@ export function rollFullThemeWithRecipe(
   });
 
   // 语义锚相衬：红彩度贴全盘中位、红区中心回调
-  if (isSemanticMood) {
+  if (isSemanticMood && !rollFreeHue) {
     if (!lockedKeys.has('red')) {
       harmonizeRedAnchor(darkWorking);
       harmonizeRedAnchor(lightWorking);
+    }
+  }
+
+  // 可读性兜底：只在自由色相模式下生效（别的原型本来就在窗口内，别动它们的阶梯）
+  for (const key of rollFreeHue ? CATEGORY_KEYS : []) {
+    if (lockedKeys.has(key)) continue;
+    const needsIcon = TOOLS_WHITE_ICON_KEYS.has(key);
+    for (let step = 0; step < 16; step += 1) {
+      const hex = darkWorking[key];
+      const iconOk = !needsIcon || contrastRatio('#FFFFFF', hex) >= ICON_MIN_RATIO;
+      const cardOk = contrastRatio(hex, darkSurfaces.cardHex) >= CARD_MIN_RATIO_DARK;
+      if (iconOk && cardOk) break;
+      const hct = Hct.fromInt(safeArgb(hex));
+      darkWorking[key] = formatHctHex(hct.hue, hct.chroma, Math.max(24, hct.tone - 1));
     }
   }
 

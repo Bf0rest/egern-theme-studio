@@ -217,28 +217,28 @@
     "min": 0,
     "p10": 0,
     "p50": 0,
-    "p90": 1,
-    "max": 3.4,
+    "p90": 0.9,
+    "max": 3.8,
     "mean": 0.3,
     "sd": 0.7,
     "withoutAnchors": {
       "n": 30,
-      "min": 4.1,
-      "p10": 6.7,
-      "p50": 16.9,
-      "p90": 37.1,
-      "max": 62.1,
-      "mean": 19.7,
-      "sd": 14
+      "min": 12,
+      "p10": 14.1,
+      "p50": 24.9,
+      "p90": 67.1,
+      "max": 84.6,
+      "mean": 38.1,
+      "sd": 23
     },
     "byStrategy": {
       "industrial": {
         "n": 2,
-        "mean": 1.8
+        "mean": 2.1
       },
       "chromaticMono": {
         "n": 6,
-        "mean": 0.7
+        "mean": 0.5
       },
       "semantic": {
         "n": 14,
@@ -254,7 +254,7 @@
       },
       "splitComplementary": {
         "n": 4,
-        "mean": 0
+        "mean": 0.3
       },
       "triadic": {
         "n": 1,
@@ -262,7 +262,7 @@
       },
       "warmCool": {
         "n": 1,
-        "mean": 0
+        "mean": 0.9
       }
     }
   },
@@ -274,13 +274,13 @@
     "note": "手改 background/卡片后，面板首帧必须重新求解（ΔE>0）且白图标仍达标",
     "delta": {
       "n": 30,
-      "min": 4.1,
-      "p10": 6.7,
-      "p50": 17.1,
-      "p90": 37.4,
-      "max": 61.5,
-      "mean": 19.8,
-      "sd": 13.9
+      "min": 12.3,
+      "p10": 14.1,
+      "p50": 25.3,
+      "p90": 66.4,
+      "max": 85.1,
+      "mean": 38.2,
+      "sd": 22.9
     },
     "minWhiteIconContrast": 2.22
   },
@@ -292,23 +292,23 @@
     },
     "redChromaRatio": {
       "n": 14,
-      "min": 1,
+      "min": 0.9,
       "p10": 1,
-      "p50": 1,
-      "p90": 1.1,
-      "max": 1.1,
-      "mean": 1,
-      "sd": 0
+      "p50": 1.1,
+      "p90": 1.2,
+      "max": 1.5,
+      "mean": 1.1,
+      "sd": 0.1
     },
     "redHue": {
       "n": 14,
-      "min": 11.7,
-      "p10": 11.8,
-      "p50": 11.9,
-      "p90": 12.1,
-      "max": 12.3,
-      "mean": 12,
-      "sd": 0.2
+      "min": 11.9,
+      "p10": 12.1,
+      "p50": 17,
+      "p90": 30.3,
+      "max": 31.2,
+      "mean": 21.2,
+      "sd": 8.1
     }
   },
   "P19_panelScope": {
@@ -333,12 +333,12 @@
     "effectVsDefaultSeed": {
       "n": 30,
       "min": 0,
-      "p10": 0.4,
-      "p50": 9.7,
-      "p90": 90.9,
-      "max": 124.2,
-      "mean": 29.9,
-      "sd": 36.6
+      "p10": 0.1,
+      "p50": 6.9,
+      "p90": 101.4,
+      "max": 131.9,
+      "mean": 29.8,
+      "sd": 41
     },
     "minWhiteIconContrast": 2.22,
     "fallbackCount": 0
@@ -362,84 +362,84 @@
   "P5_variationPool": {
     "semantic": {
       "distinctLooks": 1,
-      "medianPairDeltaE": 11.5,
+      "medianPairDeltaE": 11.8,
       "biggestClusterShare": 200,
-      "medianStep": 11,
-      "stepsUnder6": 21,
-      "distinctHueSets": 195,
-      "differsFromStartOver10": 81
+      "medianStep": 12,
+      "stepsUnder6": 16,
+      "distinctHueSets": 197,
+      "differsFromStartOver10": 87
     },
     "analogous": {
-      "distinctLooks": 140,
-      "medianPairDeltaE": 66.3,
-      "biggestClusterShare": 14,
-      "medianStep": 64.6,
+      "distinctLooks": 167,
+      "medianPairDeltaE": 66.9,
+      "biggestClusterShare": 4,
+      "medianStep": 66,
       "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 176
+      "differsFromStartOver10": 190
     },
     "triadic": {
-      "distinctLooks": 42,
-      "medianPairDeltaE": 89.3,
-      "biggestClusterShare": 29,
-      "medianStep": 89.4,
+      "distinctLooks": 154,
+      "medianPairDeltaE": 94,
+      "biggestClusterShare": 9,
+      "medianStep": 94.2,
       "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 177
+      "differsFromStartOver10": 181
     },
     "splitComplementary": {
-      "distinctLooks": 42,
-      "medianPairDeltaE": 81.2,
-      "biggestClusterShare": 27,
-      "medianStep": 81.9,
-      "stepsUnder6": 1,
-      "distinctHueSets": 200,
-      "differsFromStartOver10": 182
-    },
-    "poline": {
-      "distinctLooks": 168,
-      "medianPairDeltaE": 65,
-      "biggestClusterShare": 6,
-      "medianStep": 64.6,
+      "distinctLooks": 171,
+      "medianPairDeltaE": 80,
+      "biggestClusterShare": 5,
+      "medianStep": 80.5,
       "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 196
+      "differsFromStartOver10": 189
+    },
+    "poline": {
+      "distinctLooks": 164,
+      "medianPairDeltaE": 65,
+      "biggestClusterShare": 5,
+      "medianStep": 63.8,
+      "stepsUnder6": 0,
+      "distinctHueSets": 200,
+      "differsFromStartOver10": 197
     },
     "chromaticMono": {
       "distinctLooks": 12,
-      "medianPairDeltaE": 24.7,
-      "biggestClusterShare": 27,
-      "medianStep": 24.6,
-      "stepsUnder6": 2,
+      "medianPairDeltaE": 24.4,
+      "biggestClusterShare": 26,
+      "medianStep": 23.8,
+      "stepsUnder6": 5,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 180
+      "differsFromStartOver10": 183
     },
     "warmCool": {
-      "distinctLooks": 162,
-      "medianPairDeltaE": 57.6,
-      "biggestClusterShare": 10,
-      "medianStep": 57.3,
+      "distinctLooks": 172,
+      "medianPairDeltaE": 58.2,
+      "biggestClusterShare": 4,
+      "medianStep": 58,
       "stepsUnder6": 0,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 187
+      "differsFromStartOver10": 190
     },
     "industrial": {
       "distinctLooks": 8,
-      "medianPairDeltaE": 12.8,
-      "biggestClusterShare": 42,
-      "medianStep": 12.7,
-      "stepsUnder6": 10,
+      "medianPairDeltaE": 12.9,
+      "biggestClusterShare": 46,
+      "medianStep": 12.6,
+      "stepsUnder6": 12,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 168
+      "differsFromStartOver10": 163
     },
     "colorblind": {
       "distinctLooks": 1,
       "medianPairDeltaE": 8.6,
       "biggestClusterShare": 200,
-      "medianStep": 9.2,
-      "stepsUnder6": 36,
+      "medianStep": 9,
+      "stepsUnder6": 22,
       "distinctHueSets": 200,
-      "differsFromStartOver10": 49
+      "differsFromStartOver10": 41
     }
   },
   "P6_lawDistinctness": {
@@ -486,22 +486,22 @@
   "P7_toneWindows": {
     "light": {
       "n": 1620,
-      "min": 14.6,
-      "p10": 27.4,
-      "p50": 36,
-      "p90": 44,
+      "min": 15.2,
+      "p10": 27.1,
+      "p50": 35.7,
+      "p90": 43.9,
       "max": 50.5,
-      "mean": 36,
-      "sd": 6.1
+      "mean": 35.7,
+      "sd": 6.2
     },
     "dark": {
       "n": 1620,
-      "min": 54,
+      "min": 53.7,
       "p10": 57.4,
       "p50": 61,
-      "p90": 68.1,
-      "max": 73.9,
-      "mean": 62,
+      "p90": 68,
+      "max": 74.6,
+      "mean": 61.9,
       "sd": 3.9
     },
     "contrastIsocline": {
@@ -515,9 +515,9 @@
       "share": 0,
       "minRatio": 2.2,
       "worstContrast": 2.22,
-      "worstTone": 73.9
+      "worstTone": 74.6
     },
-    "whiteIconWorstTone": 73.9
+    "whiteIconWorstTone": 74.6
   },
   "P8_levers": {
     "intensity": {
@@ -541,132 +541,132 @@
   },
   "P9_surfaceChurn": {
     "n": 50,
-    "min": 0.6,
-    "p10": 1.8,
-    "p50": 3.1,
-    "p90": 4.3,
-    "max": 4.9,
-    "mean": 3,
-    "sd": 0.9
+    "min": 0.8,
+    "p10": 1.4,
+    "p50": 2.7,
+    "p90": 4,
+    "max": 5.1,
+    "mean": 2.8,
+    "sd": 1
   },
   "P10_mono": {
     "pairwise": {
-      "medianOfPairMedian": 20,
-      "worstPairMin": 6.3,
+      "medianOfPairMedian": 20.7,
+      "worstPairMin": 5.8,
       "under6Share": 0
     },
     "samples": 120,
     "hueSpan": {
       "n": 120,
-      "min": 27.3,
-      "p10": 33.3,
-      "p50": 38.7,
-      "p90": 44.6,
-      "max": 53.8,
-      "mean": 38.9,
-      "sd": 4.3
+      "min": 26.3,
+      "p10": 33.4,
+      "p50": 38.9,
+      "p90": 45.8,
+      "max": 54.4,
+      "mean": 39.2,
+      "sd": 4.7
     },
     "toneSpan": {
       "n": 120,
-      "min": 2.8,
+      "min": 2.3,
       "p10": 4.3,
-      "p50": 9,
-      "p90": 14,
-      "max": 17,
-      "mean": 9.3,
+      "p50": 8.4,
+      "p90": 14.1,
+      "max": 16.8,
+      "mean": 8.8,
       "sd": 3.7
     },
     "looksAt10": {
       "median": 5,
       "histogram": {
-        "1": 6,
-        "2": 9,
+        "1": 2,
+        "2": 6,
         "3": 14,
-        "4": 19,
-        "5": 23,
-        "6": 22,
-        "7": 12,
-        "8": 13,
-        "9": 2
+        "4": 23,
+        "5": 21,
+        "6": 23,
+        "7": 23,
+        "8": 7,
+        "9": 1
       }
     },
     "looksAt6Median": 9,
     "byMood": {
-      "bubblegumPink": {
-        "n": 20,
-        "looks10": 7,
-        "hueSpan": 39
-      },
       "chromaticMono": {
         "n": 20,
         "looks10": 5,
-        "hueSpan": 38
-      },
-      "vividMonoGlass": {
-        "n": 20,
-        "looks10": 5,
-        "hueSpan": 39
-      },
-      "swissPoster": {
-        "n": 20,
-        "looks10": 6,
         "hueSpan": 39
       },
       "matchaCream": {
         "n": 20,
         "looks10": 4,
+        "hueSpan": 41
+      },
+      "vividMonoGlass": {
+        "n": 20,
+        "looks10": 6,
         "hueSpan": 39
+      },
+      "bubblegumPink": {
+        "n": 20,
+        "looks10": 7,
+        "hueSpan": 38
+      },
+      "swissPoster": {
+        "n": 20,
+        "looks10": 5,
+        "hueSpan": 38
       },
       "lavenderHaze": {
         "n": 20,
         "looks10": 4,
-        "hueSpan": 40
+        "hueSpan": 41
       }
     }
   },
   "P14_rollFaces": {
     "pairwise": {
       "samples": 3279,
-      "median": 57.7,
-      "under8Share": 0.008
+      "median": 62.7,
+      "under8Share": 0.003
     },
     "rolls": 300,
-    "distinctFaces": 186,
-    "repeatRate": 0.38,
-    "biggestFace": 90,
-    "crossMoodFaces": 5,
-    "toneMeanSpread": 3.3,
-    "archetypesUnder3Looks": 4,
+    "distinctFaces": 223,
+    "repeatRate": 0.257,
+    "biggestFace": 8,
+    "crossMoodFaces": 24,
+    "toneMeanSpread": 3.6,
+    "archetypesUnder3Looks": 0,
     "archetypesMedianPairUnder8": 0,
     "lightPageChroma": {
-      "p50": 5,
-      "p90": 12.1
+      "p50": 4.5,
+      "p90": 11.3
     },
-    "globalMedianPair": 17,
+    "globalMedianPair": 59.4,
     "fullScreenBg": {
       "equalsCard": 1,
       "labC": {
         "p50": 0,
         "p90": 0,
-        "max": 2.6
+        "max": 2.8
       }
     },
-    "perMood": "tokyoNeon:1/8.6 vintagePaper:1/9.3 rosePine:3/9.5 oledVivid:4/10 morandiMist:2/10.2 everforestMoss:1/10.5 industrialSignal:7/10.6 paperBlueprint:8/11.5 matchaCream:7/12.9 vividGlass:7/13 catppuccinPastel:6/13.8 deepJewel:6/14.2 lavenderHaze:5/16.1 bubblegumPink:6/16.2 filmKodachrome:10/16.9 dunhuangMineral:10/17 vaporwaveDream:10/17.9 solarizedClassic:10/19 cyberpunkNeon:10/19.1 chromaticMono:10/54 polineArc:9/58.1 complementaryDuo:11/62.1 triadicBalance:9/68.4 splitComplementPop:10/71.5 vividMonoGlass:10/71.6 tetradicHarmony:10/73.6 swissPoster:9/74.5 analogousHarmony:9/81.1 warmCoolSplit:10/83.7 oledDuoPop:10/90.7"
+    "perMood": "industrialSignal:9/11.5 lavenderHaze:6/11.8 matchaCream:5/12.1 paperBlueprint:9/12.2 filmKodachrome:9/15.1 bubblegumPink:4/15.3 dunhuangMineral:9/15.4 solarizedClassic:10/17.4 vaporwaveDream:10/17.4 cyberpunkNeon:10/20.2 warmCoolSplit:7/26.8 morandiMist:10/39.3 rosePine:9/43.1 chromaticMono:10/47.6 everforestMoss:6/51.2 polineArc:11/59.4 splitComplementPop:10/61 analogousHarmony:10/61 vividGlass:11/62.2 catppuccinPastel:9/66.2 triadicBalance:11/66.3 vintagePaper:9/67.5 swissPoster:9/68.9 oledVivid:10/71.1 vividMonoGlass:7/73.8 tetradicHarmony:11/74.2 deepJewel:9/75.1 complementaryDuo:9/76.2 oledDuoPop:10/79.8 tokyoNeon:8/85.5"
   },
   "acceptance": {
-    "pass": true,
+    "pass": false,
     "checks": [
       {
         "metric": "P20.redChromaRatio.p90",
         "target": "≤ 1.10",
-        "value": 1.1,
-        "pass": true
+        "value": 1.2,
+        "pass": false
       },
       {
         "metric": "P20.redHue.p50",
         "target": "2 – 14",
-        "value": 11.9,
-        "pass": true
+        "value": 17,
+        "pass": false
       },
       {
         "metric": "P19.illegalAfterStrip",
@@ -695,7 +695,7 @@
       {
         "metric": "P18.effectVsDefaultSeed.p50",
         "target": "≥ 3（确实换了主色）",
-        "value": 9.7,
+        "value": 6.9,
         "pass": true
       },
       {
@@ -707,7 +707,7 @@
       {
         "metric": "P17.delta.p50",
         "target": "≥ 3（锚点已作废）",
-        "value": 17.1,
+        "value": 25.3,
         "pass": true
       },
       {
@@ -743,7 +743,7 @@
       {
         "metric": "P5.semantic.medianPairDeltaE",
         "target": "≥ 8",
-        "value": 11.5,
+        "value": 11.8,
         "pass": true
       },
       {
@@ -767,43 +767,43 @@
       {
         "metric": "P10_mono.pairwise.median",
         "target": "≥ 12",
-        "value": 20,
+        "value": 20.7,
         "pass": true
       },
       {
         "metric": "P10_mono.pairwise.worstPairMin",
         "target": "≥ 6",
-        "value": 6.3,
-        "pass": true
+        "value": 5.8,
+        "pass": false
       },
       {
         "metric": "P14.pairwise.median",
         "target": "≥ 10",
-        "value": 57.7,
+        "value": 62.7,
         "pass": true
       },
       {
         "metric": "P14.pairwise.under8Share",
         "target": "≤ 0.15",
-        "value": 0.008,
+        "value": 0.003,
         "pass": true
       },
       {
         "metric": "P14.lightPageChroma.p50",
         "target": "≤ 6",
-        "value": 5,
+        "value": 4.5,
         "pass": true
       },
       {
         "metric": "P14.globalMedianPair",
         "target": "≥ 10",
-        "value": 17,
+        "value": 59.4,
         "pass": true
       },
       {
         "metric": "P14.archetypesUnder3Looks",
         "target": "≤ 4",
-        "value": 4,
+        "value": 0,
         "pass": true
       },
       {
@@ -815,7 +815,7 @@
       {
         "metric": "P14.toneMeanSpread",
         "target": "≥ 3",
-        "value": 3.3,
+        "value": 3.6,
         "pass": true
       }
     ]
