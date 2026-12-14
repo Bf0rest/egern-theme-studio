@@ -1,15 +1,15 @@
 {
   "seed": 20261213,
-  "generatedAt": "2026-12-13T07:18:26.695Z",
-  "pass": 15,
-  "total": 15,
+  "generatedAt": "2026-12-14T01:26:26.428Z",
+  "pass": 16,
+  "total": 16,
   "rows": [
     {
       "id": "S1",
       "title": "一键配色 → 打开配色器（首帧）",
       "expect": "9 色与 roll 结果几乎一致（ΔE ≈ 0）",
       "measured": {
-        "deltaToRoll": 0,
+        "deltaToRoll": 0.5,
         "context": "trace"
       },
       "verdict": "PASS"
@@ -21,7 +21,7 @@
       "measured": {
         "context": "derived",
         "seedChanged": true,
-        "deltaToRoll": 78.8,
+        "deltaToRoll": 19.1,
         "worstWhiteIcon": 2.38
       },
       "verdict": "PASS"
@@ -31,7 +31,7 @@
       "title": "手改表面 → 换一批",
       "expect": "分类色变、结构层与 accent 一个字节都不动",
       "measured": {
-        "categoryDelta": 16.7,
+        "categoryDelta": 67.3,
         "structDelta": 0,
         "accentInOutput": false
       },
@@ -39,10 +39,10 @@
     },
     {
       "id": "S4",
-      "title": "只改配色法则（语义 → 邻近色）",
+      "title": "只改配色法则（跨法则切换）",
       "expect": "分类色变、结构层与 accent 不动",
       "measured": {
-        "categoryDelta": 85.9,
+        "categoryDelta": 52.8,
         "structDelta": 0
       },
       "verdict": "PASS"
@@ -64,7 +64,7 @@
       "measured": {
         "context": "free",
         "hueGap": 0,
-        "worstWhiteIcon": 2.67
+        "worstWhiteIcon": 2.68
       },
       "verdict": "PASS"
     },
@@ -73,9 +73,9 @@
       "title": "同色系法则连按 5 次换一批",
       "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
       "measured": {
-        "inPaletteWorstMin": 6.6,
-        "acrossMedian": 20.4,
-        "acrossMin": 13.5
+        "inPaletteWorstMin": 6.8,
+        "acrossMedian": 23.8,
+        "acrossMin": 16.8
       },
       "verdict": "PASS"
     },
@@ -85,8 +85,8 @@
       "expect": "红不被写入（保持主题原值），其余分类色变化",
       "measured": {
         "redWritten": false,
-        "redInTheme": "#B58CB3",
-        "otherDelta": 12
+        "redInTheme": "#E4894E",
+        "otherDelta": 41.2
       },
       "verdict": "PASS"
     },
@@ -95,8 +95,8 @@
       "title": "明度滑杆 +5",
       "expect": "锚点失效、按推导重解；对比度仍达标",
       "measured": {
-        "deltaToBase": 8.9,
-        "worstWhiteIcon": 2.22
+        "deltaToBase": 22.4,
+        "worstWhiteIcon": 2.23
       },
       "verdict": "PASS"
     },
@@ -130,7 +130,7 @@
       "expect": "深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5",
       "measured": {
         "worstWhiteIcon": 2.22,
-        "worstPairDeltaE": 7.3
+        "worstPairDeltaE": 6.7
       },
       "verdict": "PASS"
     },
@@ -141,22 +141,21 @@
       "measured": {
         "semanticFallbacks": 0,
         "strategies": [
+          "duoAccent",
+          "focalPop",
+          "poline",
+          "chromaticMono",
+          "splitComplementary",
           "multiCluster",
           "industrial",
-          "duoAccent",
-          "chromaticMono",
-          "triadic",
-          "poline",
-          "warmCool",
           "analogous",
-          "focalPop",
-          "splitComplementary"
+          "triadic"
         ],
         "surfaces": [
           "deepTinted",
           "softMist",
-          "highContrast",
           "standard",
+          "highContrast",
           "vividGlass"
         ]
       },
@@ -168,7 +167,7 @@
       "expect": "工业暖/冷种子 ΔE ≥ 6；duoAccent 连按 6 次换一批最小步长 ≥ 8",
       "measured": {
         "indSeedDelta": 26.8,
-        "minRollStep": 19.5
+        "minRollStep": 39.7
       },
       "verdict": "PASS"
     },
@@ -178,10 +177,26 @@
       "expect": "改种子退回 derived 且 ΔE ≥ 15；开红锁立刻进入朱红走廊",
       "measured": {
         "contextAfterSeedChange": "derived",
-        "deltaOnSeedChange": 28,
+        "deltaOnSeedChange": 29,
         "lockedRedHue": 17.2,
-        "rollRedHex": "#928F93",
+        "rollRedHex": "#898F97",
         "lockedRedHex": "#E07D80"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "S16",
+      "title": "浅色黑字界面：6 类表面建筑 + 4 套编排 + 无黑泥 + 页<轨<卡",
+      "expect": "覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 91.8 且非原白页卡差 ≥ 5.5",
+      "measured": {
+        "archetypeCount": 6,
+        "compositionCount": 4,
+        "muddyUnder32Share": 0,
+        "inPaletteSpanMedian": 3.1,
+        "ladderViolations": 0,
+        "minCardTone": 92.3,
+        "minPageCardGap": 4.4,
+        "minTintedPageCardGap": 6.3
       },
       "verdict": "PASS"
     }

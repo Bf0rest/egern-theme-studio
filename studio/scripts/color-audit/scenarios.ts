@@ -191,10 +191,11 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 {
   const r = roll();
   const base = genFrom(r);
-  const next = genFrom(r, { paletteStrategy: 'analogous' });
+  const nextLaw = r.recipe.paletteStrategy === 'analogous' ? 'triadic' : 'analogous';
+  const next = genFrom(r, { paletteStrategy: nextLaw });
   record(
     'S4',
-    '只改配色法则（语义 → 邻近色）',
+    '只改配色法则（跨法则切换）',
     '分类色变、结构层与 accent 不动',
     { categoryDelta: +paletteDelta(base, next).toFixed(1), structDelta: +structDelta(r.theme, next).toFixed(2) },
     paletteDelta(base, next) > 5 && structDelta(r.theme, next) === 0 ? 'PASS' : 'FAIL',
@@ -489,6 +490,73 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       deltaOnSeedChange >= 15 &&
       lockedRedHue >= -10 &&
       lockedRedHue <= 35
+      ? 'PASS'
+      : 'FAIL',
+  );
+}
+
+// ---------- S16 黑字界面浅色：5 类表面建筑 + 4 套编排 + 无黑泥 + 同盘明度统一 ----------
+{
+  const lightRolls = Array.from({ length: 30 }, () =>
+    rollFullThemeWithRecipe(
+      createPresetTheme(),
+      createPresetLocks(false),
+      { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' },
+      createPresetSyncs(false),
+      'light',
+      'light',
+    ),
+  );
+  const archetypes = new Set(lightRolls.map((r) => String(r.lightSurfaceArchetype ?? '')));
+  const compositions = new Set(lightRolls.map((r) => String(r.lightComposition ?? '')));
+  const allTones: number[] = [];
+  const spans: number[] = [];
+  let ladderViolations = 0;
+  let minCardTone = Infinity;
+  let minPageCardGap = Infinity;
+  let minTintedPageCardGap = Infinity;
+  for (const r of lightRolls) {
+    const pageTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.groupedBackground.light))).tone;
+    const tertTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.tertiaryGroupedBackground.light))).tone;
+    const cardTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.secondaryGroupedBackground.light))).tone;
+    if (!(pageTone < tertTone && tertTone < cardTone)) ladderViolations += 1;
+    minCardTone = Math.min(minCardTone, cardTone);
+    const gap = Math.abs(cardTone - pageTone);
+    minPageCardGap = Math.min(minPageCardGap, gap);
+    if (String(r.lightSurfaceArchetype ?? '') !== 'nativeWhite') {
+      minTintedPageCardGap = Math.min(minTintedPageCardGap, gap);
+    }
+    const rowTones = CATEGORY_KEYS.map(
+      (k) => mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors[k].light))).tone,
+    );
+    allTones.push(...rowTones);
+    spans.push(Math.max(...rowTones) - Math.min(...rowTones));
+  }
+  spans.sort((a, b) => a - b);
+  const muddyShare = +(allTones.filter((t) => t < 32).length / allTones.length).toFixed(3);
+  const spanMedian = +spans[Math.floor(spans.length / 2)].toFixed(1);
+  record(
+    'S16',
+    '浅色黑字界面：6 类表面建筑 + 4 套编排 + 无黑泥 + 页<轨<卡',
+    '覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 91.8 且非原白页卡差 ≥ 5.5',
+    {
+      archetypeCount: archetypes.size,
+      compositionCount: compositions.size,
+      muddyUnder32Share: muddyShare,
+      inPaletteSpanMedian: spanMedian,
+      ladderViolations,
+      minCardTone: +minCardTone.toFixed(1),
+      minPageCardGap: +minPageCardGap.toFixed(1),
+      minTintedPageCardGap: +minTintedPageCardGap.toFixed(1),
+    },
+    archetypes.size >= 6 &&
+      compositions.size >= 4 &&
+      muddyShare <= 0.05 &&
+      spanMedian <= 15 &&
+      ladderViolations === 0 &&
+      minCardTone >= 91.8 &&
+      minPageCardGap >= 4.2 &&
+      minTintedPageCardGap >= 5.5
       ? 'PASS'
       : 'FAIL',
   );

@@ -126,10 +126,26 @@ export function stripStructure(updates: GeneratedPalette): CategoryPalette {
   return out;
 }
 
+export type LightSurfaceArchetype =
+  | 'nativeWhite'
+  | 'crispPrint'
+  | 'tintedCanvas'
+  | 'editorialPaper'
+  | 'recessedTinted'
+  | 'frostedGlass';
+
+export type LightCompositionStyle =
+  | 'inkPaper'
+  | 'daylightJewel'
+  | 'gouacheEditorial'
+  | 'risoDuoInk';
+
 export interface RollThemeResult {
   theme: ThemeState;
   recipe: ThemeRecipeSnapshot;
   moodId: string;
+  lightSurfaceArchetype?: LightSurfaceArchetype;
+  lightComposition?: LightCompositionStyle;
 }
 
 interface IntensityProfile {
@@ -444,8 +460,19 @@ function ensureDarkSecondarySafe(hex: string, hue: number, chroma: number, tone:
 function ensureLightSecondarySafe(hex: string, hue: number, chroma: number, tone: number): string {
   let t = tone;
   let out = hex;
-  const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.light;
+  const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.lightCard;
   while (secondaryLabelRatio(out, 'light') < minRatio && t < 96) {
+    t += 1;
+    out = formatSurfaceHctHex(hue, chroma, t);
+  }
+  return out;
+}
+
+function ensureLightPageSecondarySafe(hex: string, hue: number, chroma: number, tone: number): string {
+  let t = tone;
+  let out = hex;
+  const minRatio = PALETTE_POLICY.surface.secondaryLabelMin.lightPage;
+  while (secondaryLabelRatio(out, 'light') < minRatio && t < 94) {
     t += 1;
     out = formatSurfaceHctHex(hue, chroma, t);
   }
@@ -586,10 +613,68 @@ function formatLightCardHctHex(
   const r = Number.parseInt(hex.slice(1, 3), 16);
   const g = Number.parseInt(hex.slice(3, 5), 16);
   const b = Number.parseInt(hex.slice(5, 7), 16);
-  if (Math.max(r, g, b) - Math.min(r, g, b) > PALETTE_POLICY.lightCard.maxRgbSpread) {
-    return formatSurfaceHctHex(safeHue, 0, safeTone);
+  return Math.max(r, g, b) - Math.min(r, g, b) > PALETTE_POLICY.lightCard.maxRgbSpread
+    ? formatSurfaceHctHex(safeHue, 0, safeTone)
+    : hex;
+}
+
+/**
+ * 黑字界面质感浅卡：允许 tone 85–94.5 / C 4–16 的有意识纸感与冷灰卡（彻底告别单一纯白卡）；
+ * 若落入 tone >= 95 且在暖黄/橄榄段，强制回归抗泛黄老化守卫，确保不会出现屏幕老化感。
+ */
+function formatLightTintedCardHctHex(hue: number, chroma: number, tone: number): string {
+  const safeHue = normalizeHue(hue);
+  const safeTone = clamp(tone, 85, 95.5);
+  const safeChroma = clamp(chroma, 0, PALETTE_POLICY.surface.lightEditorialCard.chroma[1]);
+  const [warmLo, warmHi] = PALETTE_POLICY.lightCard.warmHueRange;
+  if (
+    safeTone >= PALETTE_POLICY.surface.lightEditorialCard.antiYellowToneFloor &&
+    safeHue >= warmLo &&
+    safeHue <= warmHi
+  ) {
+    return formatLightCardHctHex(safeHue, safeChroma, safeTone);
   }
-  return hex;
+  let workingChroma = safeChroma;
+  let out = ensureLightSecondarySafe(
+    formatSurfaceHctHex(safeHue, workingChroma, safeTone),
+    safeHue,
+    workingChroma,
+    safeTone,
+  );
+  for (let i = 0; i < 6; i += 1) {
+    const [, a, b] = hexToLab(out);
+    if (Math.hypot(a, b) <= 16.5 || workingChroma <= 1) break;
+    workingChroma *= 0.84;
+    out = ensureLightSecondarySafe(
+      formatSurfaceHctHex(safeHue, workingChroma, safeTone),
+      safeHue,
+      workingChroma,
+      safeTone,
+    );
+  }
+  return out;
+}
+
+function buildMidpointLightTertiaryHex(
+  hue: number,
+  chroma: number,
+  pageTone: number,
+  cardTone: number,
+  fraction = 0.48,
+): string {
+  const safeHue = normalizeHue(hue);
+  const safeChroma = clamp(chroma, 0, 15);
+  const lo = pageTone + 0.8;
+  const hi = cardTone - 0.8;
+  let target = clamp(pageTone + (cardTone - pageTone) * fraction, lo, hi);
+  let out = formatSurfaceHctHex(safeHue, safeChroma, target);
+  let t = Hct.fromInt(safeArgb(out)).tone;
+  for (let i = 0; i < 6 && (t <= pageTone + 0.4 || t >= cardTone - 0.4); i += 1) {
+    target = t <= pageTone + 0.4 ? Math.min(hi, target + 0.6) : Math.max(lo, target - 0.6);
+    out = formatSurfaceHctHex(safeHue, safeChroma, target);
+    t = Hct.fromInt(safeArgb(out)).tone;
+  }
+  return out;
 }
 
 /**
@@ -680,6 +765,8 @@ const tagMinRatio = (mode: Mode): number =>
   mode === 'dark' ? TAG_MIN_RATIO_DARK : TAG_MIN_RATIO_LIGHT;
 const cardMinRatio = (mode: Mode): number =>
   mode === 'dark' ? CARD_MIN_RATIO_DARK : CARD_MIN_RATIO_LIGHT;
+const barOnTertiaryMin = (mode: Mode): number =>
+  PALETTE_POLICY.contrast.barOnTertiary[mode];
 
 /** 历史明度骨架区间（mood 给的 targetTone 都落在其中），用于线性映射到新窗口。 */
 const LEGACY_TONE_SPAN: Record<Mode, { lo: number; hi: number }> =
@@ -687,9 +774,6 @@ const LEGACY_TONE_SPAN: Record<Mode, { lo: number; hi: number }> =
 
 /** 新窗口的最大高度：过宽的阶梯会让类别色看起来像"深浅色卡"而不是同层级的分类色。 */
 const TONE_WINDOW_MAX_SPAN: Record<Mode, number> = PALETTE_POLICY.tone.windowMaxSpan;
-
-/** 浅色「雾纸」档的暖白卡片底：Lab C*≈1.2 / b*≈1.2，比纯白暖一点但不至于读出泛黄。 */
-const LIGHT_CARD_WARM_HEX = PALETTE_POLICY.lightCard.warmHex;
 
 const toneWindowCache = new Map<string, { lo: number; hi: number } | null>();
 
@@ -715,10 +799,11 @@ function resolveToneWindow(
   if (hit !== undefined) return hit;
 
   const pass: number[] = [];
+  const barMin = barOnTertiaryMin(mode);
   for (let i = 0; i < TONE_SAMPLE_TABLE.length; i += 1) {
     const { tone: t, hex } = TONE_SAMPLE_TABLE[i];
     if (contrastRatio(hex, surfaces.cardHex) < cardMinRatio(mode)) continue;
-    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) continue;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < barMin) continue;
     if (tagContrastRatio(hex, surfaces.rootBgHex, mode) < tagMinRatio(mode)) continue;
     if (needsWhiteIcon && contrastRatio('#FFFFFF', hex) < ICON_MIN_RATIO) continue;
     pass.push(t);
@@ -727,12 +812,12 @@ function resolveToneWindow(
   let result: { lo: number; hi: number } | null = null;
   if (pass.length) {
     const lo0 = pass[0];
-    const hi0 = pass[pass.length - 1];
+    const hiRaw = pass[pass.length - 1];
+    const hi0 = mode === 'dark' ? hiRaw : Math.min(hiRaw, PALETTE_POLICY.tone.lightMaxTone);
     const maxSpan = TONE_WINDOW_MAX_SPAN[mode];
-    // 深色以底面下限为锚（向下贴地板），浅色以天花板为锚（向上贴天花板），
-    // 避免同一副骨架里出现"近白/近黑"的离群分类色。
+    // 深色以底面下限为锚（向下贴地板），浅色以清透天花板为锚（收窄跨度至 14 防同盘碎裂）。
     const lo = mode === 'dark' ? lo0 : Math.max(lo0, hi0 - maxSpan);
-    const hi = mode === 'dark' ? Math.min(hi0, lo0 + maxSpan) : hi0;
+    const hi = mode === 'dark' ? Math.min(hiRaw, lo0 + maxSpan) : Math.max(lo, hi0);
     result = { lo, hi };
   }
   if (toneWindowCache.size > 512) toneWindowCache.clear();
@@ -918,7 +1003,7 @@ function formatCategoryHexForHierarchy(
 
   const satisfies = (hex: string): boolean => {
     if (contrastRatio(hex, surfaces.cardHex) < safeCardRatio) return false;
-    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05) return false;
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < barOnTertiaryMin(mode)) return false;
     if (pushDarker) {
       // 浅色（或暗推）下压深 tone 可无冲突地同时满足连接页 tag-bg ≥ 4.5:1
       if (tagContrastRatio(hex, surfaces.rootBgHex, mode) < safeTagRatio) {
@@ -968,7 +1053,7 @@ function formatCategoryHexForHierarchy(
       const trial = formatHctHex(safeHue, currentChroma, lowerTone);
       if (
         contrastRatio(trial, surfaces.cardHex) >= safeCardRatio &&
-        chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05
+        chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= barOnTertiaryMin(mode)
       ) {
         tone = lowerTone;
         candidate = trial;
@@ -990,7 +1075,7 @@ function formatCategoryHexForHierarchy(
         if (nextTone < 20 || nextTone > 88) break;
         const trial = formatHctHex(safeHue, curChroma, nextTone);
         const cardOk = contrastRatio(trial, surfaces.cardHex) >= safeCardRatio;
-        const tertOk = chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05;
+        const tertOk = chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= barOnTertiaryMin(mode);
         const tagOk = !pushDarker || tagContrastRatio(trial, surfaces.rootBgHex, mode) >= safeTagRatio;
         if (!cardOk || !tertOk || !tagOk) break;
         curTone = nextTone;
@@ -1071,20 +1156,20 @@ function solveLightAccentHex(
   cardHex: string,
 ): string {
   const lightTabBarHex = compositeDefaultTabBar(pageHex, 'light');
-  const safeHue = deflectHueBand(hue, 68, 114, 46, 138);
+  const safeHue = deflectHueBand(hue, 55, 118, 34, 142);
   let candidate = formatHctHexWithContrast(
     safeHue,
     chroma,
-    clamp(preferredTone, 34, 54),
+    clamp(preferredTone, 36, 54),
     '#FFFFFF',
-    3.6,
+    3.4,
     'light',
   );
   const cardIsLight = contrastRatio('#000000', cardHex) >= 6;
   const needsDarkerForBtn =
-    contrastRatio('#FFFFFF', compositeHex(candidate, 0.92, pageHex)) < 3.4;
-  const needsDarkerForTab = contrastRatio(candidate, lightTabBarHex) < 3.6;
-  const needsDarkerForCard = cardIsLight && contrastRatio(candidate, cardHex) < 3.6;
+    contrastRatio('#FFFFFF', compositeHex(candidate, 0.92, pageHex)) < 3.35;
+  const needsDarkerForTab = contrastRatio(candidate, lightTabBarHex) < 3.2;
+  const needsDarkerForCard = cardIsLight && contrastRatio(candidate, cardHex) < 3.0;
 
   if (needsDarkerForBtn || needsDarkerForTab || needsDarkerForCard) {
     const startHct = Hct.fromInt(safeArgb(candidate));
@@ -1093,8 +1178,8 @@ function solveLightAccentHex(
       const okBtn =
         contrastRatio('#FFFFFF', trial) >= 3.4 &&
         contrastRatio('#FFFFFF', compositeHex(trial, 0.92, pageHex)) >= 3.35;
-      const okTab = contrastRatio(trial, lightTabBarHex) >= 3.6;
-      const okCard = !cardIsLight || contrastRatio(trial, cardHex) >= 3.6;
+      const okTab = contrastRatio(trial, lightTabBarHex) >= 3.2;
+      const okCard = !cardIsLight || contrastRatio(trial, cardHex) >= 3.0;
       candidate = trial;
       if (okBtn && okTab && okCard) break;
     }
@@ -1161,9 +1246,11 @@ function formatHctHexAtTargetContrast(
     ? contrastRatio('#000000', surfaces.tertiaryHex)
     : contrastRatio('#FFFFFF', surfaces.tertiaryHex);
 
+  const tertFloor = barOnTertiaryMin(preferredMode);
+  const tertCeilingMin = preferredMode === 'light' ? 3.2 : 4.0;
   const meetsTarget = (hex: string): boolean => {
     if (contrastRatio(hex, surfaces.cardHex) < safeTarget) return false;
-    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05 && tertCeiling >= 4.0) {
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < tertFloor && tertCeiling >= tertCeilingMin) {
       return false;
     }
     if (pushDarker && tagContrastRatio(hex, surfaces.rootBgHex, preferredMode) < safeTagFloor) {
@@ -1218,7 +1305,7 @@ function formatHctHexAtTargetContrast(
   const fallbackTarget = needsWhiteIcon || toneOffset !== 0 ? cardFloor : safeTarget;
   const meetsFloor = (hex: string): boolean => {
     if (contrastRatio(hex, surfaces.cardHex) < fallbackTarget) return false;
-    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < 3.05 && tertCeiling >= 4.0) {
+    if (chartOnTertiaryRatio(hex, surfaces.tertiaryHex) < tertFloor && tertCeiling >= tertCeilingMin) {
       return false;
     }
     if (pushDarker && tagContrastRatio(hex, surfaces.rootBgHex, preferredMode) < safeTagFloor) {
@@ -1290,7 +1377,7 @@ function formatHctHexAtTargetContrast(
       const trial = formatHctHex(safeHue, workingChroma, lowerTone);
       if (
         contrastRatio(trial, surfaces.cardHex) >= cardFloor &&
-        chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05
+        chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= tertFloor
       ) {
         iconTone = lowerTone;
         candidate = trial;
@@ -1312,7 +1399,7 @@ function formatHctHexAtTargetContrast(
         if (nextTone < 20 || nextTone > 88) break;
         const trial = formatHctHex(safeHue, curChroma, nextTone);
         const cardOk = contrastRatio(trial, surfaces.cardHex) >= cardFloor;
-        const tertOk = chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= 3.05;
+        const tertOk = chartOnTertiaryRatio(trial, surfaces.tertiaryHex) >= tertFloor;
         const tagOk = !pushDarker || tagContrastRatio(trial, surfaces.rootBgHex, preferredMode) >= safeTagFloor;
         if (!cardOk || !tertOk || !tagOk) break;
         curTone = nextTone;
@@ -1341,6 +1428,7 @@ function enforcePaletteDistinctness(
     minAdjacentDeltaE: number;
     minPairDeltaE: number;
     targetContrast?: number;
+    minChromaFloor?: number;
   },
 ): void {
   const {
@@ -1350,6 +1438,7 @@ function enforcePaletteDistinctness(
     minAdjacentDeltaE,
     minPairDeltaE,
     targetContrast,
+    minChromaFloor,
   } = options;
 
   const isAdjacent = (a: CategoryKey, b: CategoryKey): boolean => {
@@ -1416,6 +1505,7 @@ function enforcePaletteDistinctness(
     // 取第一个达标的组合就停。这样只修真正撞色的那一个，不会把阶梯和彩度包络抹平，
     // 也不会为了拉开 ΔE 把色相甩到 100° 开外。
     const perturbations: Array<{ dh: number; dt: number; dc: number; mag: number }> = [];
+    const toneWeight = mode === 'light' ? 2.8 : 4;
     for (const dh of hueSteps) {
       for (const dt of toneSteps) {
         for (const dc of chromaSteps) {
@@ -1424,7 +1514,7 @@ function enforcePaletteDistinctness(
             dh,
             dt,
             dc,
-            mag: Math.abs(dh) / 8 + Math.abs(dt) / 4 + Math.abs(dc) / 12,
+            mag: Math.abs(dh) / 8 + Math.abs(dt) / toneWeight + Math.abs(dc) / 12,
           });
         }
       }
@@ -1448,9 +1538,13 @@ function enforcePaletteDistinctness(
                 ? adoptBand.minChroma
                 : preserveHueFamily
                   ? 4
-                  : 24,
+                  : (minChromaFloor ?? 24),
             92,
           );
+          const perturbedTone =
+            mode === 'light' && baseHct.tone >= 32
+              ? Math.max(32, baseHct.tone + dt)
+              : baseHct.tone + dt;
           let candidate =
             targetContrast !== undefined
               ? formatHctHexAtTargetContrast(
@@ -1461,13 +1555,13 @@ function enforcePaletteDistinctness(
                   targetContrast,
                   mode,
                   0,
-                  baseHct.tone + dt,
+                  perturbedTone,
                 )
               : formatCategoryHexForHierarchy(
                   key,
                   nextHue,
                   nextChroma,
-                  baseHct.tone + dt,
+                  perturbedTone,
                   surfaces,
                   mode,
                   isSemanticLocked && key === 'red',
@@ -1767,7 +1861,11 @@ function deriveSurfacesForStyle(
     const [cLo, cHi] = PALETTE_POLICY.surface.vividGlassLight.chroma;
     const intensityScale = intensity === 'soft' ? 0.85 : intensity === 'vivid' ? 1.15 : 1.0;
     const chroma = clamp((cLo + r2 * (cHi - cLo)) * intensityScale, cLo, cHi);
-    let pageTone = clamp(tLo + r1 * (tHi - tLo) + lightnessShift * 0.15, tLo + 0.3, tHi - 0.3);
+    let pageTone = clamp(
+      tLo + r1 * (tHi - tLo - 0.8) + lightnessShift * 0.12,
+      tLo + 0.3,
+      tHi - 0.8,
+    );
     let pageHex = ensureLightSecondarySafe(
       formatSurfaceHctHex(safeHue, chroma, pageTone),
       safeHue,
@@ -1803,10 +1901,18 @@ function deriveSurfacesForStyle(
       pageTone = nextTone;
       pageHex = trial;
     }
+    const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+    const cardHex = solveLightGlassCardHex(pageHex, 98.2 + r2 * 1.0);
+    const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
+    const tertiaryTone = clamp(
+      resolvedPageTone + (resolvedCardTone - resolvedPageTone) * 0.48,
+      resolvedPageTone + 1.5,
+      resolvedCardTone - 1.5,
+    );
     return {
       pageHex,
-      cardHex: solveLightGlassCardHex(pageHex, 97.8 + r2 * 1.6),
-      tertiaryHex: solveGlassHex(pageHex, '#FFFFFF', 86 + r1 * 3),
+      cardHex,
+      tertiaryHex: solveGlassHex(pageHex, '#FFFFFF', tertiaryTone),
     };
   }
 
@@ -1832,13 +1938,31 @@ function deriveSurfacesForStyle(
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
       };
     }
-    const chroma = r1 * 5;
-    const cardTone = clamp(94 + r1 * 1.5, 93.8, 95.6);
-    const tertiaryTone = clamp(86 + Math.round(r2 * 3), 85, 89);
+    // 极净莫兰迪灰页 + 纯白卡（页 < 轨 < 卡）
+    const safeStoneHue = deflectHueBand(variedHue, 50, 145, 22, 215);
+    const stoneChroma = clamp(
+      2.2 + r2 * 3.2 + (intensity === 'vivid' ? 1 : intensity === 'soft' ? -0.6 : 0),
+      1.8,
+      6.2,
+    );
+    const pageTone = clamp(92.4 + r1 * 1.8 + lightnessShift * 0.04, 91.5, 94.3);
+    const pageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safeStoneHue, stoneChroma, pageTone),
+      safeStoneHue,
+      stoneChroma,
+      pageTone,
+    );
+    const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
     return {
-      pageHex: '#FFFFFF',
-      cardHex: formatLightCardHctHex(variedHue, chroma * 0.85, cardTone, 0.2),
-      tertiaryHex: formatLightCardHctHex(variedHue, chroma, tertiaryTone),
+      pageHex,
+      cardHex: '#FFFFFF',
+      tertiaryHex: buildMidpointLightTertiaryHex(
+        safeStoneHue,
+        clamp(stoneChroma * 0.45, 0.8, 2.4),
+        resolvedPageTone,
+        100,
+        0.52,
+      ),
     };
   }
 
@@ -1868,29 +1992,53 @@ function deriveSurfacesForStyle(
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
       };
     }
-    const darkMidSoft = (profile.darkSurfaceChroma[0] + profile.darkSurfaceChroma[1]) / 2;
-    const chroma =
-      clamp(
-        darkMidSoft * PALETTE_POLICY.roll.dualMode.softMistFactor,
-        2.5,
-        PALETTE_POLICY.roll.dualMode.softMistCap,
-      ) +
-      r2 * 2;
-    // 雾纸档页面保持柔和明度，卡片明度由暖白常量固定（不再随 r2 下探）
-    const pageTone = clamp(89 + Math.round(r1 * 5 + lightnessShift * 0.15), 89, 95);
-    const pageHex = ensureLightSecondarySafe(
-      formatSurfaceHctHex(variedHue, chroma, pageTone),
-      variedHue,
+    // 莫兰迪水粉/美术纸面（Editorial Paper，页 < 轨 < 卡，卡 ≥ T92.4 防整体灰暗，避开浑浊黄褐）
+    const safePaperHue = deflectHueBand(variedHue, 62, 128, 32, 148);
+    const chroma = clamp(
+      7.5 + r2 * 7.5 + (intensity === 'vivid' ? 2 : intensity === 'soft' ? -1.5 : 0),
+      6.5,
+      17,
+    );
+    let pageTone = clamp(81.5 + r1 * 4.2 + lightnessShift * 0.1, 80.5, 85.8);
+    let pageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safePaperHue, chroma, pageTone),
+      safePaperHue,
       chroma,
       pageTone,
     );
-    const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
-    const tertiaryTone = clamp(resolvedPageTone - 3 - Math.round(r2), 83, 91);
+    let resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+    const useAnalogousCard =
+      variation !== 0 && pseudoRandom('surf:ed:shift', variation + 71) > 0.55;
+    const cardHue = useAnalogousCard
+      ? deflectHueBand(normalizeHue(safePaperHue + (r2 - 0.5) * 40), 62, 128, 32, 148)
+      : safePaperHue;
+    const cardTone = clamp(resolvedPageTone + 7.6 + r2 * 1.8, 92.4, 94.6);
+    const cardHex = formatLightTintedCardHctHex(
+      cardHue,
+      clamp(chroma * 0.48, 3.5, 8.5),
+      cardTone,
+    );
+    const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
+    while (resolvedCardTone - resolvedPageTone < 6.2 && pageTone > 77) {
+      pageTone -= 0.5;
+      pageHex = ensureLightPageSecondarySafe(
+        formatSurfaceHctHex(safePaperHue, chroma, pageTone),
+        safePaperHue,
+        chroma,
+        pageTone,
+      );
+      resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+    }
     return {
       pageHex,
-      // 雾纸档保留极轻暖白，这是唯一允许卡片带温度的一档（实测在 iPhone 上可接受）
-      cardHex: LIGHT_CARD_WARM_HEX,
-      tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+      cardHex,
+      tertiaryHex: buildMidpointLightTertiaryHex(
+        safePaperHue,
+        clamp(chroma * 0.68, 4.5, 10.5),
+        resolvedPageTone,
+        resolvedCardTone,
+        0.48,
+      ),
     };
   }
 
@@ -1954,21 +2102,34 @@ function deriveSurfacesForStyle(
         tertiaryHex: formatSurfaceHctHex(variedHue, chroma * 0.82, tertiaryTone),
       };
     }
-    const baseChroma = intensity === 'soft' ? 7 : intensity === 'vivid' ? 12 : 9;
-    const chroma = clamp(baseChroma + r2 * 3, 6, PALETTE_POLICY.roll.dualMode.lightChromaCap);
-    const pageTone = clamp(90 + Math.round(r1 * 4 + lightnessShift * 0.15), 90, 94);
-    const pageHex = ensureLightSecondarySafe(
-      formatSurfaceHctHex(variedHue, chroma, pageTone),
-      variedHue,
+    // 中浅莫兰迪彩底 + 浅染柔纸卡（Tinted Canvas，页 < 轨 < 卡）
+    const safeCanvasHue = deflectHueBand(variedHue, 88, 118, 66, 140);
+    const baseChroma = intensity === 'soft' ? 14.5 : intensity === 'vivid' ? 22 : 17.5;
+    const chroma = clamp(baseChroma + r2 * 6.5, 14, 28);
+    const pageTone = clamp(75.8 + r1 * 7.6 + lightnessShift * 0.1, 75.6, 83.6);
+    const pageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safeCanvasHue, chroma, pageTone),
+      safeCanvasHue,
       chroma,
       pageTone,
     );
     const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
-    const tertiaryTone = clamp(resolvedPageTone - 3.5, 84, 91);
+    const cardHex = formatLightTintedCardHctHex(
+      safeCanvasHue,
+      clamp(chroma * 0.26, 3.2, 6.8),
+      clamp(93.8 + r2 * 1.0, 93.8, 94.9),
+    );
+    const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
     return {
       pageHex,
-      cardHex: '#FFFFFF',
-      tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+      cardHex,
+      tertiaryHex: buildMidpointLightTertiaryHex(
+        safeCanvasHue,
+        clamp(chroma * 0.46, 5, 12),
+        resolvedPageTone,
+        resolvedCardTone,
+        0.54,
+      ),
     };
   }
 
@@ -2000,29 +2161,49 @@ function deriveSurfacesForStyle(
     };
   }
 
-  // 双模联动：浅色页面彩度由深色档推导（同一彩度在高明度上会显得浓得多）
-  const darkMid = (profile.darkSurfaceChroma[0] + profile.darkSurfaceChroma[1]) / 2;
-  const chroma =
-    clamp(
-      darkMid * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
-      1.8,
-      PALETTE_POLICY.roll.dualMode.lightChromaCap,
-    ) +
-    r2 * 1.5;
-  const pageTone = clamp(89 + Math.round(r1 * 6 + lightnessShift * 0.15), 89, 95);
-  const pageHex = ensureLightSecondarySafe(
-    formatSurfaceHctHex(variedHue, chroma, pageTone),
-    variedHue,
-    chroma,
+  // 莫兰迪雾底 + 柔白纸卡（标准微染，页 < 轨 < 卡）
+  const safeMorandiHue = deflectHueBand(variedHue, 78, 118, 52, 142);
+  const pageChroma = clamp(
+    5.0 + r2 * 4.5 + (intensity === 'vivid' ? 2 : intensity === 'soft' ? -1.5 : 0),
+    4.0,
+    11.5,
+  );
+  let pageTone = clamp(84.4 + r1 * 3.4 + lightnessShift * 0.08, 83.2, 87.8);
+  let pageHex = ensureLightPageSecondarySafe(
+    formatSurfaceHctHex(safeMorandiHue, pageChroma, pageTone),
+    safeMorandiHue,
+    pageChroma,
     pageTone,
   );
-  const resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
-  const cardTone = clamp(resolvedPageTone + 5 + Math.round(r2 * 2), 97.5, 100);
-  const tertiaryTone = clamp(resolvedPageTone - 3 - Math.round(r2), 84, 92);
+  let resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+  const cardHue =
+    variation !== 0 && r2 > 0.6
+      ? normalizeHue(safeMorandiHue + (r1 > 0.5 ? 16 : -16))
+      : safeMorandiHue;
+  const cardChroma = clamp(pageChroma * 0.52, 2.5, 6.2);
+  const cardTone = clamp(94.0 + r1 * 0.8, 93.8, 94.9);
+  const cardHex = formatLightTintedCardHctHex(cardHue, cardChroma, cardTone);
+  const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
+  while (resolvedCardTone - resolvedPageTone < 6.0 && pageTone > 79) {
+    pageTone -= 0.5;
+    pageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safeMorandiHue, pageChroma, pageTone),
+      safeMorandiHue,
+      pageChroma,
+      pageTone,
+    );
+    resolvedPageTone = Hct.fromInt(safeArgb(pageHex)).tone;
+  }
   return {
     pageHex,
-    cardHex: formatLightCardHctHex(variedHue, chroma * 0.45, cardTone, 0.25),
-    tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+    cardHex,
+    tertiaryHex: buildMidpointLightTertiaryHex(
+      safeMorandiHue,
+      clamp(pageChroma * 0.65, 3, 7.5),
+      resolvedPageTone,
+      resolvedCardTone,
+      0.48,
+    ),
   };
 }
 
@@ -2525,18 +2706,27 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
                 panelChromaScale +
                 chromaJitter * 0.5) *
                 chromaMult,
-              50,
+              52,
               92,
             );
           } else {
             hue = normalizeHue(seedHue + FOCAL_ANCHOR_OFFSETS[effSlot] + hueJitter * 0.4);
-            chroma = clamp(
-              (clamp(profile.baseChroma * 0.44, 18, 34) * SLOT_CHROMA_SCALES[effSlot] +
-                chromaJitter * 0.35) *
-                chromaMult,
-              14,
-              42,
-            );
+            chroma =
+              mode === 'light'
+                ? clamp(
+                    (clamp(profile.baseChroma * 0.3, 10, 22) * SLOT_CHROMA_SCALES[effSlot] +
+                      chromaJitter * 0.25) *
+                      chromaMult,
+                    8,
+                    24,
+                  )
+                : clamp(
+                    (clamp(profile.baseChroma * 0.44, 18, 34) * SLOT_CHROMA_SCALES[effSlot] +
+                      chromaJitter * 0.35) *
+                      chromaMult,
+                    14,
+                    42,
+                  );
           }
         } else if (paletteStrategy === 'multiCluster') {
           hue = normalizeHue(
@@ -2603,6 +2793,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
           ? PALETTE_POLICY.distinctness.panel.pair.mono
           : PALETTE_POLICY.distinctness.panel.pair.default,
         targetContrast: cardMinRatio(mode),
+        minChromaFloor: mode === 'light' && paletteStrategy === 'focalPop' ? 8 : undefined,
       });
     }
 
@@ -2647,11 +2838,17 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     const accentChroma =
       paletteStrategy === 'industrial'
         ? clamp(22 * chromaMult, 14, 34)
-        : clamp(
-            Math.max(analogousBaseChroma, profile.accentChroma) * chromaMult,
-            34,
-            92,
-          );
+        : mode === 'light' && intensity === 'soft'
+          ? clamp(
+              Math.max(analogousBaseChroma, profile.accentChroma) * 0.52 * chromaMult,
+              28,
+              46,
+            )
+          : clamp(
+              Math.max(analogousBaseChroma, profile.accentChroma) * chromaMult,
+              34,
+              92,
+            );
     const solvedAccent =
       mode === 'dark'
         ? solveDarkAccentHex(
@@ -3770,38 +3967,38 @@ const CHARACTER_TIERS: Record<RollCharacterTier, CharacterTierConfig> = {
   inkDeep: {
     tier: 'inkDeep',
     darkToneAnchor: 0.18,
-    lightToneAnchor: 0.14,
+    lightToneAnchor: 0.22,
     chromaMult: [0.88, 1.08],
     chromaFloor: 30,
     chromaCeil: 86,
-    lightAccentRange: [26, 36],
+    lightAccentRange: [32, 42],
   },
   mutedMorandi: {
     tier: 'mutedMorandi',
     darkToneAnchor: 0.56,
-    lightToneAnchor: 0.64,
+    lightToneAnchor: 0.62,
     chromaMult: [0.42, 0.58],
     chromaFloor: 20,
     chromaCeil: 38,
-    lightAccentRange: [34, 44],
+    lightAccentRange: [38, 48],
   },
   balanced: {
     tier: 'balanced',
     darkToneAnchor: 0.48,
-    lightToneAnchor: 0.5,
+    lightToneAnchor: 0.55,
     chromaMult: [0.88, 1.08],
     chromaFloor: 26,
     chromaCeil: 84,
-    lightAccentRange: [34, 46],
+    lightAccentRange: [38, 48],
   },
   vividPop: {
     tier: 'vividPop',
     darkToneAnchor: 0.8,
-    lightToneAnchor: 0.86,
+    lightToneAnchor: 0.84,
     chromaMult: [1.08, 1.3],
     chromaFloor: 56,
     chromaCeil: 92,
-    lightAccentRange: [38, 50],
+    lightAccentRange: [42, 52],
   },
 };
 
@@ -3812,10 +4009,358 @@ const ROLL_TIER_POOL: readonly RollCharacterTier[] = [
   'vividPop',
 ];
 
+interface LightProfileMapping {
+  surface: LightSurfaceArchetype;
+  composition: LightCompositionStyle;
+}
+
+const LIGHT_PROFILE_BY_MOOD: Readonly<Record<string, LightProfileMapping>> = {
+  oledDuo: { surface: 'nativeWhite', composition: 'risoDuoInk' },
+  deepTintedDuo: { surface: 'tintedCanvas', composition: 'risoDuoInk' },
+  recessedContrastDuo: { surface: 'editorialPaper', composition: 'risoDuoInk' },
+  mistPaperDuo: { surface: 'editorialPaper', composition: 'gouacheEditorial' },
+  neutralPopDuo: { surface: 'nativeWhite', composition: 'risoDuoInk' },
+  vividGlassDuo: { surface: 'frostedGlass', composition: 'risoDuoInk' },
+  oledFocal: { surface: 'nativeWhite', composition: 'inkPaper' },
+  slateFocal: { surface: 'recessedTinted', composition: 'inkPaper' },
+  tintedFocal: { surface: 'tintedCanvas', composition: 'inkPaper' },
+  industrialSignal: { surface: 'recessedTinted', composition: 'inkPaper' },
+  deepTintedArc: { surface: 'tintedCanvas', composition: 'daylightJewel' },
+  recessedArc: { surface: 'recessedTinted', composition: 'daylightJewel' },
+  pastelMistArc: { surface: 'editorialPaper', composition: 'gouacheEditorial' },
+  contrastArc: { surface: 'recessedTinted', composition: 'gouacheEditorial' },
+  polineDeep: { surface: 'frostedGlass', composition: 'gouacheEditorial' },
+  oledTriad: { surface: 'nativeWhite', composition: 'daylightJewel' },
+  deepSplit: { surface: 'tintedCanvas', composition: 'daylightJewel' },
+  recessedTetrad: { surface: 'recessedTinted', composition: 'daylightJewel' },
+  mistSplit: { surface: 'editorialPaper', composition: 'gouacheEditorial' },
+  warmCoolCinema: { surface: 'tintedCanvas', composition: 'risoDuoInk' },
+  warmCoolPaper: { surface: 'editorialPaper', composition: 'risoDuoInk' },
+  oledMono: { surface: 'crispPrint', composition: 'inkPaper' },
+  deepVelvetMono: { surface: 'recessedTinted', composition: 'gouacheEditorial' },
+  mistPastelMono: { surface: 'editorialPaper', composition: 'gouacheEditorial' },
+  swissPosterMono: { surface: 'crispPrint', composition: 'inkPaper' },
+  vividMonoGlass: { surface: 'frostedGlass', composition: 'daylightJewel' },
+  paperBlueprint: { surface: 'crispPrint', composition: 'inkPaper' },
+  cyberpunkNeon: { surface: 'frostedGlass', composition: 'daylightJewel' },
+  dunhuangMineral: { surface: 'editorialPaper', composition: 'gouacheEditorial' },
+  auroraMulti: { surface: 'nativeWhite', composition: 'daylightJewel' },
+};
+
+function buildLightSurfacesForArchetype(
+  archetype: LightSurfaceArchetype,
+  surfaceHue: number,
+): {
+  lightPageHex: string;
+  lightCardHex: string;
+  lightTertHex: string;
+  lightGroupedTone: number;
+  lightCardTone: number;
+  lightCustomBgTone: number;
+} {
+  if (archetype === 'nativeWhite') {
+    const lightPageHex = '#F2F2F7';
+    const lightTertHex = '#F6F6FA';
+    const lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    return {
+      lightPageHex,
+      lightCardHex: '#FFFFFF',
+      lightTertHex,
+      lightGroupedTone,
+      lightCardTone: 100,
+      lightCustomBgTone: 100,
+    };
+  }
+
+  if (archetype === 'crispPrint') {
+    const safeStoneHue = deflectHueBand(surfaceHue, 50, 145, 22, 215);
+    const stoneChroma = randomRange(2.0, 5.5);
+    const rawPageTone = randomRange(92.4, 94.4);
+    const lightPageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safeStoneHue, stoneChroma, rawPageTone),
+      safeStoneHue,
+      stoneChroma,
+      rawPageTone,
+    );
+    const lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    const lightTertHex = buildMidpointLightTertiaryHex(
+      safeStoneHue,
+      clamp(stoneChroma * 0.45, 0.8, 2.2),
+      lightGroupedTone,
+      100,
+      0.52,
+    );
+    return {
+      lightPageHex,
+      lightCardHex: '#FFFFFF',
+      lightTertHex,
+      lightGroupedTone,
+      lightCardTone: 100,
+      lightCustomBgTone: 100,
+    };
+  }
+
+  if (archetype === 'tintedCanvas') {
+    const safeCanvasHue = deflectHueBand(surfaceHue, 86, 120, 64, 142);
+    const canvasChroma = randomRange(PALETTE_POLICY.surface.lightTintedCanvas.chroma[0], 26);
+    const rawPageTone = Math.max(
+      75.8,
+      randomRange(PALETTE_POLICY.surface.lightTintedCanvas.tone[0] - 0.2, 83.5),
+    );
+    const lightPageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safeCanvasHue, canvasChroma, rawPageTone),
+      safeCanvasHue,
+      canvasChroma,
+      rawPageTone,
+    );
+    const lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    const targetCardTone = randomRange(93.8, 94.9);
+    const lightCardHex = formatLightTintedCardHctHex(
+      safeCanvasHue,
+      clamp(canvasChroma * 0.26, 3.2, 6.8),
+      targetCardTone,
+    );
+    const lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
+    const lightTertHex = buildMidpointLightTertiaryHex(
+      safeCanvasHue,
+      clamp(canvasChroma * 0.46, 5, 12),
+      lightGroupedTone,
+      lightCardTone,
+      0.54,
+    );
+    return {
+      lightPageHex,
+      lightCardHex,
+      lightTertHex,
+      lightGroupedTone,
+      lightCardTone,
+      lightCustomBgTone: lightCardTone,
+    };
+  }
+
+  if (archetype === 'editorialPaper') {
+    const safePaperHue = deflectHueBand(surfaceHue, 62, 128, 32, 148);
+    const paperChroma = randomRange(8.0, 15.5);
+    let rawPageTone = randomRange(81.5, 85.8);
+    let lightPageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safePaperHue, paperChroma, rawPageTone),
+      safePaperHue,
+      paperChroma,
+      rawPageTone,
+    );
+    let lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    const cardHue =
+      Math.random() < 0.45
+        ? deflectHueBand(
+            normalizeHue(safePaperHue + (Math.random() < 0.5 ? 1 : -1) * randomRange(20, 30)),
+            62,
+            128,
+            32,
+            148,
+          )
+        : safePaperHue;
+    const targetCardTone = clamp(lightGroupedTone + randomRange(7.4, 9.6), 92.4, 94.6);
+    const lightCardHex = formatLightTintedCardHctHex(
+      cardHue,
+      clamp(paperChroma * 0.48, 3.5, 8.5),
+      targetCardTone,
+    );
+    const lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
+    while (lightCardTone - lightGroupedTone < 6.2 && rawPageTone > 77) {
+      rawPageTone -= 0.5;
+      lightPageHex = ensureLightPageSecondarySafe(
+        formatSurfaceHctHex(safePaperHue, paperChroma, rawPageTone),
+        safePaperHue,
+        paperChroma,
+        rawPageTone,
+      );
+      lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    }
+    const lightTertHex = buildMidpointLightTertiaryHex(
+      safePaperHue,
+      clamp(paperChroma * 0.68, 4.5, 10.5),
+      lightGroupedTone,
+      lightCardTone,
+      0.48,
+    );
+    return {
+      lightPageHex,
+      lightCardHex,
+      lightTertHex,
+      lightGroupedTone,
+      lightCardTone,
+      lightCustomBgTone: lightCardTone,
+    };
+  }
+
+  if (archetype === 'recessedTinted') {
+    const safeMorandiHue = deflectHueBand(surfaceHue, 78, 118, 52, 142);
+    const pageChroma = randomRange(5.0, 10.5);
+    let rawPageTone = randomRange(84.2, 87.8);
+    let lightPageHex = ensureLightPageSecondarySafe(
+      formatSurfaceHctHex(safeMorandiHue, pageChroma, rawPageTone),
+      safeMorandiHue,
+      pageChroma,
+      rawPageTone,
+    );
+    let lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    const cardHue =
+      Math.random() < 0.4
+        ? normalizeHue(safeMorandiHue + (Math.random() < 0.5 ? 16 : -16))
+        : safeMorandiHue;
+    const lightCardHex = formatLightTintedCardHctHex(
+      cardHue,
+      clamp(pageChroma * 0.52, 2.5, 5.8),
+      randomRange(94.0, 94.9),
+    );
+    const lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
+    while (lightCardTone - lightGroupedTone < 6.0 && rawPageTone > 79) {
+      rawPageTone -= 0.5;
+      lightPageHex = ensureLightPageSecondarySafe(
+        formatSurfaceHctHex(safeMorandiHue, pageChroma, rawPageTone),
+        safeMorandiHue,
+        pageChroma,
+        rawPageTone,
+      );
+      lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+    }
+    const lightTertHex = buildMidpointLightTertiaryHex(
+      safeMorandiHue,
+      clamp(pageChroma * 0.65, 3, 7.5),
+      lightGroupedTone,
+      lightCardTone,
+      0.48,
+    );
+    return {
+      lightPageHex,
+      lightCardHex,
+      lightTertHex,
+      lightGroupedTone,
+      lightCardTone,
+      lightCustomBgTone: lightCardTone,
+    };
+  }
+
+  // frostedGlass
+  const safeGlassHue = deflectHueBand(surfaceHue, 86, 122, 62, 144);
+  const rawGroupedTone = Math.round(
+    randomRange(
+      PALETTE_POLICY.surface.vividGlassLight.tone[0],
+      PALETTE_POLICY.surface.vividGlassLight.tone[1] - 1,
+    ),
+  );
+  const tamedLightChroma = randomRange(
+    PALETTE_POLICY.surface.vividGlassLight.chroma[0],
+    PALETTE_POLICY.surface.vividGlassLight.chroma[1],
+  );
+  const lightPageHex = ensureLightSecondarySafe(
+    formatSurfaceHctHex(safeGlassHue, tamedLightChroma, rawGroupedTone),
+    safeGlassHue,
+    tamedLightChroma,
+    rawGroupedTone,
+  );
+  const lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
+  const lightCardHex = solveLightGlassCardHex(lightPageHex, randomRange(98.2, 99.3));
+  const lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
+  const lightTertHex = solveGlassHex(
+    lightPageHex,
+    '#FFFFFF',
+    clamp(
+      lightGroupedTone + (lightCardTone - lightGroupedTone) * 0.48,
+      lightGroupedTone + 1.5,
+      lightCardTone - 1.5,
+    ),
+  );
+  return {
+    lightPageHex,
+    lightCardHex,
+    lightTertHex,
+    lightGroupedTone,
+    lightCardTone,
+    lightCustomBgTone: clamp(lightCardTone, 95, 99),
+  };
+}
+
+function buildLightCategoryCandidate(
+  slot: number,
+  composition: LightCompositionStyle,
+  seedHue: number,
+  lightSurfaceHue: number,
+  darkCand: RawCategoryCandidate,
+  mood: RollMoodProfile,
+  duoPoleGap: number,
+  focalPopHue: number,
+): { lightTargetHue: number; lightCatChroma: number; lightBaseTone: number } {
+  if (composition === 'inkPaper') {
+    const isFocal = FOCAL_POP_SLOTS.has(slot);
+    if (isFocal) {
+      const focalAnchor = mood.categoryStrategy === 'focalPop' ? focalPopHue : seedHue;
+      const offset = FOCAL_POP_OFFSETS[slot] ?? 0;
+      return {
+        lightTargetHue: deflectHueBand(
+          normalizeHue(focalAnchor + offset + randomRange(-5, 5)),
+          78,
+          112,
+          56,
+          134,
+        ),
+        lightCatChroma: clamp(randomRange(58, 84) * SLOT_CHROMA_SCALES[slot], 52, 88),
+        lightBaseTone: randomRange(44, 55),
+      };
+    }
+    const baseInkHue =
+      mood.categoryStrategy === 'industrial' || mood.categoryStrategy === 'blueprint'
+        ? seedHue
+        : lightSurfaceHue;
+    return {
+      lightTargetHue: normalizeHue(baseInkHue + (slot - 4) * 7 + randomRange(-4, 4)),
+      lightCatChroma: clamp(randomRange(10, 22) * SLOT_CHROMA_SCALES[slot], 8, 24),
+      lightBaseTone: randomRange(41, 51) - INDUSTRIAL_TONE_SLOTS[slot] * 0.35,
+    };
+  }
+
+  if (composition === 'risoDuoInk') {
+    const isSecondInk = DUO_ACCENT_MASK[slot] === 1;
+    const inkPole = isSecondInk ? normalizeHue(seedHue + duoPoleGap) : seedHue;
+    return {
+      lightTargetHue: deflectHueBand(
+        normalizeHue(inkPole + (DUO_ACCENT_SPREADS[slot] ?? 0) * 0.55 + randomRange(-4, 4)),
+        80,
+        110,
+        58,
+        134,
+      ),
+      lightCatChroma: clamp(randomRange(44, 72) * SLOT_CHROMA_SCALES[slot], 36, 78),
+      lightBaseTone: randomRange(41, 53) - ANALOGOUS_TONE_SLOTS[slot] * 0.35,
+    };
+  }
+
+  if (composition === 'gouacheEditorial') {
+    return {
+      lightTargetHue: deflectHueBand(darkCand.targetHue, 64, 116, 42, 138),
+      lightCatChroma: clamp(
+        darkCand.catChroma * 0.72 + randomRange(-2, 4),
+        36,
+        60,
+      ),
+      lightBaseTone: randomRange(47, 57) - ANALOGOUS_TONE_SLOTS[slot] * 0.3,
+    };
+  }
+
+  // daylightJewel: T48–60 峰值清透原彩
+  return {
+    lightTargetHue: deflectHueBand(darkCand.targetHue, 78, 112, 56, 134),
+    lightCatChroma: clamp(Math.max(darkCand.catChroma, 44), 42, 84),
+    lightBaseTone: randomRange(48, 58) - ANALOGOUS_TONE_SLOTS[slot] * 0.3,
+  };
+}
+
 interface RawCategoryCandidate {
   targetHue: number;
   catChroma: number;
   darkBaseTone: number;
+  lightTargetHue: number;
+  lightCatChroma: number;
   lightBaseTone: number;
 }
 
@@ -3904,9 +4449,19 @@ function moodToRecipeSnapshot(
   seedHue: number,
   colors?: ThemeState['colors'],
   tierKey?: RollCharacterTier,
+  rollScope: RollScope = 'both',
+  lightArchetype?: LightSurfaceArchetype,
+  lightComposition?: LightCompositionStyle,
 ): ThemeRecipeSnapshot {
   let surfaceStyle: SurfaceStyle = 'standard';
-  if (mood.surfaceMode === 'vividGlass') {
+  if (rollScope === 'light' && lightArchetype) {
+    if (lightArchetype === 'nativeWhite') surfaceStyle = 'keep';
+    else if (lightArchetype === 'crispPrint') surfaceStyle = 'highContrast';
+    else if (lightArchetype === 'tintedCanvas') surfaceStyle = 'deepTinted';
+    else if (lightArchetype === 'editorialPaper') surfaceStyle = 'softMist';
+    else if (lightArchetype === 'frostedGlass') surfaceStyle = 'vividGlass';
+    else surfaceStyle = 'standard';
+  } else if (mood.surfaceMode === 'vividGlass') {
     surfaceStyle = 'vividGlass';
   } else if (
     mood.surfaceMode === 'oledBlack' ||
@@ -3923,56 +4478,69 @@ function moodToRecipeSnapshot(
   }
 
   let paletteStrategy: PaletteStrategy = 'multiCluster';
-  switch (mood.categoryStrategy) {
-    case 'duoAccent':
-    case 'complementary':
-      paletteStrategy = 'duoAccent';
-      break;
-    case 'focalPop':
+  if (rollScope === 'light' && lightComposition) {
+    if (lightComposition === 'inkPaper') {
       paletteStrategy = 'focalPop';
-      break;
-    case 'analogous':
-    case 'analogousArc':
+    } else if (lightComposition === 'risoDuoInk') {
+      paletteStrategy = 'duoAccent';
+    } else if (lightComposition === 'gouacheEditorial') {
       paletteStrategy = 'analogous';
-      break;
-    case 'chromaticMono':
-    case 'blueprint':
-      paletteStrategy = 'chromaticMono';
-      break;
-    case 'triadic':
-      paletteStrategy = 'triadic';
-      break;
-    case 'splitComplementary':
-      paletteStrategy = 'splitComplementary';
-      break;
-    case 'warmCool':
-      paletteStrategy = 'warmCool';
-      break;
-    case 'poline':
-      paletteStrategy = 'poline';
-      break;
-    case 'industrial':
-      paletteStrategy = 'industrial';
-      break;
-    case 'multiCluster':
-    case 'curated':
-    case 'tetradic':
-    default:
-      paletteStrategy = 'multiCluster';
-      break;
+    }
+  }
+  if (rollScope !== 'light' || lightComposition === 'daylightJewel') {
+    switch (mood.categoryStrategy) {
+      case 'duoAccent':
+      case 'complementary':
+        paletteStrategy = 'duoAccent';
+        break;
+      case 'focalPop':
+        paletteStrategy = 'focalPop';
+        break;
+      case 'analogous':
+      case 'analogousArc':
+        paletteStrategy = 'analogous';
+        break;
+      case 'chromaticMono':
+      case 'blueprint':
+        paletteStrategy = 'chromaticMono';
+        break;
+      case 'triadic':
+        paletteStrategy = 'triadic';
+        break;
+      case 'splitComplementary':
+        paletteStrategy = 'splitComplementary';
+        break;
+      case 'warmCool':
+        paletteStrategy = 'warmCool';
+        break;
+      case 'poline':
+        paletteStrategy = 'poline';
+        break;
+      case 'industrial':
+        paletteStrategy = 'industrial';
+        break;
+      case 'multiCluster':
+      case 'curated':
+      case 'tetradic':
+      default:
+        paletteStrategy = 'multiCluster';
+        break;
+    }
   }
 
   const avgChroma = (mood.categoryChroma[0] + mood.categoryChroma[1]) / 2;
   const intensity: PaletteIntensity =
-    tierKey === 'mutedMorandi'
+    rollScope === 'light' && lightComposition === 'gouacheEditorial'
       ? 'soft'
-      : tierKey === 'vividPop'
-        ? 'vivid'
-        : avgChroma <= 44
-          ? 'soft'
-          : avgChroma >= 64
-            ? 'vivid'
-            : 'balanced';
+      : tierKey === 'mutedMorandi'
+        ? 'soft'
+        : tierKey === 'vividPop'
+          ? 'vivid'
+          : avgChroma <= 44
+            ? 'soft'
+            : avgChroma >= 64
+              ? 'vivid'
+              : 'balanced';
 
   const recipeSeedHex = formatHctHex(seedHue, 68, 55);
   const slotAnchors: SlotAnchors | undefined = colors
@@ -4011,6 +4579,8 @@ function moodToRecipeSnapshot(
 interface RollBlueprint {
   mood: RollMoodProfile;
   tier: CharacterTierConfig;
+  lightSurfaceArchetype: LightSurfaceArchetype;
+  lightComposition: LightCompositionStyle;
   seedHue: number;
   seedChroma: number;
   baseStyleChroma: number;
@@ -4027,6 +4597,7 @@ interface RollBlueprint {
   rawCandidates: Partial<Record<CategoryKey, RawCategoryCandidate>>;
   accentHue: number;
   accentChroma: number;
+  lightAccentChroma: number;
   darkAccentTargetTone: number;
   lightAccentTone: number;
   darkSubWindow: { lo: number; hi: number } | null;
@@ -4077,12 +4648,15 @@ function buildRollBlueprint(
     mood.lightSurfaceChroma[1],
   );
 
+  const lightProfile = LIGHT_PROFILE_BY_MOOD[mood.id] ?? {
+    surface: 'recessedTinted' as const,
+    composition: 'daylightJewel' as const,
+  };
   let darkGroupedTone: number;
   let darkCardTone: number;
   let darkCustomBgTone: number;
   let lightGroupedTone: number;
   let lightCardTone: number;
-  let lightTertiaryTone: number;
   let lightCustomBgTone: number;
   let darkPageHex: string;
   let darkCardHex: string;
@@ -4095,39 +4669,18 @@ function buildRollBlueprint(
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
     );
-    lightGroupedTone = Math.round(
-      randomRange(
-        PALETTE_POLICY.surface.vividGlassLight.tone[0],
-        PALETTE_POLICY.surface.vividGlassLight.tone[1],
-      ),
-    );
-    const tamedLightChroma = randomRange(
-      PALETTE_POLICY.surface.vividGlassLight.chroma[0],
-      PALETTE_POLICY.surface.vividGlassLight.chroma[1],
-    );
     darkPageHex = ensureDarkSecondarySafe(
       formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma, darkGroupedTone),
       darkSurfaceHue,
       darkSurfaceChroma,
       darkGroupedTone,
     );
-    lightPageHex = ensureLightSecondarySafe(
-      formatSurfaceHctHex(lightSurfaceHue, tamedLightChroma, lightGroupedTone),
-      lightSurfaceHue,
-      tamedLightChroma,
-      lightGroupedTone,
-    );
     darkCardHex = solveGlassHex(darkPageHex, '#000000', randomRange(9, 13));
     darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4, 6));
-    lightCardHex = solveLightGlassCardHex(lightPageHex, randomRange(98, 99.4));
-    lightTertHex = solveGlassHex(lightPageHex, '#FFFFFF', randomRange(86, 89.5));
 
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 6, 14);
-    lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
-    lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
-    lightCustomBgTone = clamp(lightCardTone, 95, 99);
   } else if (mood.surfaceMode === 'deepRecessed') {
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
@@ -4148,27 +4701,6 @@ function buildRollBlueprint(
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 8, 14);
-
-    const linkedLightChroma = clamp(
-      darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
-      4,
-      PALETTE_POLICY.roll.dualMode.lightChromaCap,
-    );
-    lightGroupedTone = Math.round(
-      randomRange(mood.lightGroupedTone[0], mood.lightGroupedTone[1]),
-    );
-    lightPageHex = ensureLightSecondarySafe(
-      formatSurfaceHctHex(lightSurfaceHue, linkedLightChroma, lightGroupedTone),
-      lightSurfaceHue,
-      linkedLightChroma,
-      lightGroupedTone,
-    );
-    lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
-    lightCardTone = 100;
-    lightCardHex = '#FFFFFF';
-    lightTertiaryTone = clamp(lightGroupedTone - 3.5, 84, 91);
-    lightTertHex = formatSurfaceHctHex(lightSurfaceHue, linkedLightChroma, lightTertiaryTone);
-    lightCustomBgTone = 98.5;
   } else {
     darkGroupedTone = Math.round(
       randomRange(mood.darkGroupedTone[0], mood.darkGroupedTone[1]),
@@ -4214,62 +4746,16 @@ function buildRollBlueprint(
       );
       darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     }
-
-    const linkedLightChroma = clamp(
-      darkSurfaceChroma * PALETTE_POLICY.roll.dualMode.lightChromaFromDark,
-      1.8,
-      PALETTE_POLICY.roll.dualMode.lightChromaCap,
-    );
-    const isInverted =
-      mood.surfaceMode === 'whitePageInverted' ||
-      (mood.surfaceMode === 'oledBlack' && Math.random() < 0.7);
-    const effectiveLightPageChroma =
-      mood.surfaceMode === 'softNeutral'
-        ? Math.min(linkedLightChroma, randomRange(2, 7))
-        : mood.surfaceMode === 'tintedMist' || mood.surfaceMode === 'deepTinted'
-          ? clamp(
-              Math.max(linkedLightChroma, lightSurfaceChroma),
-              6,
-              PALETTE_POLICY.roll.dualMode.lightChromaCap,
-            )
-          : linkedLightChroma;
-
-    if (isInverted) {
-      lightGroupedTone = 100;
-      lightPageHex = '#FFFFFF';
-      lightCardTone = randomRange(94, 95.5);
-      const safeInvHue =
-        lightSurfaceHue >= 20 && lightSurfaceHue <= 148 ? 225 : lightSurfaceHue;
-      lightCardHex = formatLightCardHctHex(safeInvHue, 2.0, lightCardTone, 0.2);
-      lightTertiaryTone = Math.round(randomRange(86, 89));
-      lightTertHex = formatLightCardHctHex(safeInvHue, 2.2, lightTertiaryTone, 0.25);
-      lightCustomBgTone = lightCardTone;
-    } else {
-      lightGroupedTone = Math.round(
-        randomRange(mood.lightGroupedTone[0], mood.lightGroupedTone[1]),
-      );
-      lightPageHex = ensureLightSecondarySafe(
-        formatSurfaceHctHex(lightSurfaceHue, effectiveLightPageChroma, lightGroupedTone),
-        lightSurfaceHue,
-        effectiveLightPageChroma,
-        lightGroupedTone,
-      );
-      lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
-      const useWarmPaper =
-        mood.surfaceMode === 'softNeutral' &&
-        lightSurfaceHue >= 25 &&
-        lightSurfaceHue <= 120;
-      lightCardHex = useWarmPaper ? LIGHT_CARD_WARM_HEX : '#FFFFFF';
-      lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
-      lightTertiaryTone = clamp(lightGroupedTone - Math.round(randomRange(3, 4)), 83, 91);
-      lightTertHex = formatSurfaceHctHex(
-        lightSurfaceHue,
-        effectiveLightPageChroma,
-        lightTertiaryTone,
-      );
-      lightCustomBgTone = clamp(lightCardTone - 1.5, 95.5, 99);
-    }
   }
+
+  // 黑字界面浅色表面独立派生（不再从深色彩度机械乘以 0.38）
+  const lightSurfaceBuilt = buildLightSurfacesForArchetype(lightProfile.surface, lightSurfaceHue);
+  lightPageHex = lightSurfaceBuilt.lightPageHex;
+  lightCardHex = lightSurfaceBuilt.lightCardHex;
+  lightTertHex = lightSurfaceBuilt.lightTertHex;
+  lightGroupedTone = lightSurfaceBuilt.lightGroupedTone;
+  lightCardTone = lightSurfaceBuilt.lightCardTone;
+  lightCustomBgTone = lightSurfaceBuilt.lightCustomBgTone;
 
   const groupedBackground: ModeColor = { light: lightPageHex, dark: darkPageHex };
   const secondaryGroupedBackground: ModeColor = { light: lightCardHex, dark: darkCardHex };
@@ -4633,11 +5119,27 @@ function buildRollBlueprint(
         MULTI_HUE_CONTRAST_STEPS[slot] * 0.55;
     }
 
-    rawCandidates[key] = {
+    const darkCand: RawCategoryCandidate = {
       targetHue,
       catChroma,
       darkBaseTone,
+      lightTargetHue: targetHue,
+      lightCatChroma: catChroma,
       lightBaseTone,
+    };
+    const lightCand = buildLightCategoryCandidate(
+      slot,
+      lightProfile.composition,
+      seedHue,
+      lightSurfaceHue,
+      darkCand,
+      mood,
+      duoPoleGap,
+      focalPopHue,
+    );
+    rawCandidates[key] = {
+      ...darkCand,
+      ...lightCand,
     };
   }
 
@@ -4654,13 +5156,28 @@ function buildRollBlueprint(
     mood.categoryStrategy === 'industrial'
       ? rawAccentChroma
       : clamp(rawAccentChroma * (tier.tier === 'mutedMorandi' ? 0.65 : 1), 28, 92);
+  const useMorandiLightAccent =
+    lightProfile.composition === 'gouacheEditorial' ||
+    (lightProfile.composition === 'inkPaper' &&
+      lightProfile.surface !== 'tintedCanvas' &&
+      lightProfile.surface !== 'nativeWhite') ||
+    mood.categoryStrategy === 'industrial';
+  const lightAccentChroma = useMorandiLightAccent
+    ? lightProfile.surface === 'editorialPaper'
+      ? clamp(rawAccentChroma * 0.62, 38, 58)
+      : clamp(rawAccentChroma * 0.5, 28, 46)
+    : accentChroma;
   const maxWhiteSafeTone = Math.floor(safeDarker(100, 3.6, 52));
   const darkAccentTargetTone = randomRange(mood.darkAccentTone[0], mood.darkAccentTone[1]);
-  const lightAccentTone = clamp(
-    Math.round(randomRange(tier.lightAccentRange[0], tier.lightAccentRange[1])),
-    24,
-    Math.min(52, maxWhiteSafeTone),
-  );
+  const lightAccentTone = useMorandiLightAccent
+    ? lightProfile.surface === 'editorialPaper'
+      ? clamp(Math.round(randomRange(39, 46)), 36, Math.min(47, maxWhiteSafeTone))
+      : clamp(Math.round(randomRange(35, 45)), 32, Math.min(46, maxWhiteSafeTone))
+    : clamp(
+        Math.round(randomRange(tier.lightAccentRange[0], tier.lightAccentRange[1])),
+        24,
+        Math.min(52, maxWhiteSafeTone),
+      );
 
   const darkSubWindow = pickToneSubWindow(darkSurfaces, 'dark', true, tier.darkToneAnchor);
   const lightSubWindow = pickToneSubWindow(lightSurfaces, 'light', false, tier.lightToneAnchor);
@@ -4675,9 +5192,9 @@ function buildRollBlueprint(
     }
     const cand = rawCandidates[key]!;
     const dt = remapTone(clamp(cand.darkBaseTone, 55, 61.5), 'dark', darkSubWindow);
-    const lt = remapTone(clamp(cand.lightBaseTone, 30, 49.5), 'light', lightSubWindow);
+    const lt = remapTone(clamp(cand.lightBaseTone, 36, 58), 'light', lightSubWindow);
     fastDarkCats.push(hexToLab(formatHctHex(cand.targetHue, cand.catChroma, dt)));
-    fastLightCats.push(hexToLab(formatHctHex(cand.targetHue, cand.catChroma, lt)));
+    fastLightCats.push(hexToLab(formatHctHex(cand.lightTargetHue, cand.lightCatChroma, lt)));
   }
 
   const fastDarkAcc = formatHctHex(
@@ -4686,8 +5203,8 @@ function buildRollBlueprint(
     darkAccentTargetTone,
   );
   const fastLightAcc = formatHctHex(
-    deflectHueBand(accentHue, 68, 114, 46, 138),
-    accentChroma,
+    deflectHueBand(accentHue, 55, 118, 34, 142),
+    lightAccentChroma,
     lightAccentTone,
   );
 
@@ -4705,6 +5222,8 @@ function buildRollBlueprint(
   return {
     mood,
     tier,
+    lightSurfaceArchetype: lightProfile.surface,
+    lightComposition: lightProfile.composition,
     seedHue,
     seedChroma,
     baseStyleChroma,
@@ -4721,6 +5240,7 @@ function buildRollBlueprint(
     rawCandidates,
     accentHue,
     accentChroma,
+    lightAccentChroma,
     darkAccentTargetTone,
     lightAccentTone,
     darkSubWindow,
@@ -4773,6 +5293,8 @@ export function rollFullThemeWithRecipe(
 
   const {
     mood,
+    lightSurfaceArchetype,
+    lightComposition,
     seedHue,
     darkPageHex,
     darkCardHex,
@@ -4787,6 +5309,7 @@ export function rollFullThemeWithRecipe(
     rawCandidates,
     accentHue,
     accentChroma,
+    lightAccentChroma,
     darkAccentTargetTone,
     lightAccentTone,
     darkSubWindow,
@@ -4796,7 +5319,7 @@ export function rollFullThemeWithRecipe(
 
   const solvedLightAccent = solveLightAccentHex(
     accentHue,
-    accentChroma,
+    lightAccentChroma,
     lightAccentTone,
     lightPageHex,
     lightCardHex,
@@ -4831,9 +5354,13 @@ export function rollFullThemeWithRecipe(
     if (key === 'indigo' && mood.categoryStrategy !== 'industrial') {
       catChroma = Math.max(catChroma, 38);
     }
+    let lightCatChroma = cand.lightCatChroma;
+    if (key === 'indigo' && lightComposition !== 'inkPaper') {
+      lightCatChroma = Math.max(lightCatChroma, 38);
+    }
 
     const darkTone = clamp(cand.darkBaseTone, 55, 61.5);
-    const lightTone = clamp(cand.lightBaseTone, 30, 49.5);
+    const lightTone = clamp(cand.lightBaseTone, 36, 58);
 
     darkWorking[key] = formatCategoryHexForHierarchy(
       key,
@@ -4847,8 +5374,8 @@ export function rollFullThemeWithRecipe(
     );
     lightWorking[key] = formatCategoryHexForHierarchy(
       key,
-      cand.targetHue,
-      catChroma,
+      cand.lightTargetHue,
+      lightCatChroma,
       lightTone,
       lightSurfaces,
       'light',
@@ -4889,16 +5416,23 @@ export function rollFullThemeWithRecipe(
       ? PALETTE_POLICY.distinctness.roll.pair.mono
       : PALETTE_POLICY.distinctness.roll.pair.default,
   });
+  const isLightFamilyLocked =
+    isMonoOrMuted || lightComposition === 'inkPaper' || lightComposition === 'risoDuoInk';
   enforcePaletteDistinctness(lightWorking, lightSurfaces, 'light', lockedKeys, {
     lockedSemanticKeys: rollSemanticLocks,
     adoptedSemanticKeys: adoptedKeys,
-    preserveHueFamily: isMonoOrMuted,
+    preserveHueFamily: isLightFamilyLocked,
     minAdjacentDeltaE: isMonoOrMuted
       ? PALETTE_POLICY.distinctness.roll.adjacentLightMono
-      : PALETTE_POLICY.distinctness.roll.adjacentLight,
+      : isLightFamilyLocked
+        ? 11
+        : PALETTE_POLICY.distinctness.roll.adjacentLight,
     minPairDeltaE: isMonoOrMuted
       ? PALETTE_POLICY.distinctness.roll.pair.mono
-      : PALETTE_POLICY.distinctness.roll.pairLight,
+      : isLightFamilyLocked
+        ? 8.5
+        : PALETTE_POLICY.distinctness.roll.pairLight,
+    minChromaFloor: lightComposition === 'inkPaper' ? 8 : undefined,
   });
 
   for (const key of CATEGORY_KEYS) {
@@ -4938,8 +5472,18 @@ export function rollFullThemeWithRecipe(
       name: 'Untitled',
       colors: finalColors,
     },
-    recipe: moodToRecipeSnapshot(mood, seedHue, finalColors, chosen.tier.tier),
+    recipe: moodToRecipeSnapshot(
+      mood,
+      seedHue,
+      finalColors,
+      chosen.tier.tier,
+      rollScope,
+      lightSurfaceArchetype,
+      lightComposition,
+    ),
     moodId: mood.id,
+    lightSurfaceArchetype,
+    lightComposition,
   };
 }
 

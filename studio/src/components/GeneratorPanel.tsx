@@ -110,7 +110,7 @@ const SURFACE_STYLE_OPTIONS: ReadonlyArray<{
   {
     value: 'highContrast',
     label: '极简反差',
-    hint: '深色极暗 OLED / 浅色纯白纸面与极浅灰卡',
+    hint: '深色极暗 OLED / 浅色莫兰迪石页与纯白卡片',
   },
   {
     value: 'standard',
@@ -125,7 +125,7 @@ const SURFACE_STYLE_OPTIONS: ReadonlyArray<{
   {
     value: 'deepTinted',
     label: '深邃有色',
-    hint: '深色中暗有色底 / 浅色淡彩雾底与纯白卡片',
+    hint: '深色中暗有色底 / 浅色中浅莫兰迪彩底与柔白纸卡',
   },
   {
     value: 'vividGlass',

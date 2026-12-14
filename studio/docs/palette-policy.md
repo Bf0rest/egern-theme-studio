@@ -7,11 +7,11 @@
 
 | 项 | 浅色 | 深色 | 依据 |
 |---|---|---|---|
-| `card` | 3.8 | 4.5 | 分类色 vs 卡片底，图表条是最大面积用法 |
-| `tag` | 3.5 | 3.0 | 连接页 tag 是 13pt semibold 小字，实色落在同色 12%/20% 底上 |
-| `iconDark` | — | 2.2 | Tools 页白图标是 56pt 方块里 ~30pt 实心字形（APCA Lc45 ≈ 2.2:1，已清掉 `generator.ts` 旧版 3.02 兜底锁死） |
-| `barOnTertiary` | 3.05 | 3.05 | 分类色在轨道（tertiary）上的可见度 |
-| `secondaryLabelMin` | 3.0 | 4.4 | iOS 固定二级灰字相对页底/卡片底的最低可读性 |
+| `card` | 3.0 | 4.5 | 浅色对齐原版 `Untitled`（3.0）释放 T48–60 清透区；深色守住 4.5 |
+| `tag` | 2.65 | 3.0 | 连接页 tag 是 13pt semibold 小字，浅色对齐原版（2.32–2.75） |
+| `iconDark` | — | 2.2 | Tools 页白图标是 56pt 方块里 ~30pt 实心字形（APCA Lc45 ≈ 2.2:1）；浅色靠 T62 封顶自然 ≥ 2.9:1 |
+| `barOnTertiary` | 2.45 | 3.05 | 分类色在轨道（tertiary）上的可见度（浅色对齐原版 `Untitled` 2.17–2.59） |
+| `secondaryLabelMin` | 页 2.6 / 卡 2.9 | 4.4 | iOS 固定二级灰字：浅色页底仅承载大/分组标题允许下探 T76，卡片守住 T85 |
 | `indigoPillTextMin` | 4.5 | 4.5 | Policies 选中节点药丸（`indigo` 35% 深 / 26% 浅叠卡片）上一级黑白字对比度 |
 
 > 来源：2026-12 材质实测 + `color-logic.md` 的渲染口径（图表 90–92% 叠底、tag 12%/20%）。
@@ -21,9 +21,10 @@
 
 | 项 | 值 | 说明 |
 |---|---|---|
-| `legacySpan` | 深 55–61.5 / 浅 30–49.5 | mood 给的 targetTone 落在这里，映射进实际窗口时按比例 |
-| `windowMaxSpan` | 深 17 / 浅 30 | 单张盘内阶梯的最大高度，再宽就不像"同层级类别色" |
-| `subWindowWidth` | 深 6 / 浅 9 | 每轮在窗口里挑的子窗口；越窄，盘内阶梯越平但盘间差异越大 |
+| `legacySpan` | 深 55–61.5 / 浅 36–58 | mood 给的 targetTone 落在这里，映射进实际窗口时按比例 |
+| `windowMaxSpan` | 深 17 / 浅 14 | 单张盘内阶梯的最大高度，浅色收窄至 14 杜绝同盘明度碎裂 |
+| `subWindowWidth` | 深 6 / 浅 7 | 每轮在窗口里挑的子窗口；越窄，盘内阶梯越平但盘间差异越大 |
+| `lightMaxTone` | 62 | 浅色分类色明度上限，防止过浅丢失色相或白图标失比 |
 
 **耦合关系**：`subWindowWidth` 与 `windowMaxSpan` 争同一段空间——盘内阶梯 + 盘间位移 ≤ 窗口高度。
 深色窗口实测只有约 8.5 点（由 `tag.dark = 3.0` 卡住上界、`card.dark = 4.5` 卡住下界），所以这两项不能同时放大。
@@ -38,11 +39,28 @@
 | `warmHex` | `#FFFDFB` | 雾纸档的暖白，唯一允许卡片带温度的档 |
 | `glassMaxRgbSpread` | 6/255 | 玻璃档保留一点染色 |
 | `darkTintedPage` | tone 10–18 / C 15–32 | 深色中暗有色底安全区；卡片 `≤ 18`，避开 `#38383A`（tone ~23）分割线 |
-| `lightPage` | tone 89–95 / C 0–16 | 浅色主力灰/淡彩雾底 + 纯白/暖白卡片 |
-| `vividGlassLight` | tone 88–93 / C 14–24 | 浅色玻璃底收敛区，告别旧版高彩荧光壁纸（保证二级字 ≥ 3.0:1） |
-| `pageCardToneGapMin` | 深 3.5 / 浅 4.0 | 页底（`groupedBackground`）与卡片底（`secondaryGroupedBackground`）最小 HCT 明度差，防卡片融入背景 |
+| `lightPage` | tone 83.2–94.4 / C 1.8–11.5 | 浅色莫兰迪石页/雾底（统一 `页 < 轨 < 卡` 且与卡片拉开 ≥ 5.5 明度差） |
+| `lightTintedCanvas` | tone 75.6–84.2 / C 14–28 | 黑字界面中浅莫兰迪彩底（`T 75.6–84.2` 页底 + 夹层轨道 + `T 93.6–94.9` 同色浅染纸卡） |
+| `lightEditorialCard` | tone 92.4–94.9 / C 2.5–8.5 | 黑字界面明亮纸感浅卡：`editorialPaper`（`T 80.5–85.8` 纸底避让 `62°–128°` 黄褐段 + `T 92.4–94.6` 纸卡）与 `recessedTinted`（`T 83.2–87.8` 雾底 + `T 93.8–94.9` 柔白纸卡）；`T ≥ 95` 时继续严防暖黄老化 |
+| `vividGlassLight` | tone 88–93 / C 14–24 | 浅色玻璃底收敛区，告别旧版高彩荧光壁纸 |
+| `pageCardToneGapMin` | 深 3.5 / 浅 **5.5** | 页底（`groupedBackground`）与卡片底（`secondaryGroupedBackground`）最小 HCT 明度差，防卡片融入背景 |
 
-**为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，卡片一偏色就是**全屏**泛色。实测 300 次 roll 中 `background === card` 占 100%，所以卡片围栏就是全屏围栏。
+**浅色结构层统一阶梯方向（`页底 < 轨道 < 卡片`）**：
+- 全 6 类浅色 Roll 表面建筑与面板 5 档统一遵循 **`页底 < 轨道 < 卡片`**、**卡片明度下限 `T ≥ 92.4`（防发灰/发旧）** 且非原白档 **页卡明度差 `≥ 5.5`**：
+  - `nativeWhite`（5/30，Roll 专属沿用 iOS 原生洁白骨架）：`#F2F2F7` 页底 → `#F6F6FA` 轨道 → `#FFFFFF` 卡片（差 `4.38`），将表现力完全交给 `accent` 与 9 分类色；
+  - `crispPrint` / `highContrast`（3/30）：莫兰迪石页 `T 91.5–94.4 (C 1.8–6.2)` → 夹层轨道 → `#FFFFFF` 卡片（差 ≥ 5.6）；
+  - `recessedTinted` / `standard`（6/30，莫兰迪雾纸阶）：莫兰迪雾底 `T 83.2–87.8 (C 4–11.5)` → 夹层轨道 → `T 93.8–94.9` 柔白纸卡（差 ≥ 6.0）；
+  - `editorialPaper` / `softMist`（7/30）：水粉纸底 `T 80.5–85.8 (C 6.5–17，避让 62°–128° 黄褐段)` → 夹层轨道 → `T 92.4–94.6` 同色或邻近纸卡（差 ≥ 6.2）；
+  - `tintedCanvas` / `deepTinted`（5/30）：中浅莫兰迪彩底 `T 75.6–84.2 (C 14–28)` → 夹层轨道 → `T 93.6–94.9` 浅染柔纸卡（差 ≥ 9.4）；
+  - `frostedGlass` / `vividGlass`（4/30）：`T 88–92.2 (C 14–24)` 雾彩玻璃页 → 夹层玻璃轨 → `T 98.2–99.3` 透白卡（差 ≥ 6.0）。
+- **莫兰迪 + 原彩混合 `accent` 与防三重叠灰**：浅色 `accent` 扩大避让浑浊黄褐区间（`55°–118°`），`gouacheEditorial` / 非彩底 `inkPaper` / `industrial` 使用 `C 28–46`（彩色纸面 `editorialPaper` 提至 `C 38–58 / T 39–46`），面板「柔和」档联动 `accent` 收敛至 `C 28–46`，`gouacheEditorial` 分类色彩度 `C 36–60`，9 分类色按原型并存（对应探针 `P21/P23.lightLadderViolations = 0`、`P27.lightCardToneMin ≥ 91.8`、`P27.lightGreyOvercastCount = 0`）。
+
+**深色结构层双阶梯方向（`页底 → 卡片 → 轨道`）**：
+- **经典抬升式（`页底 < 卡片 < 轨道`）**：页底 `T 0–13.5` → 卡片 `页底 + 4~10`（封顶 `≤ 18` 避开系统分割线 `#38383A ≈ T23`）→ 轨道 `卡片 + 5~6`（`T 14–23`），同色相彩度微降（`100% → 88% → 82%`）；适用于 `highContrast` / `standard` / `softMist` / `deepTinted` 及对应 Roll 原型。
+- **黑玻璃 / 下沉式（`页底 > 卡片 > 轨道`）**：先定略亮且带彩度的深色页底（`vividGlass` `T 16–25`，`deepRecessed` `T 14–19`），再经 `solveGlassHex(pageHex, '#000000', targetTone)` 叠纯黑遮罩逐层压暗——卡片 `T 9–13`（封顶 `≤ 18`）、轨道 `T 4–6`；适用于 `vividGlass` 与 `deepRecessed`。
+- 两者共守：页卡明度差 `≥ 3.5`、卡片 `≤ T 18`、二级灰字 `≥ 4.4:1`。
+
+**为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，因此 `T ≥ 95` 时的暖黄老化围栏仍严格生效（`yellowAgingCardCount = 0`），同时允许 `T 85–94.5` 有意识的冷石、鼠尾草、羊皮纸质感浅卡。
 
 ## 四、一键配色的变异幅度与防撞脸结构
 
@@ -53,12 +71,9 @@
 | `semanticAnchorKeys` | red / green | **已停用**：roll 阶段不再有语义锚，红绿不绑死槽位 |
 | `fixedGroupRotation` | ±28° | curated 4 簇主题色组整体旋转，组内关系不变 |
 | `panelChromaEnvelope` | 0.62–1.28 | 面板「换一批」用的更宽彩度包络（roll 侧仍用 0.78–1.12） |
-| `dualMode.lightChromaFromDark` | 0.38 | **双模联动**：浅色结构面彩度 = 深色同键彩度 × 系数 |
-| `dualMode.lightChromaCap` | 14 | 浅色淡彩雾底彩度天花板（卡片仍保持纯白/纸白） |
-| `dualMode.softMistFactor` / `Cap` | 0.45 / 12 | 柔和雾纸档浅色页面彩度联动系数与封顶 |
 
 - **非彩虹结构替代全圆 9 色均分**：roll 引擎以 `duoAccent`（双极撞色）、`focalPop`（6+3 焦点跳色）、`analogousArc`（95–135° 有限弧）、`multiCluster`（240° 非均匀多簇 + 留白区）、`triadic` / `splitComplementary` / `tetradic` / `warmCool`、`chromaticMono`（全色相自由单色阶）和 `curated`（4 簇世界观）替代旧版 14 个全圆彩虹池。
-- **多轴冷却队列**：记录近 3 次 `visualFamily`、近 2 次 `surfaceMode` 与近 6 次 `seedHue`，对应离线审计探针 `P21_surfaceReadability` 与 `P22_humanEyeRollVariety`。
+- **黑字界面浅色独立架构（与深色彻底解耦）**：浅色 Roll 使用 6 类黑字表面建筑（`nativeWhite` / `crispPrint` / `tintedCanvas` / `editorialPaper` / `recessedTinted` / `frostedGlass`）、面板使用 5 类，配合 4 套浅色专属编排（`inkPaper` 纸墨留白、`daylightJewel` 清透原彩、`gouacheEditorial` 水粉莫兰迪、`risoDuoInk` 版画双墨），不再机械乘以深色彩度 `0.38` 或强压暗深色盘（对应探针 `P27_lightComposition` 与 `S16`）。
 
 ## 五、ΔE 去重护栏
 
@@ -106,8 +121,8 @@
 3. 反馈进来先归类：是"新规则"，还是"旧规则的值不对"？这几轮多数是后者。
 4. 验证三件套：
    ```bash
-   pnpm audit:color                                  # 57 项指标 + 验收表
-   node scripts/color-audit/scenarios.mjs           # 15 条场景回归
+   pnpm audit:color                                  # 72 项指标 + 验收表
+   node scripts/color-audit/scenarios.mjs           # 16 条场景回归
    node scripts/color-audit/snapshot.mjs --out after.json
    diff before.json after.json                       # 纯重构必须完全一致
    ```

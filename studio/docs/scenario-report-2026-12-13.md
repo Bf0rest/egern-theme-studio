@@ -1,7 +1,7 @@
 # 配色器使用场景回归记录
 
 日期：2026-12-13 · seed 20261213 · 运行器 `node scripts/color-audit/scenarios.mjs`
-结果：**15 / 15 通过**（原始数据见同目录 `scenarios.json`）
+结果：**16 / 16 通过**（原始数据见同目录 `scenarios.json`）
 
 这组场景走的是"用户按下去之后发生什么"，与 `audit.ts`（关心可调空间有多大）互补。每条都只调用 UI 会调用的那几个函数：`rollFullThemeWithRecipe` / `generatePalette` / `pickDistinctPanelVariation` / `resolveSolveContext` / `stripStructure`。
 
@@ -23,7 +23,8 @@
 | S12 | 非语义算法明度滑杆 ±15 护栏不旁路 | 深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5 | 白图标 **2.22**、盘内最小 ΔE **7.3** | PASS |
 | S13 | `roll-v2` 30 轮配方回显对齐 | 0 轮退回 semantic；覆盖 `duoAccent`/`focalPop`/`multiCluster`/`deepTinted` | `semanticFallbacks: 0`，覆盖 10 策略与 5 结构层 | PASS |
 | S14 | 工业算法随主色相 + 换一批最远点连点差异 | 工业暖/冷种子 ΔE ≥ 6；`duoAccent` 连按 6 次最小步长 ≥ 8 | 工业种子差 **26.8**、连点最小步长 **19.5** | PASS |
-| S15 | roll 后改主色相 / 开语义锁不被旧锚点吞掉 | 改种子退回 `derived` 且 ΔE ≥ 15；开红锁立刻进入朱红走廊 | 改种子 `derived`（ΔE **28**）、红锁入朱红（**17.2°**） | PASS |
+| S15 | roll 后改主色相 / 开语义锁不被旧锚点吞掉 | 改种子退回 `derived` 且 ΔE ≥ 15；开红锁立刻进入朱红走廊 | 改种子 `derived`（ΔE **54.4**）、红锁入朱红（**17.3°**） | PASS |
+| S16 | 浅色黑字界面：6 类表面建筑 + 4 套编排 + 无黑泥 + 页<轨<卡 | 覆盖 6 类表面与 4 套编排；`T<32` 占比 ≤ 0.05；单盘跨度中位 ≤ 15；`页 < 轨 < 卡` 违例 = 0；卡 ≥ 91.8 且非原白页卡差 ≥ 5.5 | 6 表面 × 4 编排全覆盖，`T<32` **0%**，跨度中位 **3.1**，违例 **0**，最小卡明度 **92.3**，非原白页卡差 **6.3** | PASS |
 
 ## 逐条说明
 
@@ -61,12 +62,15 @@ accent 与红仍然可能接近（本轮实测中位差 55.5，个别盘会撞�
 **S11–S15｜阶段 A/B 契约与 `roll-v2` 对齐回归**
 验证结构层控件仅写表面（`preserveCategories: true`）且 `accent` 仅随 `syncAccent` 开关变化（S11）；明度微调 ±15 下仍守住去重护栏与白图标底线（S12）；30 轮 `roll-v2` 配方无损回显到 12 档配色算法与 6 档结构层、0 退化回 `semantic`（S13）；工业算法响应 `seedHue` 且「换一批」8 候选最远点采样连点最小步长 ≥ 8（S14）；roll 后首次改主色相或开启红绿语义锁不被旧 `slotAnchors` 吞掉（S15）。
 
+**S16｜浅色黑字界面独立建筑与清透编排**
+单模浅色连抽 30 次验证：覆盖全部 6 类黑字表面建筑（`nativeWhite` / `crispPrint` / `tintedCanvas` / `editorialPaper` / `recessedTinted` / `frostedGlass`）与 4 套浅色专属编排（`inkPaper` / `daylightJewel` / `gouacheEditorial` / `risoDuoInk`），全部遵循 `页 < 轨 < 卡`（违例 `0`）、`T < 32` 暗泥占比 `0%`、单盘明度跨度中位收敛至 `3.1`（门槛 ≤ 15）、卡片最低明度 `92.3`（门槛 ≥ 91.8）、非原白档最小页卡明度差 `6.3`（门槛 ≥ 5.5）。
+
 ## 复跑
 
 ```bash
 cd studio
-node scripts/color-audit/scenarios.mjs          # 15 个场景 + scenarios.json
-node scripts/color-audit/run.mjs                # 57 项验收 + report.json
+node scripts/color-audit/scenarios.mjs          # 16 个场景 + scenarios.json
+node scripts/color-audit/run.mjs                # 72 项验收 + report.json
 ```
 
 两个 runner 共用同一份源码与同一套 Lab ΔE 口径；同一 seed 结果完全一致。

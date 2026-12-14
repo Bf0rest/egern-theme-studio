@@ -37,6 +37,7 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 | P21–P22 | roll 表面可读性（二级灰字、选中药丸、页卡明度差）与人眼短窗防撞脸口径 |
 | P23–P24 | 面板 5 档结构层重推可读性、页卡明度差，以及非语义算法 ±15 明度偏移护栏 |
 | P25–P26 | `roll-v2` 配方与质感对齐度（0 回退 `semantic`），以及面板「换一批」最远点采样连点差异 |
+| P27 | 黑字界面（浅色）表面建筑覆盖度、明度均值/跨度统一性与去暗泥率（`T < 32`） |
 
 ## 基线（2026-12-13，seed 20261213，30 原型 × 200 次）
 
@@ -67,7 +68,7 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 ## 回归用法
 
 改 `policy.ts` 或生成器任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
-当前 `acceptance` 共 **57 项**内置门槛（同时配合 `scenarios.mjs` 的 **15 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅 ≥ 4.0）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径。
+当前 `acceptance` 共 **72 项**内置门槛（同时配合 `scenarios.mjs` 的 **16 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径。
 
 ## 口径陷阱：簇数 ≠ 离散度
 
