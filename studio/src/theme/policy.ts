@@ -56,15 +56,22 @@ export const PALETTE_POLICY = {
       chroma: [15, 32] as const,
       cardMaxTone: 18,
     },
+    /** 深色轨道/策略组内格：全深色（抬升式与下沉式）统一以卡片为底叠纯黑遮罩微压暗，防亮轨贴近分割线及防过暗成“黑洞” */
+    darkTertiary: {
+      toneDropRange: [3.2, 4.5] as const,
+      minTone: 5.2,
+      minCardGap: 2.2,
+    },
     /** 黑字界面中浅莫兰迪彩底（丹宁/鼠尾草/暖砂岩/陶土等有色页底 + 同色浅染柔纸卡） */
     lightTintedCanvas: {
       tone: [76, 86] as const,
       chroma: [14, 30] as const,
     },
-    /** 黑字界面莫兰迪纸感浅卡（水粉纸面/雾纸阶），T ≥ 95 时严格执行抗暖黄老化守卫 */
+    /** 黑字界面莫兰迪纸感浅卡（水粉纸面/雾纸阶），硬守 HSL L ≥ 95%，T ≥ 95 时严格执行抗暖黄老化守卫 */
     lightEditorialCard: {
-      tone: [85, 95] as const,
+      tone: [95.0, 97.2] as const,
       chroma: [4, 16] as const,
+      minHslL: 95,
       antiYellowToneFloor: 95,
     },
     /** 浅色主力雾纸底参考区 */

@@ -68,7 +68,7 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 ## 回归用法
 
 改 `policy.ts` 或生成器任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
-当前 `acceptance` 共 **72 项**内置门槛（同时配合 `scenarios.mjs` 的 **16 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径。
+当前 `acceptance` 共 **78 项**内置门槛（同时配合 `scenarios.mjs` 的 **16 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、深色统一暗轨阶梯与防黑洞保底（`darkTertiaryLadderViolations = 0`、`darkTertiaryToneMin ≥ 5.0`）、浅色卡片亮度底线（`lightCardHslLMin ≥ 95`）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径。
 
 ## 口径陷阱：簇数 ≠ 离散度
 

@@ -28,6 +28,7 @@ Math.random = () => {
 
 const gen = await import('../../src/theme/generator.ts');
 const model = await import('../../src/theme/model.ts');
+const { hexToHsl } = await import('../../src/lib/color.ts');
 const solve = await import('../../src/theme/solverContext.ts');
 const mcu = await import('@material/material-color-utilities');
 const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe, stripStructure, surfaceFingerprint } = gen as any;
@@ -513,14 +514,17 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const spans: number[] = [];
   let ladderViolations = 0;
   let minCardTone = Infinity;
+  let minCardHslL = Infinity;
   let minPageCardGap = Infinity;
   let minTintedPageCardGap = Infinity;
   for (const r of lightRolls) {
     const pageTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.groupedBackground.light))).tone;
     const tertTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.tertiaryGroupedBackground.light))).tone;
-    const cardTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.secondaryGroupedBackground.light))).tone;
+    const cardHex = String(r.theme.colors.secondaryGroupedBackground.light);
+    const cardTone = mcu.Hct.fromInt(mcu.argbFromHex(cardHex)).tone;
     if (!(pageTone < tertTone && tertTone < cardTone)) ladderViolations += 1;
     minCardTone = Math.min(minCardTone, cardTone);
+    minCardHslL = Math.min(minCardHslL, hexToHsl(cardHex).l);
     const gap = Math.abs(cardTone - pageTone);
     minPageCardGap = Math.min(minPageCardGap, gap);
     if (String(r.lightSurfaceArchetype ?? '') !== 'nativeWhite') {
@@ -538,7 +542,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   record(
     'S16',
     '浅色黑字界面：6 类表面建筑 + 4 套编排 + 无黑泥 + 页<轨<卡',
-    '覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 91.8 且非原白页卡差 ≥ 5.5',
+    '覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 94.2 且 HSL L ≥ 95%、非原白页卡差 ≥ 5.5',
     {
       archetypeCount: archetypes.size,
       compositionCount: compositions.size,
@@ -546,6 +550,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       inPaletteSpanMedian: spanMedian,
       ladderViolations,
       minCardTone: +minCardTone.toFixed(1),
+      minCardHslL,
       minPageCardGap: +minPageCardGap.toFixed(1),
       minTintedPageCardGap: +minTintedPageCardGap.toFixed(1),
     },
@@ -554,7 +559,8 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       muddyShare <= 0.05 &&
       spanMedian <= 15 &&
       ladderViolations === 0 &&
-      minCardTone >= 91.8 &&
+      minCardTone >= 94.2 &&
+      minCardHslL >= 95 &&
       minPageCardGap >= 4.2 &&
       minTintedPageCardGap >= 5.5
       ? 'PASS'

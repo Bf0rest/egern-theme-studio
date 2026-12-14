@@ -1,4 +1,5 @@
 import { Hct } from '@material/material-color-utilities';
+import { hexToHsl } from '../../lib/color';
 import type { Mode } from '../model';
 import { PALETTE_POLICY } from '../policy';
 import type { LightSurfaceArchetype, PaletteIntensity, SurfaceStyle } from './types';
@@ -86,38 +87,49 @@ export function formatLightCardHctHex(
 }
 
 /**
- * 黑字界面质感浅卡：允许 tone 85–94.5 / C 4–16 的有意识纸感与冷灰卡（彻底告别单一纯白卡）；
- * 若落入 tone >= 95 且在暖黄/橄榄段，强制回归抗泛黄老化守卫，确保不会出现屏幕老化感。
+ * 黑字界面质感浅卡：保留纸感与微染冷暖区分，硬守 HSL L ≥ 95%；
+ * 若落入 tone >= 95 且在暖黄/橄榄段（含量化后落入），强制回归抗泛黄老化守卫。
  */
 export function formatLightTintedCardHctHex(hue: number, chroma: number, tone: number): string {
   const safeHue = normalizeHue(hue);
-  const safeTone = clamp(tone, 85, 95.5);
   const safeChroma = clamp(chroma, 0, PALETTE_POLICY.surface.lightEditorialCard.chroma[1]);
   const [warmLo, warmHi] = PALETTE_POLICY.lightCard.warmHueRange;
-  if (
-    safeTone >= PALETTE_POLICY.surface.lightEditorialCard.antiYellowToneFloor &&
-    safeHue >= warmLo &&
-    safeHue <= warmHi
-  ) {
-    return formatLightCardHctHex(safeHue, safeChroma, safeTone);
-  }
-  let workingChroma = safeChroma;
-  let out = ensureLightSecondarySafe(
-    formatSurfaceHctHex(safeHue, workingChroma, safeTone),
-    safeHue,
-    workingChroma,
-    safeTone,
-  );
-  for (let i = 0; i < 6; i += 1) {
-    const [, a, b] = hexToLab(out);
-    if (Math.hypot(a, b) <= 16.5 || workingChroma <= 1) break;
-    workingChroma *= 0.84;
-    out = ensureLightSecondarySafe(
-      formatSurfaceHctHex(safeHue, workingChroma, safeTone),
+  const { minHslL, antiYellowToneFloor } = PALETTE_POLICY.surface.lightEditorialCard;
+
+  const resolveForTone = (t: number): string => {
+    if (t >= antiYellowToneFloor && safeHue >= warmLo && safeHue <= warmHi) {
+      return formatLightCardHctHex(safeHue, safeChroma, t);
+    }
+    let workingChroma = safeChroma;
+    let candidate = ensureLightSecondarySafe(
+      formatSurfaceHctHex(safeHue, workingChroma, t),
       safeHue,
       workingChroma,
-      safeTone,
+      t,
     );
+    for (let i = 0; i < 6; i += 1) {
+      const [, a, b] = hexToLab(candidate);
+      if (Math.hypot(a, b) <= 16.5 || workingChroma <= 1) break;
+      workingChroma *= 0.84;
+      candidate = ensureLightSecondarySafe(
+        formatSurfaceHctHex(safeHue, workingChroma, t),
+        safeHue,
+        workingChroma,
+        t,
+      );
+    }
+    const resolved = Hct.fromInt(safeArgb(candidate));
+    if (resolved.tone >= antiYellowToneFloor && resolved.hue >= warmLo && resolved.hue <= warmHi) {
+      return formatLightCardHctHex(safeHue, safeChroma, Math.max(t, resolved.tone));
+    }
+    return candidate;
+  };
+
+  let workingTone = clamp(tone, 94.8, 98.0);
+  let out = resolveForTone(workingTone);
+  while (hexToHsl(out).l < minHslL && workingTone < 99.2) {
+    workingTone = Math.min(99.2, workingTone + 0.4);
+    out = resolveForTone(workingTone);
   }
   return out;
 }
@@ -159,10 +171,20 @@ export function solveLightGlassCardHex(lightPageHex: string, targetTone: number)
   const sr = Number.parseInt(solved.slice(1, 3), 16);
   const sg = Number.parseInt(solved.slice(3, 5), 16);
   const sb = Number.parseInt(solved.slice(5, 7), 16);
-  // 玻璃档允许保留一点染色，但同样以 RGB 通道差为准（>6 才中和）
-  return Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > PALETTE_POLICY.lightCard.glassMaxRgbSpread
-    ? formatSurfaceHctHex(hct.hue, 0, cleanTone)
-    : formatSurfaceHctHex(hct.hue, hct.chroma, cleanTone);
+  // 玻璃档允许保留一点染色，但同样以 RGB 通道差为准（>6 才中和），并保底 HSL L ≥ 95%
+  let out =
+    Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > PALETTE_POLICY.lightCard.glassMaxRgbSpread
+      ? formatSurfaceHctHex(hct.hue, 0, cleanTone)
+      : formatSurfaceHctHex(hct.hue, hct.chroma, cleanTone);
+  let glassTone = cleanTone;
+  while (hexToHsl(out).l < PALETTE_POLICY.surface.lightEditorialCard.minHslL && glassTone < 99.6) {
+    glassTone = Math.min(99.6, glassTone + 0.4);
+    out =
+      Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > PALETTE_POLICY.lightCard.glassMaxRgbSpread
+        ? formatSurfaceHctHex(hct.hue, 0, glassTone)
+        : formatSurfaceHctHex(hct.hue, hct.chroma, glassTone);
+  }
+  return out;
 }
 
 export function deriveSurfacesForStyle(
@@ -206,7 +228,7 @@ export function deriveSurfacesForStyle(
       return {
         pageHex,
         cardHex,
-        tertiaryHex: solveGlassHex(pageHex, '#000000', 4.2 + r1 * 1.8),
+        tertiaryHex: solveDarkTertiaryHex(cardHex, r1),
       };
     }
     const [tLo, tHi] = PALETTE_POLICY.surface.vividGlassLight.tone;
@@ -273,21 +295,22 @@ export function deriveSurfacesForStyle(
       const chroma = r1 * 4;
       const pageTone = clamp(Math.round(r1 * 2 + Math.max(0, lightnessShift * 0.15)), 0, 4);
       const cardTone = clamp(8 + Math.round(r2 * 4 + lightnessShift * 0.2), 8, 14);
-      const tertiaryTone = clamp(cardTone + 6, 14, 21);
+      const pageHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, pageTone),
+        variedHue,
+        chroma,
+        pageTone,
+      );
+      const cardHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, cardTone),
+        variedHue,
+        chroma,
+        cardTone,
+      );
       return {
-        pageHex: ensureDarkSecondarySafe(
-          formatSurfaceHctHex(variedHue, chroma, pageTone),
-          variedHue,
-          chroma,
-          pageTone,
-        ),
-        cardHex: ensureDarkSecondarySafe(
-          formatSurfaceHctHex(variedHue, chroma, cardTone),
-          variedHue,
-          chroma,
-          cardTone,
-        ),
-        tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+        pageHex,
+        cardHex,
+        tertiaryHex: solveDarkTertiaryHex(cardHex, r1),
       };
     }
     // 极净莫兰迪灰页 + 纯白卡（页 < 轨 < 卡）
@@ -327,21 +350,22 @@ export function deriveSurfacesForStyle(
         11,
         PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
       );
-      const tertiaryTone = clamp(cardTone + 6, 17, 23);
+      const pageHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, pageTone),
+        variedHue,
+        chroma,
+        pageTone,
+      );
+      const cardHex = ensureDarkSecondarySafe(
+        formatSurfaceHctHex(variedHue, chroma, cardTone),
+        variedHue,
+        chroma,
+        cardTone,
+      );
       return {
-        pageHex: ensureDarkSecondarySafe(
-          formatSurfaceHctHex(variedHue, chroma, pageTone),
-          variedHue,
-          chroma,
-          pageTone,
-        ),
-        cardHex: ensureDarkSecondarySafe(
-          formatSurfaceHctHex(variedHue, chroma, cardTone),
-          variedHue,
-          chroma,
-          cardTone,
-        ),
-        tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+        pageHex,
+        cardHex,
+        tertiaryHex: solveDarkTertiaryHex(cardHex, r2),
       };
     }
     // 莫兰迪水粉/美术纸面（Editorial Paper，页 < 轨 < 卡，卡 ≥ T92.4 防整体灰暗，避开浑浊黄褐）
@@ -364,7 +388,7 @@ export function deriveSurfacesForStyle(
     const cardHue = useAnalogousCard
       ? deflectHueBand(normalizeHue(safePaperHue + (r2 - 0.5) * 40), 62, 128, 32, 148)
       : safePaperHue;
-    const cardTone = clamp(resolvedPageTone + 7.6 + r2 * 1.8, 92.4, 94.6);
+    const cardTone = clamp(resolvedPageTone + 10.5 + r2 * 1.8, 95.2, 96.6);
     const cardHex = formatLightTintedCardHctHex(
       cardHue,
       clamp(chroma * 0.48, 3.5, 8.5),
@@ -409,7 +433,6 @@ export function deriveSurfacesForStyle(
         14.5,
         PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
       );
-      const tertiaryTone = clamp(cardTone + 5, 19, 23);
       let cardHex = ensureDarkSecondarySafe(
         formatSurfaceHctHex(variedHue, chroma * 0.88, cardTone),
         variedHue,
@@ -451,7 +474,7 @@ export function deriveSurfacesForStyle(
       return {
         pageHex,
         cardHex,
-        tertiaryHex: formatSurfaceHctHex(variedHue, chroma * 0.82, tertiaryTone),
+        tertiaryHex: solveDarkTertiaryHex(cardHex, r1),
       };
     }
     // 中浅莫兰迪彩底 + 浅染柔纸卡（Tinted Canvas，页 < 轨 < 卡）
@@ -469,7 +492,7 @@ export function deriveSurfacesForStyle(
     const cardHex = formatLightTintedCardHctHex(
       safeCanvasHue,
       clamp(chroma * 0.26, 3.2, 6.8),
-      clamp(93.8 + r2 * 1.0, 93.8, 94.9),
+      clamp(95.4 + r2 * 1.2, 95.4, 96.8),
     );
     const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
     return {
@@ -495,21 +518,22 @@ export function deriveSurfacesForStyle(
       8,
       PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
     );
-    const tertiaryTone = clamp(cardTone + 6 + Math.round(r1 * 2), 14, 23);
+    const pageHex = ensureDarkSecondarySafe(
+      formatSurfaceHctHex(variedHue, chroma, pageTone),
+      variedHue,
+      chroma,
+      pageTone,
+    );
+    const cardHex = ensureDarkSecondarySafe(
+      formatSurfaceHctHex(variedHue, chroma, cardTone),
+      variedHue,
+      chroma,
+      cardTone,
+    );
     return {
-      pageHex: ensureDarkSecondarySafe(
-        formatSurfaceHctHex(variedHue, chroma, pageTone),
-        variedHue,
-        chroma,
-        pageTone,
-      ),
-      cardHex: ensureDarkSecondarySafe(
-        formatSurfaceHctHex(variedHue, chroma, cardTone),
-        variedHue,
-        chroma,
-        cardTone,
-      ),
-      tertiaryHex: formatSurfaceHctHex(variedHue, chroma, tertiaryTone),
+      pageHex,
+      cardHex,
+      tertiaryHex: solveDarkTertiaryHex(cardHex, r1),
     };
   }
 
@@ -533,7 +557,7 @@ export function deriveSurfacesForStyle(
       ? normalizeHue(safeMorandiHue + (r1 > 0.5 ? 16 : -16))
       : safeMorandiHue;
   const cardChroma = clamp(pageChroma * 0.52, 2.5, 6.2);
-  const cardTone = clamp(94.0 + r1 * 0.8, 93.8, 94.9);
+  const cardTone = clamp(95.6 + r1 * 1.2, 95.5, 97.0);
   const cardHex = formatLightTintedCardHctHex(cardHue, cardChroma, cardTone);
   const resolvedCardTone = Hct.fromInt(safeArgb(cardHex)).tone;
   while (resolvedCardTone - resolvedPageTone < 6.0 && pageTone > 79) {
@@ -568,9 +592,10 @@ export function solveGlassHex(
   baseHex: string,
   scrimHex: '#000000' | '#FFFFFF',
   targetTone: number,
+  minAlpha = 0.12,
 ): string {
   const pushDarker = scrimHex === '#000000';
-  let low = 0.12;
+  let low = minAlpha;
   let high = 0.96;
   let bestHex = compositeHex(scrimHex, 0.6, baseHex);
   let bestDiff = Infinity;
@@ -593,6 +618,29 @@ export function solveGlassHex(
     }
   }
   return bestHex;
+}
+
+/**
+ * 深色轨道/策略组内格统一派生：以卡片底色叠纯黑遮罩微压暗 3.2–4.5 Tone（等价于取色器 HSL L - 3~4%），
+ * 同时执行 T ≥ 5.2 防黑洞保底，避免策略组内格变成死黑窟窿。
+ */
+export function solveDarkTertiaryHex(cardHex: string, variationFactor = 0.5): string {
+  const cardTone = Hct.fromInt(safeArgb(cardHex)).tone;
+  const { toneDropRange, minTone, minCardGap } = PALETTE_POLICY.surface.darkTertiary;
+  const brightnessRatio = clamp((cardTone - 9) / 8, 0, 1);
+  const factor = clamp(brightnessRatio * 0.65 + clamp(variationFactor, 0, 1) * 0.35, 0, 1);
+  const drop = toneDropRange[0] + (toneDropRange[1] - toneDropRange[0]) * factor;
+  const targetTone = Math.max(minTone, cardTone - drop);
+  let out = solveGlassHex(cardHex, '#000000', targetTone, 0.04);
+  let actualTone = Hct.fromInt(safeArgb(out)).tone;
+  if (actualTone < minTone && cardTone > minTone + minCardGap) {
+    out = solveGlassHex(cardHex, '#000000', Math.min(cardTone - minCardGap, minTone + 0.35), 0.04);
+    actualTone = Hct.fromInt(safeArgb(out)).tone;
+  }
+  if (cardTone - actualTone < minCardGap && cardTone - minCardGap >= 5.0) {
+    out = solveGlassHex(cardHex, '#000000', cardTone - minCardGap, 0.04);
+  }
+  return out;
 }
 
 export function buildLightSurfacesForArchetype(
@@ -662,7 +710,7 @@ export function buildLightSurfacesForArchetype(
       rawPageTone,
     );
     const lightGroupedTone = Hct.fromInt(safeArgb(lightPageHex)).tone;
-    const targetCardTone = randomRange(93.8, 94.9);
+    const targetCardTone = randomRange(95.4, 96.8);
     const lightCardHex = formatLightTintedCardHctHex(
       safeCanvasHue,
       clamp(canvasChroma * 0.26, 3.2, 6.8),
@@ -707,7 +755,7 @@ export function buildLightSurfacesForArchetype(
             148,
           )
         : safePaperHue;
-    const targetCardTone = clamp(lightGroupedTone + randomRange(7.4, 9.6), 92.4, 94.6);
+    const targetCardTone = clamp(lightGroupedTone + randomRange(10.0, 12.2), 95.2, 96.6);
     const lightCardHex = formatLightTintedCardHctHex(
       cardHue,
       clamp(paperChroma * 0.48, 3.5, 8.5),
@@ -759,7 +807,7 @@ export function buildLightSurfacesForArchetype(
     const lightCardHex = formatLightTintedCardHctHex(
       cardHue,
       clamp(pageChroma * 0.52, 2.5, 5.8),
-      randomRange(94.0, 94.9),
+      randomRange(95.5, 97.0),
     );
     const lightCardTone = Hct.fromInt(safeArgb(lightCardHex)).tone;
     while (lightCardTone - lightGroupedTone < 6.0 && rawPageTone > 79) {

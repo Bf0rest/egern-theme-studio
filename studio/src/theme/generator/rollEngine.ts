@@ -90,6 +90,7 @@ import {
 import {
   buildLightSurfacesForArchetype,
   ensureDarkSecondarySafe,
+  solveDarkTertiaryHex,
   solveGlassHex,
 } from './surfaces';
 import {
@@ -768,7 +769,7 @@ function buildRollBlueprint(
       darkGroupedTone,
     );
     darkCardHex = solveGlassHex(darkPageHex, '#000000', randomRange(9, 13));
-    darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4, 6));
+    darkTertHex = solveDarkTertiaryHex(darkCardHex, Math.random());
 
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
@@ -789,7 +790,7 @@ function buildRollBlueprint(
       Math.max(7.5, actualDarkPageTone - 4.5),
     );
     darkCardHex = solveGlassHex(darkPageHex, '#000000', targetRecessedCardTone);
-    darkTertHex = solveGlassHex(darkPageHex, '#000000', randomRange(4.0, 5.5));
+    darkTertHex = solveDarkTertiaryHex(darkCardHex, Math.random());
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
     darkCustomBgTone = clamp(darkCardTone, 8, 14);
@@ -801,11 +802,6 @@ function buildRollBlueprint(
       darkGroupedTone + Math.round(randomRange(mood.darkCardGap[0], mood.darkCardGap[1])),
       8,
       PALETTE_POLICY.surface.darkTintedPage.cardMaxTone,
-    );
-    const darkTertiaryTone = clamp(
-      darkCardTone + Math.round(randomRange(5, 6)),
-      14,
-      23,
     );
     darkCustomBgTone = clamp(darkCardTone - 1, 2, 16);
 
@@ -821,7 +817,7 @@ function buildRollBlueprint(
       darkSurfaceChroma * 0.88,
       darkCardTone,
     );
-    darkTertHex = formatSurfaceHctHex(darkSurfaceHue, darkSurfaceChroma * 0.82, darkTertiaryTone);
+    darkTertHex = solveDarkTertiaryHex(darkCardHex, Math.random());
     darkGroupedTone = Hct.fromInt(safeArgb(darkPageHex)).tone;
     darkCardTone = Hct.fromInt(safeArgb(darkCardHex)).tone;
     let guardPageTone = darkGroupedTone;
