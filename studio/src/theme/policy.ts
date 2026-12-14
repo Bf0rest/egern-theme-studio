@@ -113,6 +113,18 @@ export const PALETTE_POLICY = {
     semanticAnchorKeys: ['red', 'green'] as const,
     /** curated / 工业 / 蓝图 色组的整体旋转幅度（±） */
     fixedGroupRotation: 28,
+    /** 艺术家特调色组的整体旋转幅度（±），收紧以保留代表画作的色彩既视感 */
+    artistGroupRotation: 6,
+    /** 一键配色跨原型 FPS 每轮评估候选数 */
+    fpsCandidateCount: 8,
+    /** 近期短窗防撞脸窗口长度（与人眼口径 P22 短窗对齐） */
+    fpsRecentWindow: 6,
+    /** 短窗感知距离饱和阈值：与近 6 轮最小距离 ≥ 17 且与上一轮 ≥ 16 即视作达标，在达标池内均等随机抽选 */
+    fpsSatisficingDist: 17,
+    /** 与上一轮的最低感知距离门槛（严防连续两击撞脸） */
+    fpsLastRollMin: 16,
+    /** FPS 全量兜底记忆窗口长度（无候选达标时按全量最远点兜底） */
+    fpsHistorySize: 32,
   },
 
   /** ΔE 去重护栏：相邻（策略条/饼图邻接）与全盘最小距离 */

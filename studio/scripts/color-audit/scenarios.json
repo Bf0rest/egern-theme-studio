@@ -1,6 +1,6 @@
 {
   "seed": 20261213,
-  "generatedAt": "2026-12-14T01:26:26.428Z",
+  "generatedAt": "2026-12-14T02:29:29.545Z",
   "pass": 16,
   "total": 16,
   "rows": [
@@ -9,7 +9,7 @@
       "title": "一键配色 → 打开配色器（首帧）",
       "expect": "9 色与 roll 结果几乎一致（ΔE ≈ 0）",
       "measured": {
-        "deltaToRoll": 0.5,
+        "deltaToRoll": 0,
         "context": "trace"
       },
       "verdict": "PASS"
@@ -21,8 +21,8 @@
       "measured": {
         "context": "derived",
         "seedChanged": true,
-        "deltaToRoll": 19.1,
-        "worstWhiteIcon": 2.38
+        "deltaToRoll": 46,
+        "worstWhiteIcon": 2.22
       },
       "verdict": "PASS"
     },
@@ -42,7 +42,7 @@
       "title": "只改配色法则（跨法则切换）",
       "expect": "分类色变、结构层与 accent 不动",
       "measured": {
-        "categoryDelta": 52.8,
+        "categoryDelta": 68.8,
         "structDelta": 0
       },
       "verdict": "PASS"
@@ -64,7 +64,7 @@
       "measured": {
         "context": "free",
         "hueGap": 0,
-        "worstWhiteIcon": 2.68
+        "worstWhiteIcon": 2.58
       },
       "verdict": "PASS"
     },
@@ -73,9 +73,9 @@
       "title": "同色系法则连按 5 次换一批",
       "expect": "盘内 9 色最小 ΔE ≥ 6；批次之间确有差异",
       "measured": {
-        "inPaletteWorstMin": 6.8,
-        "acrossMedian": 23.8,
-        "acrossMin": 16.8
+        "inPaletteWorstMin": 7.1,
+        "acrossMedian": 15.1,
+        "acrossMin": 9.9
       },
       "verdict": "PASS"
     },
@@ -85,8 +85,8 @@
       "expect": "红不被写入（保持主题原值），其余分类色变化",
       "measured": {
         "redWritten": false,
-        "redInTheme": "#E4894E",
-        "otherDelta": 41.2
+        "redInTheme": "#72A8B3",
+        "otherDelta": 59.7
       },
       "verdict": "PASS"
     },
@@ -95,8 +95,8 @@
       "title": "明度滑杆 +5",
       "expect": "锚点失效、按推导重解；对比度仍达标",
       "measured": {
-        "deltaToBase": 22.4,
-        "worstWhiteIcon": 2.23
+        "deltaToBase": 20.2,
+        "worstWhiteIcon": 2.22
       },
       "verdict": "PASS"
     },
@@ -130,7 +130,7 @@
       "expect": "深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5",
       "measured": {
         "worstWhiteIcon": 2.22,
-        "worstPairDeltaE": 6.7
+        "worstPairDeltaE": 7.3
       },
       "verdict": "PASS"
     },
@@ -141,21 +141,22 @@
       "measured": {
         "semanticFallbacks": 0,
         "strategies": [
-          "duoAccent",
-          "focalPop",
-          "poline",
-          "chromaticMono",
-          "splitComplementary",
           "multiCluster",
-          "industrial",
+          "chromaticMono",
+          "duoAccent",
+          "triadic",
           "analogous",
-          "triadic"
+          "focalPop",
+          "industrial",
+          "poline",
+          "splitComplementary",
+          "warmCool"
         ],
         "surfaces": [
           "deepTinted",
           "softMist",
-          "standard",
           "highContrast",
+          "standard",
           "vividGlass"
         ]
       },
@@ -167,7 +168,7 @@
       "expect": "工业暖/冷种子 ΔE ≥ 6；duoAccent 连按 6 次换一批最小步长 ≥ 8",
       "measured": {
         "indSeedDelta": 26.8,
-        "minRollStep": 39.7
+        "minRollStep": 43.9
       },
       "verdict": "PASS"
     },
@@ -177,10 +178,10 @@
       "expect": "改种子退回 derived 且 ΔE ≥ 15；开红锁立刻进入朱红走廊",
       "measured": {
         "contextAfterSeedChange": "derived",
-        "deltaOnSeedChange": 29,
-        "lockedRedHue": 17.2,
-        "rollRedHex": "#898F97",
-        "lockedRedHex": "#E07D80"
+        "deltaOnSeedChange": 57.9,
+        "lockedRedHue": 17.1,
+        "rollRedHex": "#B58D7A",
+        "lockedRedHex": "#F5626C"
       },
       "verdict": "PASS"
     },
@@ -192,11 +193,11 @@
         "archetypeCount": 6,
         "compositionCount": 4,
         "muddyUnder32Share": 0,
-        "inPaletteSpanMedian": 3.1,
+        "inPaletteSpanMedian": 2.9,
         "ladderViolations": 0,
-        "minCardTone": 92.3,
+        "minCardTone": 92.4,
         "minPageCardGap": 4.4,
-        "minTintedPageCardGap": 6.3
+        "minTintedPageCardGap": 5.7
       },
       "verdict": "PASS"
     }
