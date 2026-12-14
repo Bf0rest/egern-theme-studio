@@ -15,3 +15,7 @@ Thumbs.db
 coverage/
 .pnpm-store/
 .hermes/
+AGENTS.md
+studio/docs/scenario-report-*.md
+studio/scripts/color-audit/report.json
+studio/scripts/color-audit/scenarios.json
