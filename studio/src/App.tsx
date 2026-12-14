@@ -7,8 +7,6 @@ import {
   useState,
 } from 'react';
 import {
-  Dice5,
-  Dices,
   Info,
   Menu,
   Moon,
@@ -20,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { RollSparkleIcon } from './components/RollSparkleIcon';
 import type { InteractiveTabId, ScrollRequest } from './components/PhonePreview';
 import {
   PHONE_LOGICAL_HEIGHT,
@@ -1101,8 +1100,6 @@ export default function App() {
     });
   }, [backgroundModes, commitSnapshot, mode, rollMode, theme]);
 
-  const RollIcon = rollMode === 'dual' ? Dices : Dice5;
-
   const rollModeHintText =
     rollMode === 'single'
       ? `当前为单模配色，仅修改${mode === 'dark' ? '深色' : '浅色'}模式下的UI配色`
@@ -1153,11 +1150,19 @@ export default function App() {
             }}
           >
             <DropdownMenuRadioItem value="single">
-              <Dice5 className="size-4 text-muted-foreground" aria-hidden="true" />
+              <RollSparkleIcon
+                variant="single"
+                size={16}
+                className="size-4 text-muted-foreground"
+              />
               <span>单模配色</span>
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="dual">
-              <Dices className="size-4 text-muted-foreground" aria-hidden="true" />
+              <RollSparkleIcon
+                variant="dual"
+                size={16}
+                className="size-4 text-muted-foreground"
+              />
               <span>双模配色</span>
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="custom">
@@ -1332,7 +1337,7 @@ export default function App() {
                       onClick={handleRollFullTheme}
                       aria-label="一键配色"
                     >
-                      <RollIcon size={20} strokeWidth={2} aria-hidden="true" />
+                      <RollSparkleIcon variant={rollMode} size={20} />
                       <span>一键配色</span>
                     </Button>
                     <Button
@@ -1490,10 +1495,9 @@ export default function App() {
                             onClick={handleRollFullTheme}
                             aria-label="一键配色"
                           >
-                            <RollIcon
-                              size={17}
-                              strokeWidth={2}
-                              aria-hidden="true"
+                            <RollSparkleIcon
+                              variant={rollMode}
+                              size={18}
                             />
                             <span>一键配色</span>
                           </Button>
@@ -1534,16 +1538,18 @@ export default function App() {
                             }}
                           >
                             <DropdownMenuRadioItem value="single">
-                              <Dice5
+                              <RollSparkleIcon
+                                variant="single"
+                                size={16}
                                 className="size-4 text-muted-foreground"
-                                aria-hidden="true"
                               />
                               <span>单模配色</span>
                             </DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="dual">
-                              <Dices
+                              <RollSparkleIcon
+                                variant="dual"
+                                size={16}
                                 className="size-4 text-muted-foreground"
-                                aria-hidden="true"
                               />
                               <span>双模配色</span>
                             </DropdownMenuRadioItem>
