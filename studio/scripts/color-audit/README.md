@@ -8,7 +8,7 @@
 ```bash
 # 在 studio 目录
 pnpm audit:color                       # 等价 node scripts/color-audit/run.mjs
-node scripts/color-audit/run.mjs --seed 42 --moods 39 --variations 200
+node scripts/color-audit/run.mjs --seed 42 --moods 30 --variations 200
 node scripts/color-audit/run.mjs --report out/color-report.json
 ```
 
@@ -21,7 +21,7 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 
 | 探针 | 含义 |
 |---|---|
-| P1 | 全部原型回写成生成器配方后的元组数（策略/结构层/浓淡/语义锁）与抽中的去重原型数；默认覆盖 39 套 |
+| P1 | 全部原型回写成生成器配方后的元组数（策略/结构层/浓淡/语义锁）与抽中的去重原型数；默认覆盖 30 套 |
 | P2 | roll 结果 vs 配色器首帧（variation=0）的逐键平均 ΔE76 —— 首帧保真度 |
 | P3 | 不同原型进配色器后收敛成同一张脸的簇数（阈值 ΔE<6） |
 | P4 | 语义法则下主色相转满 360° 的平均 ΔE —— 种子敏感度 |
@@ -90,4 +90,4 @@ P5 / P10 / P14 最初都用"按 ΔE<阈值做并查集"数簇，结果是**传�
 ## 注意
 
 - 白图标键列表（8 个，`yellow` 不在 ToolsPage）在本文件里是**手抄副本**，源码改动需同步。
-- 审计只调用导出的 `generatePalette` / `pickDistinctPanelVariation` / `rollFullThemeWithRecipe` / `rollThemeForMood`（新增强制原型入口，供预览与全原型回归）及共用距离函数，不改源码；UI「换一批」现固定使用 `preserveSurfaces: true`、`syncAccent: false`（由外层 `stripStructure` 兜底），审计脚本中各探针按测试契约显式传入对应开关。
+- 审计只调用导出的 `generatePalette` / `pickDistinctPanelVariation` / `rollFullThemeWithRecipe` / `rollThemeForMood`（指定原型入口，供全原型回归）及共用距离函数，不改源码；UI「换一批」现固定使用 `preserveSurfaces: true`、`syncAccent: false`（由外层 `stripStructure` 兜底），审计脚本中各探针按测试契约显式传入对应开关。

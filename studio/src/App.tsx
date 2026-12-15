@@ -33,10 +33,6 @@ import {
   type GeneratorControlsState,
 } from './components/GeneratorPanel';
 import { OnboardingTour } from './components/OnboardingTour';
-import {
-  MASTER_PREVIEW_MOODS,
-  MasterPreviewDock,
-} from './components/MasterPreviewDock';
 import { TopBar, type ResetScope } from './components/TopBar';
 import {
   AlertDialog,
@@ -116,7 +112,6 @@ import { inferSeedHex } from './theme/solverContext';
 import {
   resolveExportThemeName,
   rollFullThemeWithRecipe,
-  rollThemeForMood,
 } from './theme/generator';
 
 type RollMode = 'dual' | 'single';
@@ -289,12 +284,6 @@ export default function App() {
   const prevMobileSheetOpenRef = useRef(false);
   const [rollMode, setRollMode] = useState<RollMode>('single');
   const [mobileCustom, setMobileCustom] = useState(false);
-  const [masterPreviewIndex, setMasterPreviewIndex] = useState<number | null>(null);
-  const masterPreviewRestoreRef = useRef<{
-    snapshot: HistorySnapshot;
-    pastLength: number;
-    future: HistorySnapshot[];
-  } | null>(null);
   const [generatorControls, setGeneratorControls] =
     useState<GeneratorControlsByMode>(() => history.present.generatorControls);
   const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(
@@ -1137,64 +1126,6 @@ export default function App() {
     applyRollResult(result, rollScope, nextBackgroundModes, clearedSyncs);
   }, [applyRollResult, buildRollInputs, mode, theme]);
 
-  const applyMasterPreview = useCallback(
-    (index: number) => {
-      const option = MASTER_PREVIEW_MOODS[index];
-      if (!option) return;
-      const { rollScope, nextBackgroundModes, clearedSyncs } = buildRollInputs();
-      const result = rollThemeForMood(
-        option.id,
-        theme,
-        createPresetLocks(false),
-        nextBackgroundModes,
-        clearedSyncs,
-        mode,
-        rollScope,
-      );
-      applyRollResult(result, rollScope, nextBackgroundModes, clearedSyncs);
-      setMasterPreviewIndex(index);
-    },
-    [applyRollResult, buildRollInputs, mode, theme],
-  );
-
-  const handleOpenMasterPreview = useCallback(() => {
-    if (masterPreviewIndex !== null) return;
-    masterPreviewRestoreRef.current = {
-      snapshot: history.present,
-      pastLength: history.past.length,
-      future: history.future,
-    };
-    applyMasterPreview(0);
-  }, [applyMasterPreview, history.future, history.past.length, history.present, masterPreviewIndex]);
-
-  const handleStepMasterPreview = useCallback(
-    (delta: number) => {
-      if (masterPreviewIndex === null) return;
-      const count = MASTER_PREVIEW_MOODS.length;
-      applyMasterPreview(((masterPreviewIndex + delta) % count + count) % count);
-    },
-    [applyMasterPreview, masterPreviewIndex],
-  );
-
-  const handleCloseMasterPreview = useCallback(() => {
-    const saved = masterPreviewRestoreRef.current;
-    setMasterPreviewIndex(null);
-    masterPreviewRestoreRef.current = null;
-    if (!saved) return;
-    setPreviewOverride(null);
-    setPalettePreviewOverride(null);
-    generatorControlsRef.current = saved.snapshot.generatorControls;
-    setGeneratorControls(saved.snapshot.generatorControls);
-    lastRollMoodIdRef.current = saved.snapshot.lastRollMoodId;
-    setLastRollMoodId(saved.snapshot.lastRollMoodId);
-    lastRollAnchorsRef.current = saved.snapshot.slotAnchors;
-    setHistory((previous) => ({
-      present: saved.snapshot,
-      past: previous.past.slice(0, saved.pastLength),
-      future: saved.future,
-    }));
-  }, []);
-
   const rollModeHintText =
     rollMode === 'single'
       ? `当前为单模配色，仅修改${mode === 'dark' ? '深色' : '浅色'}模式下的UI配色`
@@ -1682,13 +1613,6 @@ export default function App() {
             </div>
           )}
         </main>
-
-        <MasterPreviewDock
-          index={masterPreviewIndex}
-          onOpen={handleOpenMasterPreview}
-          onStep={handleStepMasterPreview}
-          onClose={handleCloseMasterPreview}
-        />
 
         <Toaster
           theme="system"

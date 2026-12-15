@@ -569,7 +569,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   );
 }
 
-// ---------- S17 大师预览/全原型：指定原型生成不依赖随机抽中 ----------
+// ---------- S17 全原型回归：指定原型生成不依赖随机抽中 ----------
 {
   const presetTheme = createPresetTheme();
   const bg = { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' };
@@ -591,7 +591,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   }
   record(
     'S17',
-    '全原型强制生成（大师预览入口）',
+    '全原型强制生成（指定原型入口）',
     `指定 ${ROLL_MOODS.length} 套原型都能生成；浅色 页<轨<卡 0 违例；纸卡 HSL L ≥ 95`,
     {
       requested: ROLL_MOODS.length,

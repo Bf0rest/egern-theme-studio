@@ -286,7 +286,7 @@ function getEligibleMoodIndices(): number[] {
 function sampleCandidateSeedHue(mood: RollMoodProfile, warmCoolWarmFg: boolean): number {
   if (mood.heroHues && mood.heroHues.length > 0) {
     const picked = mood.heroHues[Math.floor(Math.random() * mood.heroHues.length)] ?? mood.heroHues[0];
-    const jitter = mood.curatedGroupRotation ?? 16;
+    const jitter = 16;
     return normalizeHue(picked + randomRange(-jitter, jitter));
   }
   const range =
@@ -355,44 +355,22 @@ function buildLightCategoryCandidate(
   }
 
   if (composition === 'gouacheEditorial') {
-    const isCuratedNeutral =
-      Boolean(mood.curatedNeutralChroma) &&
-      darkCand.catChroma <= mood.curatedNeutralChroma![1] + 4;
     return {
       lightTargetHue: deflectHueBand(darkCand.targetHue, 64, 116, 42, 138),
-      lightCatChroma: isCuratedNeutral
-        ? clamp(
-            darkCand.catChroma,
-            mood.curatedNeutralChroma![0],
-            mood.curatedNeutralChroma![1] + 2,
-          )
-        : clamp(
-            darkCand.catChroma * 0.72 + randomRange(-2, 4),
-            36,
-            60,
-          ),
-      lightBaseTone: isCuratedNeutral
-        ? randomRange(42, 54) - INDUSTRIAL_TONE_SLOTS[slot] * 0.45
-        : randomRange(47, 57) - ANALOGOUS_TONE_SLOTS[slot] * 0.3,
+      lightCatChroma: clamp(
+        darkCand.catChroma * 0.72 + randomRange(-2, 4),
+        36,
+        60,
+      ),
+      lightBaseTone: randomRange(47, 57) - ANALOGOUS_TONE_SLOTS[slot] * 0.3,
     };
   }
 
   // daylightJewel: T48–60 峰值清透原彩
-  const isCuratedNeutral =
-    Boolean(mood.curatedNeutralChroma) &&
-    darkCand.catChroma <= mood.curatedNeutralChroma![1] + 4;
   return {
     lightTargetHue: deflectHueBand(darkCand.targetHue, 78, 112, 56, 134),
-    lightCatChroma: isCuratedNeutral
-      ? clamp(
-          darkCand.catChroma,
-          mood.curatedNeutralChroma![0],
-          mood.curatedNeutralChroma![1] + 2,
-        )
-      : clamp(Math.max(darkCand.catChroma, 44), 42, 84),
-    lightBaseTone: isCuratedNeutral
-      ? randomRange(42, 54) - INDUSTRIAL_TONE_SLOTS[slot] * 0.45
-      : randomRange(48, 58) - ANALOGOUS_TONE_SLOTS[slot] * 0.3,
+    lightCatChroma: clamp(Math.max(darkCand.catChroma, 44), 42, 84),
+    lightBaseTone: randomRange(48, 58) - ANALOGOUS_TONE_SLOTS[slot] * 0.3,
   };
 }
 
@@ -447,18 +425,7 @@ function pickAccentFromCandidates(
   const isMuddyYellowGreen = (h: number) => h >= 89 && h <= 112;
   let preferred = available.filter(([k, c, idx]) => {
     if (mood.categoryStrategy === 'focalPop' && !FOCAL_POP_SLOTS.has(idx)) return false;
-    if (
-      mood.categoryStrategy === 'curated' &&
-      mood.curatedGroupRotation === undefined &&
-      (k === 'red' || k === 'yellow')
-    ) {
-      return false;
-    }
-    if (
-      mood.curatedFocalHues &&
-      mood.curatedFocalHues.length > 0 &&
-      !mood.curatedFocalHues.some((fh) => hueDistance(normalizeHue(c.targetHue), fh) <= 16)
-    ) {
+    if (mood.categoryStrategy === 'curated' && (k === 'red' || k === 'yellow')) {
       return false;
     }
     if (adoptedKeys.has('red') && k === 'red') return false;
@@ -577,7 +544,7 @@ function moodToRecipeSnapshot(
       case 'curated':
       case 'tetradic':
       default:
-        paletteStrategy = mood.recipeStrategyOverride ?? 'multiCluster';
+        paletteStrategy = 'multiCluster';
         break;
     }
   }
@@ -667,13 +634,11 @@ function buildRollBlueprint(
   const warmCoolWarmFg = mood.categoryStrategy === 'warmCool' ? Math.random() < 0.5 : false;
   const seedHue = sampleCandidateSeedHue(mood, warmCoolWarmFg);
   const tierKey: RollCharacterTier =
-    mood.allowedTiers && mood.allowedTiers.length > 0
-      ? mood.allowedTiers[Math.floor(Math.random() * mood.allowedTiers.length)]
-      : mood.categoryStrategy === 'industrial' || mood.categoryStrategy === 'blueprint'
-        ? 'balanced'
-        : mood.categoryStrategy === 'curated'
-          ? (['inkDeep', 'balanced', 'vividPop'] as const)[Math.floor(Math.random() * 3)]
-          : ROLL_TIER_POOL[Math.floor(Math.random() * ROLL_TIER_POOL.length)];
+    mood.categoryStrategy === 'industrial' || mood.categoryStrategy === 'blueprint'
+      ? 'balanced'
+      : mood.categoryStrategy === 'curated'
+        ? (['inkDeep', 'balanced', 'vividPop'] as const)[Math.floor(Math.random() * 3)]
+        : ROLL_TIER_POOL[Math.floor(Math.random() * ROLL_TIER_POOL.length)];
   const tier = CHARACTER_TIERS[tierKey];
 
   const seedChroma = randomRange(mood.accentChroma[0], mood.accentChroma[1]);
@@ -906,14 +871,8 @@ function buildRollBlueprint(
   const arcSpan = randomRange(95, 135);
   const arcDirection = Math.random() < 0.5 ? 1 : -1;
   const clusterDirection = Math.random() < 0.5 ? 1 : -1;
-  const groupRotation =
-    mood.curatedGroupRotation !== undefined
-      ? randomRange(-mood.curatedGroupRotation, mood.curatedGroupRotation)
-      : fixedGroupRotation();
-  const activeCuratedHues =
-    mood.curatedVariants && mood.curatedVariants.length > 0
-      ? mood.curatedVariants[Math.floor(Math.random() * mood.curatedVariants.length)]
-      : mood.curatedHues;
+  const groupRotation = fixedGroupRotation();
+  const activeCuratedHues = mood.curatedHues;
   const blueprintRotation = randomRange(-24, 24);
   const rollChromaScale =
     PALETTE_POLICY.roll.semanticChromaEnvelope[0] +
@@ -1162,37 +1121,19 @@ function buildRollBlueprint(
         ANALOGOUS_TONE_SLOTS[slot] * 0.5;
     } else {
       const curatedHue = activeCuratedHues?.[key] ?? band.center;
-      const slotHueJitter =
-        mood.curatedGroupRotation !== undefined ? randomRange(-3, 3) : randomRange(-5, 5);
+      const slotHueJitter = randomRange(-5, 5);
       targetHue = normalizeHue(curatedHue + groupRotation + slotHueJitter);
-      const isCuratedNeutral =
-        Boolean(mood.curatedNeutralChroma && mood.curatedFocalHues) &&
-        !mood.curatedFocalHues!.some((fh) => hueDistance(curatedHue, fh) <= 14);
-      if (isCuratedNeutral) {
-        catChroma = clamp(
-          randomRange(mood.curatedNeutralChroma![0], mood.curatedNeutralChroma![1]),
-          8,
-          22,
-        );
-        darkBaseTone =
-          randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-          INDUSTRIAL_TONE_SLOTS[slot] * 0.4;
-        lightBaseTone =
-          randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-          INDUSTRIAL_TONE_SLOTS[slot] * 0.55;
-      } else {
-        catChroma = applyTierChroma(
-          baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-5, 5),
-          Math.max(22, mood.categoryChroma[0] - 4),
-          92,
-        );
-        darkBaseTone =
-          randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
-          MULTI_HUE_CONTRAST_STEPS[slot] * 0.45;
-        lightBaseTone =
-          randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
-          MULTI_HUE_CONTRAST_STEPS[slot] * 0.55;
-      }
+      catChroma = applyTierChroma(
+        baseStyleChroma * SLOT_CHROMA_SCALES[slot] * rollChromaScale + randomRange(-5, 5),
+        Math.max(22, mood.categoryChroma[0] - 4),
+        92,
+      );
+      darkBaseTone =
+        randomRange(mood.darkCategoryTone[0], mood.darkCategoryTone[1]) +
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.45;
+      lightBaseTone =
+        randomRange(mood.lightCategoryTone[0], mood.lightCategoryTone[1]) -
+        MULTI_HUE_CONTRAST_STEPS[slot] * 0.55;
     }
 
     const darkCand: RawCategoryCandidate = {
@@ -1443,7 +1384,7 @@ function finalizeRollBlueprint(
         ? 8.5
         : PALETTE_POLICY.distinctness.roll.pairLight,
     minChromaFloor:
-      lightComposition === 'inkPaper' || Boolean(mood.curatedNeutralChroma) ? 8 : undefined,
+      lightComposition === 'inkPaper' ? 8 : undefined,
   });
 
   for (const key of CATEGORY_KEYS) {
@@ -1482,7 +1423,7 @@ function finalizeRollBlueprint(
 /**
  * Pool 1（「懒人配置」一键配色）：
  * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
- * using satisficing perceptual farthest-point sampling across 39 boundary-compliant archetypes.
+ * using satisficing perceptual farthest-point sampling across 30 boundary-compliant archetypes.
  */
 export function rollFullThemeWithRecipe(
   theme: ThemeState,
@@ -1572,7 +1513,7 @@ export function rollFullThemeWithRecipe(
 
 /**
  * 指定原型生成一次，不消耗随机池、不写 FPS 历史。
- * 供“大师风格预览”和全原型回归使用；正式一键配色仍走 rollFullThemeWithRecipe。
+ * 供全原型回归使用；正式一键配色仍走 rollFullThemeWithRecipe。
  */
 export function rollThemeForMood(
   moodId: string,

@@ -120,8 +120,6 @@ export const PALETTE_POLICY = {
     semanticAnchorKeys: ['red', 'green'] as const,
     /** curated / 工业 / 蓝图 色组的整体旋转幅度（±） */
     fixedGroupRotation: 28,
-    /** 艺术家特调色组的整体旋转幅度（±），收紧以保留代表画作的色彩既视感 */
-    artistGroupRotation: 6,
     /** 一键配色跨原型 FPS 每轮评估候选数 */
     fpsCandidateCount: 8,
     /** 近期短窗防撞脸窗口长度（与人眼口径 P22 短窗对齐） */

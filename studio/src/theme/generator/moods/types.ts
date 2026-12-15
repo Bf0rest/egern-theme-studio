@@ -1,9 +1,5 @@
 import type { CategoryKey } from '../../model';
-import type {
-  LightCompositionStyle,
-  LightSurfaceArchetype,
-  PaletteStrategy,
-} from '../types';
+import type { LightCompositionStyle, LightSurfaceArchetype } from '../types';
 
 export type RollCategoryStrategy =
   | 'duoAccent'
@@ -128,18 +124,6 @@ export interface RollMoodProfile {
   lightCategoryTone: readonly [number, number];
   harmonizeWeight: number;
   curatedHues?: Readonly<Record<CategoryKey, number>>;
-  /** 同画作多组槽位排布（保持真实颜料池不变，仅轮换槽位主次以保证多次 roll 既保留画作既视感又不撞脸） */
-  curatedVariants?: ReadonlyArray<Readonly<Record<CategoryKey, number>>>;
-  /** 覆盖 curated 默认 ±28° 旋转上限（大师色盘收紧至 ±6° 守住标志性色彩） */
-  curatedGroupRotation?: number;
-  /** 限制该原型允许抽取的质感档（如莫兰迪防抽到 vividPop、星月夜/马蒂斯防抽到 mutedMorandi） */
-  allowedTiers?: readonly RollCharacterTier[];
-  /** 可选：配合 curatedFocalHues，让非焦点槽位保留低彩建筑灰（如蒙德里安 3 原色 + 6 中性灰） */
-  curatedNeutralChroma?: readonly [number, number];
-  /** 可选：高彩原色焦点色相（与 curatedNeutralChroma 配套使用，±14° 内视为原色槽位） */
-  curatedFocalHues?: readonly number[];
-  /** 可选：覆盖回写面板时的策略映射（如蒙德里安映射到 focalPop） */
-  recipeStrategyOverride?: PaletteStrategy;
   heroHues?: readonly number[];
   /** 浅色黑字界面表面建筑与构图映射 */
   lightProfile: LightProfileMapping;
