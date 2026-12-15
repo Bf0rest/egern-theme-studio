@@ -41,20 +41,20 @@
 | `darkTintedPage` | tone 10–18 / C 15–32 | 深色中暗有色底安全区；卡片 `≤ 18`，避开 `#38383A`（tone ~23）分割线 |
 | `darkTertiary` | 相对卡片 `-3.2~-4.5` T（保底 `T ≥ 5.2`） | 全深色轨道/策略组内格统一以卡片叠纯黑遮罩压暗，兼顾内凹质感与防黑洞 |
 | `lightPage` | tone 83.2–94.4 / C 1.8–11.5 | 浅色莫兰迪石页/雾底（统一 `页 < 轨 < 卡` 且与卡片拉开 ≥ 5.5 明度差） |
-| `lightTintedCanvas` | tone 76–86 / C 14–30 | 黑字界面中浅莫兰迪彩底（`T 75.6–84.2` 页底 + 夹层轨道 + `T 95.4–96.8`、HSL `L ≥ 95%` 同色浅染柔纸卡） |
-| `lightEditorialCard` | tone 95.0–97.2 / C 4–16 / HSL L ≥ 95% | 黑字界面明亮纸感浅卡：`editorialPaper`（`T 80.5–85.8` 纸底避让 `62°–128°` 黄褐段 + `T 95.2–96.6` 纸卡）与 `recessedTinted`（`T 83.2–87.8` 雾底 + `T 95.5–97.0` 柔白纸卡）；硬守 HSL `L ≥ 95%` 且 `T ≥ 95` 时严防暖黄老化 |
+| `lightTintedCanvas` | tone 76–86 / C 14–30 | 黑字界面中浅莫兰迪彩底（`T 75.6–84.2` 页底 + 夹层轨道 + `T 96.8–99.0`、HSL `L ≥ 98%` 柔纸卡） |
+| `lightEditorialCard` | tone 96.0–99.2 / C 4–16 / HSL L ≥ 98% | 黑字界面明亮纸感浅卡：`editorialPaper`（`T 80.5–85.8` 纸底避让 `62°–128°` 黄褐段 + `T 96.7–99.1` 纸卡）与 `recessedTinted`（`T 83.2–87.8` 雾底 + `T 96.8–99.0` 柔白纸卡）；硬守 HSL `L ≥ 98%` 且 `T ≥ 95` 时严防暖黄老化 |
 | `vividGlassLight` | tone 88–93 / C 14–24 | 浅色玻璃底收敛区，告别旧版高彩荧光壁纸 |
 | `pageCardToneGapMin` | 深 3.5 / 浅 **5.5** | 页底（`groupedBackground`）与卡片底（`secondaryGroupedBackground`）最小 HCT 明度差，防卡片融入背景 |
 
 **浅色结构层统一阶梯方向（`页底 < 轨道 < 卡片`）**：
-- 全 6 类浅色 Roll 表面建筑与面板 5 档统一遵循 **`页底 < 轨道 < 卡片`**、**卡片明度硬守 HSL `L ≥ 95%`（`T ≥ 94.2`，防发灰/发旧）** 且非原白档 **页卡明度差 `≥ 5.5`**：
+- 全 6 类浅色 Roll 表面建筑与面板 5 档统一遵循 **`页底 < 轨道 < 卡片`**、**卡片明度硬守 HSL `L ≥ 98%`（HCT `T ≈ 96.0–99.2`，防发灰/发旧）** 且非原白档 **页卡明度差 `≥ 5.5`**：
   - `nativeWhite`（5/30，Roll 专属沿用 iOS 原生洁白骨架）：`#F2F2F7` 页底 → `#F6F6FA` 轨道 → `#FFFFFF` 卡片（差 `4.38`），将表现力完全交给 `accent` 与 9 分类色；
   - `crispPrint` / `highContrast`（3/30）：莫兰迪石页 `T 91.5–94.4 (C 1.8–6.2)` → 夹层轨道 → `#FFFFFF` 卡片（差 ≥ 5.6）；
-  - `recessedTinted` / `standard`（6/30，莫兰迪雾纸阶）：莫兰迪雾底 `T 83.2–87.8 (C 4–11.5)` → 夹层轨道 → `T 95.5–97.0` 柔白纸卡（差 ≥ 6.0）；
-  - `editorialPaper` / `softMist`（7/30）：水粉纸底 `T 80.5–85.8 (C 6.5–17，避让 62°–128° 黄褐段)` → 夹层轨道 → `T 95.2–96.6` 同色或邻近纸卡（差 ≥ 6.2）；
-  - `tintedCanvas` / `deepTinted`（5/30）：中浅莫兰迪彩底 `T 75.6–84.2 (C 14–28)` → 夹层轨道 → `T 95.4–96.8` 浅染柔纸卡（差 ≥ 9.4）；
-  - `frostedGlass` / `vividGlass`（4/30）：`T 88–92.2 (C 14–24)` 雾彩玻璃页 → 夹层玻璃轨 → `T 98.2–99.3` 透白卡（差 ≥ 6.0）。
-- **莫兰迪 + 原彩混合 `accent` 与防三重叠灰**：浅色 `accent` 扩大避让浑浊黄褐区间（`55°–118°`），`gouacheEditorial` / 非彩底 `inkPaper` / `industrial` 使用 `C 28–46`（彩色纸面 `editorialPaper` 提至 `C 38–58 / T 39–46`），面板「柔和」档联动 `accent` 收敛至 `C 28–46`，`gouacheEditorial` 分类色彩度 `C 36–60`，9 分类色按原型并存（对应探针 `P21/P23.lightLadderViolations = 0`、`P21/P23.lightCardHslLMin ≥ 95`、`P27.lightCardToneMin ≥ 94.2`、`P27.lightGreyOvercastCount = 0`）。
+  - `recessedTinted` / `standard`（6/30，莫兰迪雾纸阶）：莫兰迪雾底 `T 83.2–87.8 (C 4–11.5)` → 夹层轨道 → `T 96.8–99.0` 柔白纸卡（差 ≥ 6.0）；
+  - `editorialPaper` / `softMist`（7/30）：水粉纸底 `T 80.5–85.8 (C 6.5–17，避让 62°–128° 黄褐段)` → 夹层轨道 → `T 96.7–99.1` 同色或邻近纸卡（差 ≥ 6.2）；
+  - `tintedCanvas` / `deepTinted`（5/30）：中浅莫兰迪彩底 `T 75.6–84.2 (C 14–28)` → 夹层轨道 → `T 96.8–99.0` 浅染柔纸卡（差 ≥ 9.4）；
+  - `frostedGlass` / `vividGlass`（4/30）：`T 88–92.2 (C 14–24)` 雾彩玻璃页 → 夹层玻璃轨 → `T 98.1–100` 透白卡（差 ≥ 6.0）。
+- **莫兰迪 + 原彩混合 `accent` 与防三重叠灰**：浅色 `accent` 扩大避让浑浊黄褐区间（`55°–118°`），`gouacheEditorial` / 非彩底 `inkPaper` / `industrial` 使用 `C 28–46`（彩色纸面 `editorialPaper` 提至 `C 38–58 / T 39–46`），面板「柔和」档联动 `accent` 收敛至 `C 28–46`，`gouacheEditorial` 分类色彩度 `C 36–60`，9 分类色按原型并存（对应探针 `P21/P23.lightLadderViolations = 0`、`P21/P23.lightCardHslLMin ≥ 98`、`P27.lightCardToneMin ≥ 96.0`、`P27.lightCardToneSpread ≥ 3.0`、`P27.lightGreyOvercastCount = 0`）。
 
 **深色结构层双阶梯方向与统一暗轨（`页底 vs 卡片` + `轨道 < 卡片`）**：
 - **经典抬升式（`页底 < 卡片`，`轨道 < 卡片`）**：页底 `T 0–13.5` → 卡片 `页底 + 4~10`（封顶 `≤ 18` 避开系统分割线 `#38383A ≈ T23`），同色相彩度微降（`100% → 88%`）；适用于 `highContrast` / `standard` / `softMist` / `deepTinted` 及对应 Roll 原型。
@@ -62,7 +62,7 @@
 - **全深色统一暗轨 / 策略组内格（`solveDarkTertiaryHex`）**：无论抬升式还是下沉式，`tertiaryGroupedBackground` 统一以卡片底色叠纯黑遮罩压暗 **`3.2–4.5` HCT Tone**（约合取色器 HSL `L` 降 3%–4%，卡片较亮时取偏高档、较暗时取偏低档）并硬保底 **`T ≥ 5.2`**（防策略组未选中内格塌成黑洞）。
 - 两者共守：页卡明度差 `≥ 3.5`、卡片 `≤ T 18`、卡片与轨道差 `2.2–5.5`、轨道 `≥ T 5.2`、二级灰字 `≥ 4.4:1`。
 
-**为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，因此 `T ≥ 95` 时的暖黄老化围栏仍严格生效（`yellowAgingCardCount = 0`），同时在守住 HSL `L ≥ 95%` 亮度的前提下保留冷石、微蓝、淡薰衣草等清透纸感浅卡。
+**为什么重要**：`background`（连接页全屏底）默认同步 `secondaryGroupedBackground`，因此 `T ≥ 95` 时的暖黄老化围栏仍严格生效（`yellowAgingCardCount = 0`），同时在守住 HSL `L ≥ 98%` 亮度的前提下保留冷石、微蓝、淡薰衣草等清透纸感浅卡。卡片不再靠降低亮度或明显染色制造层次，表面差异主要由页底与轨道承担。
 
 ## 四、一键配色的变异幅度与防撞脸结构
 

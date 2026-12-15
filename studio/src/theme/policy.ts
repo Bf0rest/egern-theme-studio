@@ -67,11 +67,11 @@ export const PALETTE_POLICY = {
       tone: [76, 86] as const,
       chroma: [14, 30] as const,
     },
-    /** 黑字界面莫兰迪纸感浅卡（水粉纸面/雾纸阶），硬守 HSL L ≥ 95%，T ≥ 95 时严格执行抗暖黄老化守卫 */
+    /** 黑字界面莫兰迪纸感浅卡（水粉纸面/雾纸阶），硬守 HSL L ≥ 98%；HCT T 约 96.0–99.2，T ≥ 95 时严格执行抗暖黄老化守卫 */
     lightEditorialCard: {
-      tone: [95.0, 97.2] as const,
+      tone: [96.0, 99.2] as const,
       chroma: [4, 16] as const,
-      minHslL: 95,
+      minHslL: 98,
       antiYellowToneFloor: 95,
     },
     /** 浅色主力雾纸底参考区 */

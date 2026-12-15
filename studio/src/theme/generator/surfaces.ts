@@ -87,7 +87,7 @@ export function formatLightCardHctHex(
 }
 
 /**
- * 黑字界面质感浅卡：保留纸感与微染冷暖区分，硬守 HSL L ≥ 95%；
+ * 黑字界面质感浅卡：保留纸感与微染冷暖区分，硬守 HSL L ≥ 98%；
  * 若落入 tone >= 95 且在暖黄/橄榄段（含量化后落入），强制回归抗泛黄老化守卫。
  */
 export function formatLightTintedCardHctHex(hue: number, chroma: number, tone: number): string {
@@ -171,7 +171,7 @@ export function solveLightGlassCardHex(lightPageHex: string, targetTone: number)
   const sr = Number.parseInt(solved.slice(1, 3), 16);
   const sg = Number.parseInt(solved.slice(3, 5), 16);
   const sb = Number.parseInt(solved.slice(5, 7), 16);
-  // 玻璃档允许保留一点染色，但同样以 RGB 通道差为准（>6 才中和），并保底 HSL L ≥ 95%
+  // 玻璃档允许保留一点染色，但同样以 RGB 通道差为准（>6 才中和），并保底 HSL L ≥ 98%
   let out =
     Math.max(sr, sg, sb) - Math.min(sr, sg, sb) > PALETTE_POLICY.lightCard.glassMaxRgbSpread
       ? formatSurfaceHctHex(hct.hue, 0, cleanTone)

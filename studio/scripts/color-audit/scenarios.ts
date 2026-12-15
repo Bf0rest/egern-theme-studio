@@ -543,7 +543,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   record(
     'S16',
     '浅色黑字界面：6 类表面建筑 + 4 套编排 + 无黑泥 + 页<轨<卡',
-    '覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 94.2 且 HSL L ≥ 95%、非原白页卡差 ≥ 5.5',
+    '覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 96.0 且 HSL L ≥ 98%、非原白页卡差 ≥ 5.5',
     {
       archetypeCount: archetypes.size,
       compositionCount: compositions.size,
@@ -560,8 +560,8 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       muddyShare <= 0.05 &&
       spanMedian <= 15 &&
       ladderViolations === 0 &&
-      minCardTone >= 94.2 &&
-      minCardHslL >= 95 &&
+      minCardTone >= 96.0 &&
+      minCardHslL >= 98 &&
       minPageCardGap >= 4.2 &&
       minTintedPageCardGap >= 5.5
       ? 'PASS'
@@ -592,7 +592,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   record(
     'S17',
     '全原型强制生成（指定原型入口）',
-    `指定 ${ROLL_MOODS.length} 套原型都能生成；浅色 页<轨<卡 0 违例；纸卡 HSL L ≥ 95`,
+    `指定 ${ROLL_MOODS.length} 套原型都能生成；浅色 页<轨<卡 0 违例；纸卡 HSL L ≥ 98`,
     {
       requested: ROLL_MOODS.length,
       distinctMoods,
@@ -600,7 +600,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       lightLadderViolations,
       minCardHslL,
     },
-    distinctMoods === ROLL_MOODS.length && forced.every((r: any) => r.moodId) && minWhiteIcon >= 2.2 && lightLadderViolations === 0 && minCardHslL >= 95 ? 'PASS' : 'FAIL',
+    distinctMoods === ROLL_MOODS.length && forced.every((r: any) => r.moodId) && minWhiteIcon >= 2.2 && lightLadderViolations === 0 && minCardHslL >= 98 ? 'PASS' : 'FAIL',
   );
 }
 

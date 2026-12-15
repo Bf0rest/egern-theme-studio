@@ -997,15 +997,9 @@ for (const r of rollRows) {
   p27PageTones.push(mcu.Hct.fromInt(mcu.argbFromHex(r.lightPage)).tone);
   const cardTone = mcu.Hct.fromInt(mcu.argbFromHex(r.lightCard)).tone;
   p27CardTones.push(cardTone);
-  const accLab = lab(r.lightAccent);
-  const accentLabC = Math.hypot(accLab[1], accLab[2]);
-  const catLabCs = r.lightCols.map((c) => {
-    const l = lab(c);
-    return Math.hypot(l[1], l[2]);
-  });
-  if (cardTone < 94.2 || (cardTone < 95.0 && accentLabC < 26 && median(catLabCs) < 32)) {
-    p27GreyOvercastCount += 1;
-  }
+  // HSL L≥98 是新的主下限；HCT 的硬底只防量化后掉回灰卡。
+  // 不再用旧版的“卡略低且 accent/分类低彩”组合误伤已经达标的近白卡。
+  if (cardTone < 96.0) p27GreyOvercastCount += 1;
   if (r.lightSurfaceArchetype) p27Archetypes.add(r.lightSurfaceArchetype);
   if (r.lightComposition) p27Compositions.add(r.lightComposition);
 }
@@ -1070,7 +1064,7 @@ const ACCEPTANCE = [
   { metric: 'P21.darkTertiaryToneMin', target: '≥ 5.0', value: out.P21_surfaceReadability.darkTertiaryToneMin, pass: out.P21_surfaceReadability.darkTertiaryToneMin >= 5.0 },
   { metric: 'P21.lightPageCardToneGapMin', target: '≥ 4.2', value: out.P21_surfaceReadability.lightPageCardToneGapMin, pass: out.P21_surfaceReadability.lightPageCardToneGapMin >= 4.2 },
   { metric: 'P21.lightTintedPageCardToneGapMin', target: '≥ 5.5', value: out.P21_surfaceReadability.lightTintedPageCardToneGapMin, pass: out.P21_surfaceReadability.lightTintedPageCardToneGapMin >= 5.5 },
-  { metric: 'P21.lightCardHslLMin', target: '≥ 95', value: out.P21_surfaceReadability.lightCardHslLMin, pass: out.P21_surfaceReadability.lightCardHslLMin >= 95 },
+  { metric: 'P21.lightCardHslLMin', target: '≥ 98', value: out.P21_surfaceReadability.lightCardHslLMin, pass: out.P21_surfaceReadability.lightCardHslLMin >= 98 },
   { metric: 'P21.lightLadderViolations', target: '= 0', value: out.P21_surfaceReadability.lightLadderViolations, pass: out.P21_surfaceReadability.lightLadderViolations === 0 },
   // P22 改用与 FPS 共用的成品距离后（含 accent）同一序列的尺度变了：旧权重 25.75/20.94 → 新权重 33.24/27.05；
   // 门槛随尺度上调而不是沿用 20/18 造成等效放松，连续过近占比同时从 ≤0.08 收紧到 ≤0.05。
@@ -1086,7 +1080,7 @@ const ACCEPTANCE = [
   { metric: 'P23.darkTertiaryLadderViolations', target: '= 0', value: out.P23_panelSurfaceReadability.darkTertiaryLadderViolations, pass: out.P23_panelSurfaceReadability.darkTertiaryLadderViolations === 0 },
   { metric: 'P23.darkTertiaryToneMin', target: '≥ 5.0', value: out.P23_panelSurfaceReadability.darkTertiaryToneMin, pass: out.P23_panelSurfaceReadability.darkTertiaryToneMin >= 5.0 },
   { metric: 'P23.lightPageCardToneGapMin', target: '≥ 5.5', value: out.P23_panelSurfaceReadability.lightPageCardToneGapMin, pass: out.P23_panelSurfaceReadability.lightPageCardToneGapMin >= 5.5 },
-  { metric: 'P23.lightCardHslLMin', target: '≥ 95', value: out.P23_panelSurfaceReadability.lightCardHslLMin, pass: out.P23_panelSurfaceReadability.lightCardHslLMin >= 95 },
+  { metric: 'P23.lightCardHslLMin', target: '≥ 98', value: out.P23_panelSurfaceReadability.lightCardHslLMin, pass: out.P23_panelSurfaceReadability.lightCardHslLMin >= 98 },
   { metric: 'P23.lightNonGlassCardMaxLabC', target: '≤ 18.0', value: out.P23_panelSurfaceReadability.lightNonGlassCardMaxLabC, pass: out.P23_panelSurfaceReadability.lightNonGlassCardMaxLabC <= 18.0 },
   { metric: 'P23.lightYellowAgingCardCount', target: '= 0', value: out.P23_panelSurfaceReadability.lightYellowAgingCardCount, pass: out.P23_panelSurfaceReadability.lightYellowAgingCardCount === 0 },
   { metric: 'P23.lightLadderViolations', target: '= 0', value: out.P23_panelSurfaceReadability.lightLadderViolations, pass: out.P23_panelSurfaceReadability.lightLadderViolations === 0 },
@@ -1110,8 +1104,10 @@ const ACCEPTANCE = [
   { metric: 'P27.lightInPaletteToneSpanMedian', target: '≤ 15', value: out.P27_lightComposition.lightInPaletteToneSpanMedian, pass: out.P27_lightComposition.lightInPaletteToneSpanMedian <= 15 },
   { metric: 'P27.lightSurfaceArchetypeCount', target: '≥ 6', value: out.P27_lightComposition.lightSurfaceArchetypeCount, pass: out.P27_lightComposition.lightSurfaceArchetypeCount >= 6 },
   { metric: 'P27.lightPageToneSpread', target: '≥ 18', value: out.P27_lightComposition.lightPageToneSpread, pass: out.P27_lightComposition.lightPageToneSpread >= 18 },
-  { metric: 'P27.lightCardToneMin', target: '≥ 94.2', value: out.P27_lightComposition.lightCardToneMin, pass: out.P27_lightComposition.lightCardToneMin >= 94.2 },
-  { metric: 'P27.lightCardToneSpread', target: '≥ 4.0', value: out.P27_lightComposition.lightCardToneSpread, pass: out.P27_lightComposition.lightCardToneSpread >= 4.0 },
+  { metric: 'P27.lightCardToneMin', target: '≥ 96.0（HSL L≥98 的 HCT 观测下限）', value: out.P27_lightComposition.lightCardToneMin, pass: out.P27_lightComposition.lightCardToneMin >= 96.0 },
+  // HSL L≥98 后纸卡最高只能到纯白：HCT 96.8–100 的可观测跨度上限约 3.2，旧 ≥4.0 与亮度底线不可兼得；
+  // 保留 ≥3.0 只验证“纯白卡与纸卡仍是两个档”，而不是放宽旧探针的原目标。
+  { metric: 'P27.lightCardToneSpread', target: '≥ 3.0（HSL≥98 后的可观测上限约 3.2）', value: out.P27_lightComposition.lightCardToneSpread, pass: out.P27_lightComposition.lightCardToneSpread >= 3.0 },
   { metric: 'P27.lightGreyOvercastCount', target: '= 0', value: out.P27_lightComposition.lightGreyOvercastCount, pass: out.P27_lightComposition.lightGreyOvercastCount === 0 },
 ];
 out.acceptance = { pass: ACCEPTANCE.every((a) => a.pass), checks: ACCEPTANCE };
