@@ -71,7 +71,7 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 改 `policy.ts` 或生成器任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
 当前 `acceptance` 共 **80 项**内置门槛（同时配合 `scenarios.mjs` 的 **17 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、深色统一暗轨阶梯与防黑洞保底（`darkTertiaryLadderViolations = 0`、`darkTertiaryToneMin ≥ 5.0`）、浅色卡片亮度底线（`lightCardHslLMin ≥ 95`）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径，以及 `P28` 成品闭环与 `P1.distinctMoods` 全原型覆盖。
 
-`--moods` 的默认值已改为 `ROLL_MOODS.length`（当前 39），P14/P21–P28 的长序列按 `10 × 原型数` 取样；`P22` 与 FPS 共用 `rollFingerprintModeDistance`，不再保留旧的 `0.65/0.35` 口径。
+`--moods` 的默认值已改为 `ROLL_MOODS.length`（当前 30），P14/P21–P28 的长序列按 `10 × 原型数` 取样；`P22` 与 FPS 共用 `rollFingerprintModeDistance`，不再保留旧的 `0.65/0.35` 口径。
 
 ## 口径陷阱：簇数 ≠ 离散度
 
