@@ -132,6 +132,15 @@ export const PALETTE_POLICY = {
     fpsLastRollMin: 16,
     /** FPS 全量兜底记忆窗口长度（无候选达标时按全量最远点兜底） */
     fpsHistorySize: 32,
+    /** 一键配色候选筛选与 P22 审计共用的“像不像”权重：分类色 + 表面 + accent */
+    visualDistance: {
+      categories: 0.55,
+      surfaces: 0.3,
+      accent: 0.15,
+      /** 双模：较弱的单态占 0.7 + 两态均值占 0.3；浅色单态距离 ×1.15 */
+      weakerModeShare: 0.7,
+      lightModeBoost: 1.15,
+    },
   },
 
   /** ΔE 去重护栏：相邻（策略条/饼图邻接）与全盘最小距离 */

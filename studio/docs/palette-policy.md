@@ -73,10 +73,12 @@
 | `semanticAnchorKeys` | red / green | **已停用**：roll 阶段不再有语义锚，红绿不绑死槽位 |
 | `fixedGroupRotation` | ±28° | curated 4 簇主题色组整体旋转，组内关系不变 |
 | `artistGroupRotation` | ±6° | 9 套艺术大师色盘整体旋转收紧至 ±6°（配合多组槽位排布），守住画作标志性色彩既视感 |
-| `fpsCandidateCount` / `fpsRecentWindow` / `fpsSatisficingDist` / `fpsLastRollMin` / `fpsHistorySize` | 8 / 6 / 17 / 16 / 32 | 短窗感知饱和最远点采样：8 候选内与近 6 轮最小距离 `≥ 17` 且与上轮 `≥ 16` 即入达标池均等随机抽选，未达标时按 32 轮全量最远点兜底，防止极端高彩原型垄断前排 |
+| `fpsCandidateCount` / `fpsRecentWindow` / `fpsSatisficingDist` / `fpsLastRollMin` / `fpsHistorySize` | 8 / 6 / 17 / 16 / 32 | 短窗感知饱和最远点采样：8 个候选**先跑完最终可读性求解与去重**，再用成品指纹判“近 6 轮最小距离 ≥ 17 且与上轮 ≥ 16”；达标池均等随机抽选，未达标时按 32 轮全量最远点兜底 |
+| `visualDistance` | `categories 0.55 / surfaces 0.30 / accent 0.15`；双模 `min(dark, light×1.15)×0.7 + 均值×0.3` | 一键配色筛选与 `P22` 审计共用的“像不像”函数；`P28` 用同一函数检查最终成品：非兜底轮次零违例（有候选达标却选了不达标成品 = 0） |
 | `panelChromaEnvelope` | 0.62–1.28 | 面板「换一批」用的更宽彩度包络（roll 侧仍用 0.78–1.12） |
 
 - **非彩虹结构替代全圆 9 色均分**：roll 引擎已扩展至 39 套原型，以 `duoAccent`（双极撞色）、`focalPop`（6+3 焦点跳色）、`analogousArc`（95–135° 有限弧）、`multiCluster`（240° 非均匀多簇 + 留白区）、`triadic` / `splitComplementary` / `tetradic` / `warmCool`、`chromaticMono`（全色相自由单色阶）、`curated`（4 簇世界观）及 9 套艺术大师特调色盘替代旧版 14 个全圆彩虹池。
+- **P22 与 FPS 同一把尺**：`P22` 不再单独用一套 `0.65/0.35` 的分类色/表面权重，而是和一键配色资格判定共用 `themeToRollFingerprint` / `rollFingerprintModeDistance`（无序 9 色 Chamfer + 页/卡 + `accent`）。`P28_finalRollGate` 在重置随机池后连续抽 10×原型数轮，要求非兜底轮次的成品全部达标；兜底只计数、不伪装成通过。
 - **黑字界面浅色独立架构（与深色彻底解耦）**：浅色 Roll 使用 6 类黑字表面建筑（`nativeWhite` / `crispPrint` / `tintedCanvas` / `editorialPaper` / `recessedTinted` / `frostedGlass`）、面板使用 5 类，配合 4 套浅色专属编排（`inkPaper` 纸墨留白、`daylightJewel` 清透原彩、`gouacheEditorial` 水粉莫兰迪、`risoDuoInk` 版画双墨），不再机械乘以深色彩度 `0.38` 或强压暗深色盘（对应探针 `P27_lightComposition` 与 `S16`）。
 
 ## 五、ΔE 去重护栏
@@ -125,8 +127,8 @@
 3. 反馈进来先归类：是"新规则"，还是"旧规则的值不对"？这几轮多数是后者。
 4. 验证三件套：
    ```bash
-   pnpm audit:color                                  # 78 项指标 + 验收表
-   node scripts/color-audit/scenarios.mjs           # 16 条场景回归
+   pnpm audit:color                                  # 80 项指标 + 验收表（默认覆盖全部 39 套原型）
+   node scripts/color-audit/scenarios.mjs           # 17 条场景回归
    node scripts/color-audit/snapshot.mjs --out after.json
    diff before.json after.json                       # 纯重构必须完全一致
    ```

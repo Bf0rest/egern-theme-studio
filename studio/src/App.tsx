@@ -33,6 +33,10 @@ import {
   type GeneratorControlsState,
 } from './components/GeneratorPanel';
 import { OnboardingTour } from './components/OnboardingTour';
+import {
+  MASTER_PREVIEW_MOODS,
+  MasterPreviewDock,
+} from './components/MasterPreviewDock';
 import { TopBar, type ResetScope } from './components/TopBar';
 import {
   AlertDialog,
@@ -102,11 +106,17 @@ import {
   withSyncedColor,
   applyCategoryUpdates,
 } from './theme/model';
-import type { GeneratedPalette, RollScope, SlotAnchors } from './theme/generator';
+import type {
+  GeneratedPalette,
+  RollScope,
+  RollThemeResult,
+  SlotAnchors,
+} from './theme/generator';
 import { inferSeedHex } from './theme/solverContext';
 import {
   resolveExportThemeName,
   rollFullThemeWithRecipe,
+  rollThemeForMood,
 } from './theme/generator';
 
 type RollMode = 'dual' | 'single';
@@ -279,6 +289,12 @@ export default function App() {
   const prevMobileSheetOpenRef = useRef(false);
   const [rollMode, setRollMode] = useState<RollMode>('single');
   const [mobileCustom, setMobileCustom] = useState(false);
+  const [masterPreviewIndex, setMasterPreviewIndex] = useState<number | null>(null);
+  const masterPreviewRestoreRef = useRef<{
+    snapshot: HistorySnapshot;
+    pastLength: number;
+    future: HistorySnapshot[];
+  } | null>(null);
   const [generatorControls, setGeneratorControls] =
     useState<GeneratorControlsByMode>(() => history.present.generatorControls);
   const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(
@@ -1042,7 +1058,7 @@ export default function App() {
     handleModeChange(mode === 'dark' ? 'light' : 'dark');
   }, [handleModeChange, mode]);
 
-  const handleRollFullTheme = useCallback(() => {
+  const buildRollInputs = useCallback(() => {
     const rollScope: RollScope = rollMode === 'dual' ? 'both' : mode;
     const nextBackgroundModes: BackgroundModes =
       rollScope === 'both'
@@ -1054,10 +1070,63 @@ export default function App() {
             ...backgroundModes,
             [rollScope]: 'secondaryGroupedBackground',
           };
-    const unlockedLocks = createPresetLocks(false);
-    const clearedSyncs = createPresetSyncs(false);
+    return {
+      rollScope,
+      nextBackgroundModes,
+      unlockedLocks: createPresetLocks(false),
+      clearedSyncs: createPresetSyncs(false),
+    };
+  }, [backgroundModes, mode, rollMode]);
+
+  const applyRollResult = useCallback(
+    (
+      result: RollThemeResult,
+      rollScope: RollScope,
+      nextBackgroundModes: BackgroundModes,
+      clearedSyncs: ThemeSyncs,
+    ) => {
+      const { theme: nextTheme, recipe, moodId } = result;
+      const rolledControls: GeneratorControlsState = {
+        ...createDefaultGeneratorControls(),
+        seedSource: recipe.seedSource,
+        customSeed: recipe.seedHex,
+        surfaceStyle: recipe.surfaceStyle,
+        paletteStrategy: recipe.paletteStrategy,
+        intensity: recipe.intensity,
+        // accent 与红绿锁默认归属用户手动开关
+        syncAccent: false,
+        lockRedSemantic: false,
+        lockGreenSemantic: false,
+        lightnessShift: 0,
+        chromaShift: 0,
+        variation: 0,
+      };
+      const nextControls: GeneratorControlsByMode =
+        rollScope === 'both'
+          ? { light: rolledControls, dark: rolledControls }
+          : { ...generatorControlsRef.current, [rollScope]: rolledControls };
+      const nextAnchors = recipe.slotAnchors ?? null;
+      lastRollAnchorsRef.current = nextAnchors;
+      lastRollMoodIdRef.current = moodId;
+      setLastRollMoodId(moodId);
+      generatorControlsRef.current = nextControls;
+      setGeneratorControls(nextControls);
+      commitSnapshot({
+        theme: nextTheme,
+        syncs: clearedSyncs,
+        backgroundModes: nextBackgroundModes,
+        generatorControls: nextControls,
+        lastRollMoodId: moodId,
+        slotAnchors: nextAnchors,
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const handleRollFullTheme = useCallback(() => {
+    const { rollScope, nextBackgroundModes, unlockedLocks, clearedSyncs } = buildRollInputs();
     setLocks(unlockedLocks);
-    const { theme: nextTheme, recipe, moodId } = rollFullThemeWithRecipe(
+    const result = rollFullThemeWithRecipe(
       theme,
       unlockedLocks,
       nextBackgroundModes,
@@ -1065,40 +1134,66 @@ export default function App() {
       mode,
       rollScope,
     );
-    const rolledControls: GeneratorControlsState = {
-      ...createDefaultGeneratorControls(),
-      seedSource: recipe.seedSource,
-      customSeed: recipe.seedHex,
-      surfaceStyle: recipe.surfaceStyle,
-      paletteStrategy: recipe.paletteStrategy,
-      intensity: recipe.intensity,
-      // accent 与红绿锁默认归属用户手动开关
-      syncAccent: false,
-      lockRedSemantic: false,
-      lockGreenSemantic: false,
-      lightnessShift: 0,
-      chromaShift: 0,
-      variation: 0,
+    applyRollResult(result, rollScope, nextBackgroundModes, clearedSyncs);
+  }, [applyRollResult, buildRollInputs, mode, theme]);
+
+  const applyMasterPreview = useCallback(
+    (index: number) => {
+      const option = MASTER_PREVIEW_MOODS[index];
+      if (!option) return;
+      const { rollScope, nextBackgroundModes, clearedSyncs } = buildRollInputs();
+      const result = rollThemeForMood(
+        option.id,
+        theme,
+        createPresetLocks(false),
+        nextBackgroundModes,
+        clearedSyncs,
+        mode,
+        rollScope,
+      );
+      applyRollResult(result, rollScope, nextBackgroundModes, clearedSyncs);
+      setMasterPreviewIndex(index);
+    },
+    [applyRollResult, buildRollInputs, mode, theme],
+  );
+
+  const handleOpenMasterPreview = useCallback(() => {
+    if (masterPreviewIndex !== null) return;
+    masterPreviewRestoreRef.current = {
+      snapshot: history.present,
+      pastLength: history.past.length,
+      future: history.future,
     };
-    const nextControls: GeneratorControlsByMode =
-      rollScope === 'both'
-        ? { light: rolledControls, dark: rolledControls }
-        : { ...generatorControlsRef.current, [rollScope]: rolledControls };
-    const nextAnchors = recipe.slotAnchors ?? null;
-    lastRollAnchorsRef.current = nextAnchors;
-    lastRollMoodIdRef.current = moodId;
-    setLastRollMoodId(moodId);
-    generatorControlsRef.current = nextControls;
-    setGeneratorControls(nextControls);
-    commitSnapshot({
-      theme: nextTheme,
-      syncs: clearedSyncs,
-      backgroundModes: nextBackgroundModes,
-      generatorControls: nextControls,
-      lastRollMoodId: moodId,
-      slotAnchors: nextAnchors,
-    });
-  }, [backgroundModes, commitSnapshot, mode, rollMode, theme]);
+    applyMasterPreview(0);
+  }, [applyMasterPreview, history.future, history.past.length, history.present, masterPreviewIndex]);
+
+  const handleStepMasterPreview = useCallback(
+    (delta: number) => {
+      if (masterPreviewIndex === null) return;
+      const count = MASTER_PREVIEW_MOODS.length;
+      applyMasterPreview(((masterPreviewIndex + delta) % count + count) % count);
+    },
+    [applyMasterPreview, masterPreviewIndex],
+  );
+
+  const handleCloseMasterPreview = useCallback(() => {
+    const saved = masterPreviewRestoreRef.current;
+    setMasterPreviewIndex(null);
+    masterPreviewRestoreRef.current = null;
+    if (!saved) return;
+    setPreviewOverride(null);
+    setPalettePreviewOverride(null);
+    generatorControlsRef.current = saved.snapshot.generatorControls;
+    setGeneratorControls(saved.snapshot.generatorControls);
+    lastRollMoodIdRef.current = saved.snapshot.lastRollMoodId;
+    setLastRollMoodId(saved.snapshot.lastRollMoodId);
+    lastRollAnchorsRef.current = saved.snapshot.slotAnchors;
+    setHistory((previous) => ({
+      present: saved.snapshot,
+      past: previous.past.slice(0, saved.pastLength),
+      future: saved.future,
+    }));
+  }, []);
 
   const rollModeHintText =
     rollMode === 'single'
@@ -1587,6 +1682,13 @@ export default function App() {
             </div>
           )}
         </main>
+
+        <MasterPreviewDock
+          index={masterPreviewIndex}
+          onOpen={handleOpenMasterPreview}
+          onStep={handleStepMasterPreview}
+          onClose={handleCloseMasterPreview}
+        />
 
         <Toaster
           theme="system"

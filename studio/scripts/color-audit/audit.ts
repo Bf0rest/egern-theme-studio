@@ -4,7 +4,7 @@
  * 目的：回答「为什么一键配色 roll 出来的方案，进配色器后能继续调整的空间很小」，
  * 并把结论量化成可回归的指标（见 ACCEPTANCE）。
  *
- * 运行：node scripts/color-audit/run.mjs [--seed 20261213] [--moods 30] [--variations 200]
+ * 运行：node scripts/color-audit/run.mjs [--seed 20261213] [--moods 全部原型] [--variations 200]
  * 输出：stdout 打完整 JSON；同时写 scripts/color-audit/report.json
  *
  * 口径：
@@ -22,7 +22,6 @@ const argOf = (name: string, fallback: number) => {
   return eq ? Number(eq.split('=')[1]) : fallback;
 };
 const SEED = argOf('seed', 20261213);
-const MOODS = argOf('moods', 30);
 const VARIATIONS = argOf('variations', 200);
 const CLUSTER_DE = argOf('clusterDe', 7);
 
@@ -33,10 +32,23 @@ Math.random = () => {
   return rngState / 4294967296;
 };
 
-const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe } = await import('../../src/theme/generator.ts');
+const {
+  generatePalette,
+  pickDistinctPanelVariation,
+  resetPanelRollHistory,
+  resetRollHistory,
+  rollFullThemeWithRecipe,
+  combineRollFingerprintDistances,
+  rollFingerprintModeDistance,
+  rollThemeForMood,
+  themeToRollFingerprint,
+} = await import('../../src/theme/generator.ts');
+const { ROLL_MOODS } = await import('../../src/theme/generator/moods/index.ts');
+const { PALETTE_POLICY } = await import('../../src/theme/policy.ts');
 const model = await import('../../src/theme/model.ts');
 const { hexToHsl } = await import('../../src/lib/color.ts');
 const { createPresetLocks, createPresetTheme, createPresetSyncs, CATEGORY_KEYS } = model as any;
+const MOODS = argOf('moods', ROLL_MOODS.length);
 
 // ToolsPage 8 个固定白图标键（yellow 不在 ToolsPage）。若源码改动请同步。
 const WHITE_ICON_KEYS = ['blue', 'green', 'orange', 'purple', 'red', 'cyan', 'indigo', 'teal'];
@@ -105,6 +117,7 @@ const tupleOf = (r: any) => JSON.stringify({ s: r.recipe.surfaceStyle, p: r.reci
 const counts = (xs: string[]) => xs.reduce((acc: any, x) => { acc[x] = (acc[x] ?? 0) + 1; return acc; }, {});
 out.P1_recipeCollapse = {
   distinctTuples: new Set(rolled.map(tupleOf)).size,
+  distinctMoods: new Set(rolled.map((r) => r.moodId)).size,
   strategy: counts(rolled.map((r) => r.recipe.paletteStrategy)),
   surface: counts(rolled.map((r) => r.recipe.surfaceStyle)),
   intensity: counts(rolled.map((r) => r.recipe.intensity)),
@@ -155,7 +168,7 @@ const EDITED_SURFACES = {
   background: { light: '#EFE6D8', dark: '#221E1A' },
   secondaryGroupedBackground: { light: '#FBF4EA', dark: '#2A2521' },
 };
-const p17 = rolled.slice(0, 30).map((r) => {
+const p17 = rolled.map((r) => {
   const edited = {
     ...r.theme,
     colors: { ...r.theme.colors, ...EDITED_SURFACES },
@@ -246,7 +259,7 @@ out.P19_panelScope = {
 
 // ---------- P18 无配方主题（导入）用自身 accent 当种子 ----------
 const sc = await import('../../src/theme/solverContext.ts');
-const p18 = rolled.slice(0, 30).map((r: any) => {
+const p18 = rolled.map((r: any) => {
   const seedHex = sc.inferSeedHex(r.theme.colors, 'dark');
   const accentHue = sc.hexHue(r.theme.colors.accent.dark);
   const seedHue = sc.hexHue(seedHex);
@@ -497,6 +510,8 @@ const chamferPaletteDE = (a: string[], b: string[]): number => {
 const BAGS = 10;
 const rollRows: Array<{
   mood: string;
+  fallback: boolean;
+  fingerprint: any;
   strategy: string;
   cols: string[];
   lightCols: string[];
@@ -522,7 +537,7 @@ const isYellowAgingCard = (hex: string): boolean => {
   const l = lab(hex);
   return h.tone >= 95 && h.hue >= 30 && h.hue <= 145 && Math.hypot(l[1], l[2]) > 2.5;
 };
-for (let i = 0; i < BAGS * 30; i++) {
+for (let i = 0; i < BAGS * MOODS; i++) {
   const r = rollFullThemeWithRecipe(
     createPresetTheme(), createPresetLocks(false),
     { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' },
@@ -535,6 +550,8 @@ for (let i = 0; i < BAGS * 30; i++) {
   const bgLab = lab(bgLight);
   rollRows.push({
     mood: r.moodId,
+    fallback: Boolean(r.fpsFallback),
+    fingerprint: themeToRollFingerprint(r.theme.colors),
     strategy: r.recipe.paletteStrategy,
     cols,
     lightCols,
@@ -673,7 +690,7 @@ out.P21_surfaceReadability = {
   lightLadderViolations,
 };
 
-// ---------- P22 人眼口径：无序色集 + 表面加权的短窗防撞脸 ----------
+// ---------- P22 人眼口径：与 FPS 共用同一个距离函数（无序 9 色 + 页/卡 + accent） ----------
 const darkWindowDists: number[] = [];
 const lightWindowDists: number[] = [];
 const darkConsecDists: number[] = [];
@@ -682,10 +699,8 @@ for (let i = 0; i < rollRows.length; i++) {
   const a = rollRows[i];
   for (let j = i + 1; j < Math.min(rollRows.length, i + 7); j++) {
     const b = rollRows[j];
-    const darkSurf = (dE(a.darkPage, b.darkPage) + dE(a.darkCard, b.darkCard)) / 2;
-    const lightSurf = (dE(a.lightPage, b.lightPage) + dE(a.lightCard, b.lightCard)) / 2;
-    const dDark = 0.65 * chamferPaletteDE(a.cols, b.cols) + 0.35 * darkSurf;
-    const dLight = 0.65 * chamferPaletteDE(a.lightCols, b.lightCols) + 0.35 * lightSurf;
+    const dDark = rollFingerprintModeDistance(a.fingerprint, b.fingerprint, 'dark');
+    const dLight = rollFingerprintModeDistance(a.fingerprint, b.fingerprint, 'light');
     darkWindowDists.push(dDark);
     lightWindowDists.push(dLight);
     if (j === i + 1) {
@@ -699,6 +714,61 @@ out.P22_humanEyeRollVariety = {
   lightShortWindowMedian: +median(lightWindowDists).toFixed(1),
   darkConsecutiveUnder14Share: +(darkConsecDists.filter((d) => d < 14).length / darkConsecDists.length).toFixed(3),
   consecutiveSameFamilyShare: +(consecSameFamily / darkConsecDists.length).toFixed(3),
+};
+
+// ---------- P28 成品闭环：资格判定与最终色必须用同一把尺 ----------
+resetRollHistory();
+const fpsFinalRows: Array<{ fp: any; fallback: boolean }> = [];
+for (let i = 0; i < BAGS * MOODS; i += 1) {
+  const r = rollFullThemeWithRecipe(
+    createPresetTheme(), createPresetLocks(false),
+    { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' },
+    createPresetSyncs(false), 'dark', 'both',
+  );
+  fpsFinalRows.push({
+    fp: themeToRollFingerprint(r.theme.colors),
+    fallback: Boolean(r.fpsFallback),
+  });
+}
+const fpsFinalLastDists: number[] = [];
+const fpsFinalRecentMins: number[] = [];
+let fpsFinalNonFallbackViolations = 0;
+let fpsFinalViolations = 0;
+let fpsFinalFallbackCount = fpsFinalRows.filter((r) => r.fallback).length;
+for (let i = 1; i < fpsFinalRows.length; i += 1) {
+  const cur = fpsFinalRows[i];
+  const prev = fpsFinalRows[i - 1];
+  let minDark = Infinity;
+  let minLight = Infinity;
+  for (let j = Math.max(0, i - PALETTE_POLICY.roll.fpsRecentWindow); j < i; j += 1) {
+    minDark = Math.min(minDark, rollFingerprintModeDistance(cur.fp, fpsFinalRows[j].fp, 'dark'));
+    minLight = Math.min(minLight, rollFingerprintModeDistance(cur.fp, fpsFinalRows[j].fp, 'light'));
+  }
+  const recentMin = combineRollFingerprintDistances(minDark, minLight, 'both');
+  const lastDist = combineRollFingerprintDistances(
+    rollFingerprintModeDistance(cur.fp, prev.fp, 'dark'),
+    rollFingerprintModeDistance(cur.fp, prev.fp, 'light'),
+    'both',
+  );
+  fpsFinalRecentMins.push(recentMin);
+  fpsFinalLastDists.push(lastDist);
+  const passes =
+    recentMin >= PALETTE_POLICY.roll.fpsSatisficingDist &&
+    lastDist >= PALETTE_POLICY.roll.fpsLastRollMin;
+  if (!passes) {
+    fpsFinalViolations += 1;
+    if (!cur.fallback) fpsFinalNonFallbackViolations += 1;
+  }
+}
+out.P28_finalRollGate = {
+  rolls: fpsFinalRows.length,
+  nonFallbackRolls: fpsFinalRows.length - fpsFinalFallbackCount,
+  fallbackCount: fpsFinalFallbackCount,
+  nonFallbackViolations: fpsFinalNonFallbackViolations,
+  allViolations: fpsFinalViolations,
+  finalLastMin: +Math.min(...fpsFinalLastDists).toFixed(1),
+  finalRecentMinP10: +[...fpsFinalRecentMins].sort((a, b) => a - b)[Math.floor((fpsFinalRecentMins.length - 1) * 0.1)].toFixed(1),
+  finalRecentMinP50: +median(fpsFinalRecentMins).toFixed(1),
 };
 
 // ---------- P23 面板结构层重推表面可视性与边界 ----------
@@ -955,6 +1025,7 @@ out.P27_lightComposition = {
 
 // ---------- 验收线（回归用） ----------
 const ACCEPTANCE = [
+  { metric: 'P1.distinctMoods', target: `= ${Math.min(MOODS, ROLL_MOODS.length)}（全原型覆盖）`, value: out.P1_recipeCollapse.distinctMoods, pass: out.P1_recipeCollapse.distinctMoods === Math.min(MOODS, ROLL_MOODS.length) },
   { metric: 'P20_panelSemantic.redChromaRatio.p90', target: '≤ 1.10', value: out.P20_panelSemanticAnchor.redChromaRatio.p90, pass: out.P20_panelSemanticAnchor.redChromaRatio.p90 <= 1.1 },
   { metric: 'P20_panelSemantic.redHue.p50', target: '2 – 14', value: out.P20_panelSemanticAnchor.redHue.p50, pass: out.P20_panelSemanticAnchor.redHue.p50 >= 2 && out.P20_panelSemanticAnchor.redHue.p50 <= 14 },
   { metric: 'P19.illegalAfterStrip', target: '= 0', value: p19Illegal.size, pass: p19Illegal.size === 0 },
@@ -1001,9 +1072,12 @@ const ACCEPTANCE = [
   { metric: 'P21.lightTintedPageCardToneGapMin', target: '≥ 5.5', value: out.P21_surfaceReadability.lightTintedPageCardToneGapMin, pass: out.P21_surfaceReadability.lightTintedPageCardToneGapMin >= 5.5 },
   { metric: 'P21.lightCardHslLMin', target: '≥ 95', value: out.P21_surfaceReadability.lightCardHslLMin, pass: out.P21_surfaceReadability.lightCardHslLMin >= 95 },
   { metric: 'P21.lightLadderViolations', target: '= 0', value: out.P21_surfaceReadability.lightLadderViolations, pass: out.P21_surfaceReadability.lightLadderViolations === 0 },
-  { metric: 'P22.darkShortWindowMedian', target: '≥ 20', value: out.P22_humanEyeRollVariety.darkShortWindowMedian, pass: out.P22_humanEyeRollVariety.darkShortWindowMedian >= 20 },
-  { metric: 'P22.lightShortWindowMedian', target: '≥ 18', value: out.P22_humanEyeRollVariety.lightShortWindowMedian, pass: out.P22_humanEyeRollVariety.lightShortWindowMedian >= 18 },
-  { metric: 'P22.darkConsecutiveUnder14Share', target: '≤ 0.08', value: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share, pass: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share <= 0.08 },
+  // P22 改用与 FPS 共用的成品距离后（含 accent）同一序列的尺度变了：旧权重 25.75/20.94 → 新权重 33.24/27.05；
+  // 门槛随尺度上调而不是沿用 20/18 造成等效放松，连续过近占比同时从 ≤0.08 收紧到 ≤0.05。
+  { metric: 'P22.darkShortWindowMedian', target: '≥ 28', value: out.P22_humanEyeRollVariety.darkShortWindowMedian, pass: out.P22_humanEyeRollVariety.darkShortWindowMedian >= 28 },
+  { metric: 'P22.lightShortWindowMedian', target: '≥ 23', value: out.P22_humanEyeRollVariety.lightShortWindowMedian, pass: out.P22_humanEyeRollVariety.lightShortWindowMedian >= 23 },
+  { metric: 'P22.darkConsecutiveUnder14Share', target: '≤ 0.05', value: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share, pass: out.P22_humanEyeRollVariety.darkConsecutiveUnder14Share <= 0.05 },
+  { metric: 'P28.nonFallbackFinalGateViolations', target: '= 0（成品闭环）', value: out.P28_finalRollGate.nonFallbackViolations, pass: out.P28_finalRollGate.nonFallbackViolations === 0 },
   { metric: 'P23.darkSecondaryLabelMin', target: '≥ 4.4', value: out.P23_panelSurfaceReadability.darkSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.darkSecondaryLabelMin >= 4.4 },
   { metric: 'P23.lightPageSecondaryLabelMin', target: '≥ 2.6', value: out.P23_panelSurfaceReadability.lightPageSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.lightPageSecondaryLabelMin >= 2.6 },
   { metric: 'P23.lightCardSecondaryLabelMin', target: '≥ 2.9', value: out.P23_panelSurfaceReadability.lightCardSecondaryLabelMin, pass: out.P23_panelSurfaceReadability.lightCardSecondaryLabelMin >= 2.9 },

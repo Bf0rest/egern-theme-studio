@@ -127,6 +127,8 @@ export interface RollThemeResult {
   moodId: string;
   lightSurfaceArchetype?: LightSurfaceArchetype;
   lightComposition?: LightCompositionStyle;
+  /** 仅审计/诊断用：本轮没有候选达到最终成品门槛，走了历史兜底 */
+  fpsFallback?: boolean;
 }
 
 export type AdoptableSemanticKey = 'red' | 'green';

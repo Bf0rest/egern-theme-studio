@@ -31,7 +31,8 @@ const model = await import('../../src/theme/model.ts');
 const { hexToHsl } = await import('../../src/lib/color.ts');
 const solve = await import('../../src/theme/solverContext.ts');
 const mcu = await import('@material/material-color-utilities');
-const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe, stripStructure, surfaceFingerprint } = gen as any;
+const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe, rollThemeForMood, stripStructure, surfaceFingerprint } = gen as any;
+const { ROLL_MOODS } = await import('../../src/theme/generator/moods/index.ts');
 const { createPresetLocks, createPresetTheme, createPresetSyncs, CATEGORY_KEYS } = model as any;
 
 // ---------- 色彩数学 ----------
@@ -565,6 +566,41 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
       minTintedPageCardGap >= 5.5
       ? 'PASS'
       : 'FAIL',
+  );
+}
+
+// ---------- S17 大师预览/全原型：指定原型生成不依赖随机抽中 ----------
+{
+  const presetTheme = createPresetTheme();
+  const bg = { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' };
+  const forced = ROLL_MOODS.map((mood: any) =>
+    rollThemeForMood(mood.id, presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both'),
+  );
+  const distinctMoods = new Set(forced.map((r: any) => r.moodId)).size;
+  let minWhiteIcon = Infinity;
+  let lightLadderViolations = 0;
+  let minCardHslL = Infinity;
+  for (const r of forced) {
+    minWhiteIcon = Math.min(minWhiteIcon, worstWhiteIcon(r.theme.colors));
+    const pageTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.groupedBackground.light))).tone;
+    const tertTone = mcu.Hct.fromInt(mcu.argbFromHex(String(r.theme.colors.tertiaryGroupedBackground.light))).tone;
+    const cardHex = String(r.theme.colors.secondaryGroupedBackground.light);
+    const cardTone = mcu.Hct.fromInt(mcu.argbFromHex(cardHex)).tone;
+    if (!(pageTone < tertTone && tertTone < cardTone)) lightLadderViolations += 1;
+    minCardHslL = Math.min(minCardHslL, hexToHsl(cardHex).l);
+  }
+  record(
+    'S17',
+    '全原型强制生成（大师预览入口）',
+    `指定 ${ROLL_MOODS.length} 套原型都能生成；浅色 页<轨<卡 0 违例；纸卡 HSL L ≥ 95`,
+    {
+      requested: ROLL_MOODS.length,
+      distinctMoods,
+      minWhiteIcon: +minWhiteIcon.toFixed(2),
+      lightLadderViolations,
+      minCardHslL,
+    },
+    distinctMoods === ROLL_MOODS.length && forced.every((r: any) => r.moodId) && minWhiteIcon >= 2.2 && lightLadderViolations === 0 && minCardHslL >= 95 ? 'PASS' : 'FAIL',
   );
 }
 

@@ -9,7 +9,12 @@ import { contrastRatio } from '../../lib/color';
 import type { CategoryKey, Mode, ThemeState } from '../model';
 import { CATEGORY_KEYS, normalizeHex } from '../model';
 import { PALETTE_POLICY } from '../policy';
-import type { AdoptableSemanticKey, PaletteStrategy, SurfaceContext } from './types';
+import type {
+  AdoptableSemanticKey,
+  PaletteStrategy,
+  RollScope,
+  SurfaceContext,
+} from './types';
 import {
   DNS_PIE_PAIRS,
   NATIVE_ADOPT_BANDS,
@@ -1240,3 +1245,78 @@ export function chamferLab(
   return sum / Math.max(1, A.length + B.length);
 }
 
+/**
+ * 一张盘的无序感知指纹：9 分类色 + 页/卡 + accent。
+ * 一键配色的候选筛选与离线审计共用这几个函数，避免“优化用的尺”和“验收用的尺”不是同一把。
+ */
+export interface RollVisualFingerprint {
+  darkPage: [number, number, number];
+  darkCard: [number, number, number];
+  darkAccent: [number, number, number];
+  darkCats: ReadonlyArray<[number, number, number]>;
+  lightPage: [number, number, number];
+  lightCard: [number, number, number];
+  lightAccent: [number, number, number];
+  lightCats: ReadonlyArray<[number, number, number]>;
+}
+
+export function themeToRollFingerprint(colors: ThemeState['colors']): RollVisualFingerprint {
+  return {
+    darkPage: hexToLab(String(colors.groupedBackground.dark ?? '#000000')),
+    darkCard: hexToLab(String(colors.secondaryGroupedBackground.dark ?? '#1C1C1E')),
+    darkAccent: hexToLab(String(colors.accent.dark ?? '#5956EB')),
+    darkCats: CATEGORY_KEYS.map((k) => hexToLab(String(colors[k].dark ?? '#5956EB'))),
+    lightPage: hexToLab(String(colors.groupedBackground.light ?? '#F2F2F7')),
+    lightCard: hexToLab(String(colors.secondaryGroupedBackground.light ?? '#FFFFFF')),
+    lightAccent: hexToLab(String(colors.accent.light ?? '#5956EB')),
+    lightCats: CATEGORY_KEYS.map((k) => hexToLab(String(colors[k].light ?? '#5956EB'))),
+  };
+}
+
+export function rollFingerprintModeDistance(
+  a: RollVisualFingerprint,
+  b: RollVisualFingerprint,
+  mode: Mode,
+): number {
+  const weights = PALETTE_POLICY.roll.visualDistance;
+  if (mode === 'dark') {
+    const surf = (labDist(a.darkPage, b.darkPage) + labDist(a.darkCard, b.darkCard)) / 2;
+    const acc = labDist(a.darkAccent, b.darkAccent);
+    return (
+      weights.categories * chamferLab(a.darkCats, b.darkCats) +
+      weights.surfaces * surf +
+      weights.accent * acc
+    );
+  }
+  const surf = (labDist(a.lightPage, b.lightPage) + labDist(a.lightCard, b.lightCard)) / 2;
+  const acc = labDist(a.lightAccent, b.lightAccent);
+  return (
+    weights.categories * chamferLab(a.lightCats, b.lightCats) +
+    weights.surfaces * surf +
+    weights.accent * acc
+  );
+}
+
+export function combineRollFingerprintDistances(
+  darkDistance: number,
+  lightDistance: number,
+  rollScope: RollScope,
+): number {
+  if (rollScope === 'dark') return darkDistance;
+  if (rollScope === 'light') return lightDistance;
+  const weights = PALETTE_POLICY.roll.visualDistance;
+  const weaker = Math.min(darkDistance, lightDistance * weights.lightModeBoost);
+  return weaker * weights.weakerModeShare + ((darkDistance + lightDistance) / 2) * (1 - weights.weakerModeShare);
+}
+
+export function rollFingerprintDistance(
+  a: RollVisualFingerprint,
+  b: RollVisualFingerprint,
+  rollScope: RollScope,
+): number {
+  return combineRollFingerprintDistances(
+    rollFingerprintModeDistance(a, b, 'dark'),
+    rollFingerprintModeDistance(a, b, 'light'),
+    rollScope,
+  );
+}

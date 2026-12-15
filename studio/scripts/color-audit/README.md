@@ -8,7 +8,7 @@
 ```bash
 # 在 studio 目录
 pnpm audit:color                       # 等价 node scripts/color-audit/run.mjs
-node scripts/color-audit/run.mjs --seed 42 --moods 30 --variations 200
+node scripts/color-audit/run.mjs --seed 42 --moods 39 --variations 200
 node scripts/color-audit/run.mjs --report out/color-report.json
 ```
 
@@ -21,7 +21,7 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 
 | 探针 | 含义 |
 |---|---|
-| P1 | 30 套原型回写成生成器配方后的元组数（策略/结构层/浓淡/语义锁） |
+| P1 | 全部原型回写成生成器配方后的元组数（策略/结构层/浓淡/语义锁）与抽中的去重原型数；默认覆盖 39 套 |
 | P2 | roll 结果 vs 配色器首帧（variation=0）的逐键平均 ΔE76 —— 首帧保真度 |
 | P3 | 不同原型进配色器后收敛成同一张脸的簇数（阈值 ΔE<6） |
 | P4 | 语义法则下主色相转满 360° 的平均 ΔE —— 种子敏感度 |
@@ -38,8 +38,9 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 | P23–P24 | 面板 5 档结构层重推可读性、页卡明度差，以及非语义算法 ±15 明度偏移护栏 |
 | P25–P26 | `roll-v2` 配方与质感对齐度（0 回退 `semantic`），以及面板「换一批」最远点采样连点差异 |
 | P27 | 黑字界面（浅色）表面建筑覆盖度、明度均值/跨度统一性与去暗泥率（`T < 32`） |
+| P28 | 一键配色成品闭环：重置随机池后连续抽 10×原型数轮，用与 FPS 相同的“无序 9 色 + 表面 + accent”距离校验成品；非兜底轮次零违例 |
 
-## 基线（2026-12-13，seed 20261213，30 原型 × 200 次）
+## 历史基线（2026-12-13，旧版记录；当前结果以运行输出为准）
 
 | 指标 | 实测 | 目标 | 状态 |
 |---|---|---|---|
@@ -68,7 +69,9 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 ## 回归用法
 
 改 `policy.ts` 或生成器任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
-当前 `acceptance` 共 **78 项**内置门槛（同时配合 `scenarios.mjs` 的 **16 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、深色统一暗轨阶梯与防黑洞保底（`darkTertiaryLadderViolations = 0`、`darkTertiaryToneMin ≥ 5.0`）、浅色卡片亮度底线（`lightCardHslLMin ≥ 95`）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径。
+当前 `acceptance` 共 **80 项**内置门槛（同时配合 `scenarios.mjs` 的 **17 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、深色统一暗轨阶梯与防黑洞保底（`darkTertiaryLadderViolations = 0`、`darkTertiaryToneMin ≥ 5.0`）、浅色卡片亮度底线（`lightCardHslLMin ≥ 95`）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径，以及 `P28` 成品闭环与 `P1.distinctMoods` 全原型覆盖。
+
+`--moods` 的默认值已改为 `ROLL_MOODS.length`（当前 39），P14/P21–P28 的长序列按 `10 × 原型数` 取样；`P22` 与 FPS 共用 `rollFingerprintModeDistance`，不再保留旧的 `0.65/0.35` 口径。
 
 ## 口径陷阱：簇数 ≠ 离散度
 
@@ -87,4 +90,4 @@ P5 / P10 / P14 最初都用"按 ΔE<阈值做并查集"数簇，结果是**传�
 ## 注意
 
 - 白图标键列表（8 个，`yellow` 不在 ToolsPage）在本文件里是**手抄副本**，源码改动需同步。
-- 审计只调用导出的 `generatePalette` / `pickDistinctPanelVariation` / `rollFullThemeWithRecipe`，不改源码；UI「换一批」现固定使用 `preserveSurfaces: true`、`syncAccent: false`（由外层 `stripStructure` 兜底），审计脚本中各探针按测试契约显式传入对应开关。
+- 审计只调用导出的 `generatePalette` / `pickDistinctPanelVariation` / `rollFullThemeWithRecipe` / `rollThemeForMood`（新增强制原型入口，供预览与全原型回归）及共用距离函数，不改源码；UI「换一批」现固定使用 `preserveSurfaces: true`、`syncAccent: false`（由外层 `stripStructure` 兜底），审计脚本中各探针按测试契约显式传入对应开关。

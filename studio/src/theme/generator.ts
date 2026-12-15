@@ -17,13 +17,22 @@ export type {
   ThemeRecipeSnapshot,
 } from './generator/types';
 export { stripStructure } from './generator/types';
-export { surfaceFingerprint } from './generator/colorMath';
+export {
+  combineRollFingerprintDistances,
+  rollFingerprintDistance,
+  rollFingerprintModeDistance,
+  surfaceFingerprint,
+  themeToRollFingerprint,
+  type RollVisualFingerprint,
+} from './generator/colorMath';
 export {
   generatePalette,
   pickDistinctPanelVariation,
   resetPanelRollHistory,
 } from './generator/panelEngine';
 export {
+  resetRollHistory,
   resolveExportThemeName,
   rollFullThemeWithRecipe,
+  rollThemeForMood,
 } from './generator/rollEngine';

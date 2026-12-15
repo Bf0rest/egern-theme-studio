@@ -65,27 +65,27 @@ import {
 } from './paletteSpecs';
 import {
   CARD_MIN_RATIO_DARK,
-  chamferLab,
   clamp,
+  combineRollFingerprintDistances,
   deflectHueBand,
   enforcePaletteDistinctness,
   formatCategoryHexForHierarchy,
   formatHctHex,
   formatSurfaceHctHex,
-  hexToLab,
   hueDistance,
   ICON_MIN_RATIO,
-  labDist,
   normalizeHue,
   pickToneSubWindow,
   randomRange,
-  remapTone,
+  rollFingerprintModeDistance,
   safeArgb,
   safeDarker,
   samplePolineAnchors,
   solveDarkAccentHex,
   solveLightAccentHex,
   surfaceFingerprint,
+  themeToRollFingerprint,
+  type RollVisualFingerprint,
 } from './colorMath';
 import {
   buildLightSurfacesForArchetype,
@@ -171,34 +171,7 @@ function recordCooldownMood(picked: RollMoodProfile): void {
   if (recentSurfaceModes.length > 2) recentSurfaceModes.shift();
 }
 
-interface RollVisualFingerprint {
-  darkPage: [number, number, number];
-  darkCard: [number, number, number];
-  darkAccent: [number, number, number];
-  darkCats: ReadonlyArray<[number, number, number]>;
-  lightPage: [number, number, number];
-  lightCard: [number, number, number];
-  lightAccent: [number, number, number];
-  lightCats: ReadonlyArray<[number, number, number]>;
-}
-
 const recentRollFingerprints: RollVisualFingerprint[] = [];
-
-
-function fingerprintModeDistance(
-  a: RollVisualFingerprint,
-  b: RollVisualFingerprint,
-  mode: Mode,
-): number {
-  if (mode === 'dark') {
-    const surf = (labDist(a.darkPage, b.darkPage) + labDist(a.darkCard, b.darkCard)) / 2;
-    const acc = labDist(a.darkAccent, b.darkAccent);
-    return 0.55 * chamferLab(a.darkCats, b.darkCats) + 0.3 * surf + 0.15 * acc;
-  }
-  const surf = (labDist(a.lightPage, b.lightPage) + labDist(a.lightCard, b.lightCard)) / 2;
-  const acc = labDist(a.lightAccent, b.lightAccent);
-  return 0.55 * chamferLab(a.lightCats, b.lightCats) + 0.3 * surf + 0.15 * acc;
-}
 
 function scoreFingerprintAgainstHistory(
   fp: RollVisualFingerprint,
@@ -212,14 +185,12 @@ function scoreFingerprintAgainstHistory(
     const prev = recentRollFingerprints[i];
     // 近 8 轮权重略高，避免刚看过的配色很快回来
     const recencyWeight = n - i <= 8 ? 0.85 : 1.0;
-    const dDark = fingerprintModeDistance(fp, prev, 'dark') * recencyWeight;
-    const dLight = fingerprintModeDistance(fp, prev, 'light') * recencyWeight;
+    const dDark = rollFingerprintModeDistance(fp, prev, 'dark') * recencyWeight;
+    const dLight = rollFingerprintModeDistance(fp, prev, 'light') * recencyWeight;
     if (dDark < minDark) minDark = dDark;
     if (dLight < minLight) minLight = dLight;
   }
-  if (rollScope === 'dark') return minDark;
-  if (rollScope === 'light') return minLight;
-  return Math.min(minDark, minLight * 1.15) * 0.7 + ((minDark + minLight) / 2) * 0.3;
+  return combineRollFingerprintDistances(minDark, minLight, rollScope);
 }
 
 function scoreFingerprintAgainstRecent(
@@ -236,8 +207,8 @@ function scoreFingerprintAgainstRecent(
   let lastLight = Infinity;
   for (let i = start; i < n; i += 1) {
     const prev = recentRollFingerprints[i];
-    const dDark = fingerprintModeDistance(fp, prev, 'dark');
-    const dLight = fingerprintModeDistance(fp, prev, 'light');
+    const dDark = rollFingerprintModeDistance(fp, prev, 'dark');
+    const dLight = rollFingerprintModeDistance(fp, prev, 'light');
     if (dDark < minDark) minDark = dDark;
     if (dLight < minLight) minLight = dLight;
     if (i === n - 1) {
@@ -245,15 +216,9 @@ function scoreFingerprintAgainstRecent(
       lastLight = dLight;
     }
   }
-  const combine = (d: number, l: number) =>
-    rollScope === 'dark'
-      ? d
-      : rollScope === 'light'
-        ? l
-        : Math.min(d, l * 1.15) * 0.7 + ((d + l) / 2) * 0.3;
   return {
-    recentMin: combine(minDark, minLight),
-    lastDist: combine(lastDark, lastLight),
+    recentMin: combineRollFingerprintDistances(minDark, minLight, rollScope),
+    lastDist: combineRollFingerprintDistances(lastDark, lastLight, rollScope),
   };
 }
 
@@ -264,17 +229,15 @@ function recordRollFingerprint(fp: RollVisualFingerprint): void {
   }
 }
 
-function themeToRollFingerprint(colors: ThemeState['colors']): RollVisualFingerprint {
-  return {
-    darkPage: hexToLab(String(colors.groupedBackground.dark ?? '#000000')),
-    darkCard: hexToLab(String(colors.secondaryGroupedBackground.dark ?? '#1C1C1E')),
-    darkAccent: hexToLab(String(colors.accent.dark ?? '#5956EB')),
-    darkCats: CATEGORY_KEYS.map((k) => hexToLab(String(colors[k].dark ?? '#5956EB'))),
-    lightPage: hexToLab(String(colors.groupedBackground.light ?? '#F2F2F7')),
-    lightCard: hexToLab(String(colors.secondaryGroupedBackground.light ?? '#FFFFFF')),
-    lightAccent: hexToLab(String(colors.accent.light ?? '#5956EB')),
-    lightCats: CATEGORY_KEYS.map((k) => hexToLab(String(colors[k].light ?? '#5956EB'))),
-  };
+/** 清空一键配色的随机池与 FPS 记忆；只供离线审计/场景回归构造连续序列。 */
+export function resetRollHistory(): void {
+  moodBag = [];
+  lastMoodId = null;
+  recentVisualFamilies.length = 0;
+  recentSurfaceModes.length = 0;
+  recentSeedHues.length = 0;
+  recentRollNames.length = 0;
+  recentRollFingerprints.length = 0;
 }
 
 function recordSeedHue(hue: number): number {
@@ -693,7 +656,6 @@ interface RollBlueprint {
   lightAccentTone: number;
   darkSubWindow: { lo: number; hi: number } | null;
   lightSubWindow: { lo: number; hi: number } | null;
-  fingerprint: RollVisualFingerprint;
 }
 
 function buildRollBlueprint(
@@ -1296,43 +1258,6 @@ function buildRollBlueprint(
   const darkSubWindow = pickToneSubWindow(darkSurfaces, 'dark', true, tier.darkToneAnchor);
   const lightSubWindow = pickToneSubWindow(lightSurfaces, 'light', false, tier.lightToneAnchor);
 
-  const fastDarkCats: [number, number, number][] = [];
-  const fastLightCats: [number, number, number][] = [];
-  for (const key of CATEGORY_KEYS) {
-    if (lockedKeys.has(key)) {
-      fastDarkCats.push(hexToLab(darkWorking[key]));
-      fastLightCats.push(hexToLab(lightWorking[key]));
-      continue;
-    }
-    const cand = rawCandidates[key]!;
-    const dt = remapTone(clamp(cand.darkBaseTone, 55, 61.5), 'dark', darkSubWindow);
-    const lt = remapTone(clamp(cand.lightBaseTone, 36, 58), 'light', lightSubWindow);
-    fastDarkCats.push(hexToLab(formatHctHex(cand.targetHue, cand.catChroma, dt)));
-    fastLightCats.push(hexToLab(formatHctHex(cand.lightTargetHue, cand.lightCatChroma, lt)));
-  }
-
-  const fastDarkAcc = formatHctHex(
-    deflectHueBand(accentHue, 89, 112, 70, 134),
-    accentChroma,
-    darkAccentTargetTone,
-  );
-  const fastLightAcc = formatHctHex(
-    deflectHueBand(accentHue, 55, 118, 34, 142),
-    lightAccentChroma,
-    lightAccentTone,
-  );
-
-  const fingerprint: RollVisualFingerprint = {
-    darkPage: hexToLab(darkPageHex),
-    darkCard: hexToLab(darkCardHex),
-    darkAccent: hexToLab(fastDarkAcc),
-    darkCats: fastDarkCats,
-    lightPage: hexToLab(lightPageHex),
-    lightCard: hexToLab(lightCardHex),
-    lightAccent: hexToLab(fastLightAcc),
-    lightCats: fastLightCats,
-  };
-
   return {
     mood,
     tier,
@@ -1359,81 +1284,28 @@ function buildRollBlueprint(
     lightAccentTone,
     darkSubWindow,
     lightSubWindow,
-    fingerprint,
   };
 }
 
+interface FinalizedRollBlueprint {
+  colors: ThemeState['colors'];
+  fingerprint: RollVisualFingerprint;
+}
+
 /**
- * Pool 1（「懒人配置」一键配色）：
- * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
- * using satisficing perceptual farthest-point sampling across 39 boundary-compliant archetypes.
+ * 对一个候选蓝图执行最终可读性求解、相邻色去重与作用域合并。
+ * FPS 的资格判定必须用这里输出的最终 fingerprint，而不是定型前的估计值。
  */
-export function rollFullThemeWithRecipe(
+function finalizeRollBlueprint(
+  blueprint: RollBlueprint,
   theme: ThemeState,
-  locks: ThemeLocks,
-  backgroundModes: BackgroundModes,
-  syncs?: ThemeSyncs,
-  activeMode?: Mode,
-  rollScope: RollScope = 'both',
-): RollThemeResult {
-  const eligibleIndices = getEligibleMoodIndices();
-  const candidateCount =
-    recentRollFingerprints.length === 0
-      ? 1
-      : Math.min(eligibleIndices.length, PALETTE_POLICY.roll.fpsCandidateCount);
-  const startOffset = Math.floor(Math.random() * eligibleIndices.length);
-
-  interface FpsCandidate {
-    bagIdx: number;
-    bp: RollBlueprint;
-    score: number;
-    recentMin: number;
-    lastDist: number;
-  }
-  const candidates: FpsCandidate[] = [];
-  let bestCandidate: FpsCandidate | null = null;
-
-  for (let c = 0; c < candidateCount; c += 1) {
-    const bagIdx = eligibleIndices[(startOffset + c) % eligibleIndices.length];
-    const mood = moodBag[bagIdx] ?? ROLL_MOODS[0];
-    const bp = buildRollBlueprint(mood, theme, locks, backgroundModes);
-    let score = scoreFingerprintAgainstHistory(bp.fingerprint, rollScope);
-    if (Number.isFinite(score)) {
-      if (!recentVisualFamilies.includes(mood.visualFamily)) score += 2.5;
-      if (!recentSurfaceModes.includes(mood.surfaceMode)) score += 1.5;
-    }
-    const { recentMin, lastDist } = scoreFingerprintAgainstRecent(
-      bp.fingerprint,
-      rollScope,
-      PALETTE_POLICY.roll.fpsRecentWindow,
-    );
-    const entry: FpsCandidate = { bagIdx, bp, score, recentMin, lastDist };
-    candidates.push(entry);
-    if (!bestCandidate || score > bestCandidate.score) {
-      bestCandidate = entry;
-    }
-  }
-
-  const qualified = candidates.filter(
-    (item) =>
-      item.recentMin >= PALETTE_POLICY.roll.fpsSatisficingDist &&
-      item.lastDist >= PALETTE_POLICY.roll.fpsLastRollMin,
-  );
-  const picked =
-    qualified.length > 0
-      ? qualified[Math.floor(Math.random() * qualified.length)]
-      : bestCandidate!;
-  const bestIdxInBag = picked.bagIdx;
-  const chosen = picked.bp;
-  moodBag.splice(bestIdxInBag, 1);
-  recordCooldownMood(chosen.mood);
-  recordSeedHue(chosen.seedHue);
-
+  syncs: ThemeSyncs | undefined,
+  activeMode: Mode | undefined,
+  rollScope: RollScope,
+): FinalizedRollBlueprint {
   const {
     mood,
-    lightSurfaceArchetype,
     lightComposition,
-    seedHue,
     darkPageHex,
     darkCardHex,
     lightPageHex,
@@ -1452,7 +1324,7 @@ export function rollFullThemeWithRecipe(
     lightAccentTone,
     darkSubWindow,
     lightSubWindow,
-  } = chosen;
+  } = blueprint;
   const adoptedKeys = new Set<AdoptableSemanticKey>();
 
   const solvedLightAccent = solveLightAccentHex(
@@ -1604,17 +1476,88 @@ export function rollFullThemeWithRecipe(
         })()
       : nextColors;
 
-  recordRollFingerprint(themeToRollFingerprint(finalColors));
+  return { colors: finalColors, fingerprint: themeToRollFingerprint(finalColors) };
+}
+
+/**
+ * Pool 1（「懒人配置」一键配色）：
+ * Generates a cohesive, multi-layer hierarchy-aware 15-key Egern theme in one tap
+ * using satisficing perceptual farthest-point sampling across 39 boundary-compliant archetypes.
+ */
+export function rollFullThemeWithRecipe(
+  theme: ThemeState,
+  locks: ThemeLocks,
+  backgroundModes: BackgroundModes,
+  syncs?: ThemeSyncs,
+  activeMode?: Mode,
+  rollScope: RollScope = 'both',
+): RollThemeResult {
+  const eligibleIndices = getEligibleMoodIndices();
+  const candidateCount =
+    recentRollFingerprints.length === 0
+      ? 1
+      : Math.min(eligibleIndices.length, PALETTE_POLICY.roll.fpsCandidateCount);
+  const startOffset = Math.floor(Math.random() * eligibleIndices.length);
+
+  interface FpsCandidate {
+    bagIdx: number;
+    bp: RollBlueprint;
+    finalized: FinalizedRollBlueprint;
+    score: number;
+    recentMin: number;
+    lastDist: number;
+  }
+  const candidates: FpsCandidate[] = [];
+  let bestCandidate: FpsCandidate | null = null;
+
+  for (let c = 0; c < candidateCount; c += 1) {
+    const bagIdx = eligibleIndices[(startOffset + c) % eligibleIndices.length];
+    const mood = moodBag[bagIdx] ?? ROLL_MOODS[0];
+    const bp = buildRollBlueprint(mood, theme, locks, backgroundModes);
+    const finalized = finalizeRollBlueprint(bp, theme, syncs, activeMode, rollScope);
+    let score = scoreFingerprintAgainstHistory(finalized.fingerprint, rollScope);
+    if (Number.isFinite(score)) {
+      if (!recentVisualFamilies.includes(mood.visualFamily)) score += 2.5;
+      if (!recentSurfaceModes.includes(mood.surfaceMode)) score += 1.5;
+    }
+    const { recentMin, lastDist } = scoreFingerprintAgainstRecent(
+      finalized.fingerprint,
+      rollScope,
+      PALETTE_POLICY.roll.fpsRecentWindow,
+    );
+    const entry: FpsCandidate = { bagIdx, bp, finalized, score, recentMin, lastDist };
+    candidates.push(entry);
+    if (!bestCandidate || score > bestCandidate.score) {
+      bestCandidate = entry;
+    }
+  }
+
+  const qualified = candidates.filter(
+    (item) =>
+      item.recentMin >= PALETTE_POLICY.roll.fpsSatisficingDist &&
+      item.lastDist >= PALETTE_POLICY.roll.fpsLastRollMin,
+  );
+  const usedFallback = qualified.length === 0;
+  const picked = usedFallback
+    ? bestCandidate!
+    : qualified[Math.floor(Math.random() * qualified.length)];
+  const chosen = picked.bp;
+  moodBag.splice(picked.bagIdx, 1);
+  recordCooldownMood(chosen.mood);
+  recordSeedHue(chosen.seedHue);
+  recordRollFingerprint(picked.finalized.fingerprint);
+
+  const { mood, seedHue, lightSurfaceArchetype, lightComposition } = chosen;
 
   return {
     theme: {
       name: 'Untitled',
-      colors: finalColors,
+      colors: picked.finalized.colors,
     },
     recipe: moodToRecipeSnapshot(
       mood,
       seedHue,
-      finalColors,
+      picked.finalized.colors,
       chosen.tier.tier,
       rollScope,
       lightSurfaceArchetype,
@@ -1623,6 +1566,42 @@ export function rollFullThemeWithRecipe(
     moodId: mood.id,
     lightSurfaceArchetype,
     lightComposition,
+    fpsFallback: usedFallback,
+  };
+}
+
+/**
+ * 指定原型生成一次，不消耗随机池、不写 FPS 历史。
+ * 供“大师风格预览”和全原型回归使用；正式一键配色仍走 rollFullThemeWithRecipe。
+ */
+export function rollThemeForMood(
+  moodId: string,
+  theme: ThemeState,
+  locks: ThemeLocks,
+  backgroundModes: BackgroundModes,
+  syncs?: ThemeSyncs,
+  activeMode?: Mode,
+  rollScope: RollScope = 'both',
+): RollThemeResult {
+  const mood = ROLL_MOODS.find((item) => item.id === moodId);
+  if (!mood) throw new Error(`未知的配色原型：${moodId}`);
+  const bp = buildRollBlueprint(mood, theme, locks, backgroundModes);
+  const finalized = finalizeRollBlueprint(bp, theme, syncs, activeMode, rollScope);
+  return {
+    theme: { name: 'Untitled', colors: finalized.colors },
+    recipe: moodToRecipeSnapshot(
+      mood,
+      bp.seedHue,
+      finalized.colors,
+      bp.tier.tier,
+      rollScope,
+      bp.lightSurfaceArchetype,
+      bp.lightComposition,
+    ),
+    moodId: mood.id,
+    lightSurfaceArchetype: bp.lightSurfaceArchetype,
+    lightComposition: bp.lightComposition,
+    fpsFallback: false,
   };
 }
 
