@@ -102,12 +102,7 @@ import {
   withSyncedColor,
   applyCategoryUpdates,
 } from './theme/model';
-import type {
-  GeneratedPalette,
-  RollScope,
-  RollThemeResult,
-  SlotAnchors,
-} from './theme/generator';
+import type { GeneratedPalette, RollScope, SlotAnchors } from './theme/generator';
 import { inferSeedHex } from './theme/solverContext';
 import {
   resolveExportThemeName,
@@ -1047,7 +1042,7 @@ export default function App() {
     handleModeChange(mode === 'dark' ? 'light' : 'dark');
   }, [handleModeChange, mode]);
 
-  const buildRollInputs = useCallback(() => {
+  const handleRollFullTheme = useCallback(() => {
     const rollScope: RollScope = rollMode === 'dual' ? 'both' : mode;
     const nextBackgroundModes: BackgroundModes =
       rollScope === 'both'
@@ -1059,63 +1054,10 @@ export default function App() {
             ...backgroundModes,
             [rollScope]: 'secondaryGroupedBackground',
           };
-    return {
-      rollScope,
-      nextBackgroundModes,
-      unlockedLocks: createPresetLocks(false),
-      clearedSyncs: createPresetSyncs(false),
-    };
-  }, [backgroundModes, mode, rollMode]);
-
-  const applyRollResult = useCallback(
-    (
-      result: RollThemeResult,
-      rollScope: RollScope,
-      nextBackgroundModes: BackgroundModes,
-      clearedSyncs: ThemeSyncs,
-    ) => {
-      const { theme: nextTheme, recipe, moodId } = result;
-      const rolledControls: GeneratorControlsState = {
-        ...createDefaultGeneratorControls(),
-        seedSource: recipe.seedSource,
-        customSeed: recipe.seedHex,
-        surfaceStyle: recipe.surfaceStyle,
-        paletteStrategy: recipe.paletteStrategy,
-        intensity: recipe.intensity,
-        // accent 与红绿锁默认归属用户手动开关
-        syncAccent: false,
-        lockRedSemantic: false,
-        lockGreenSemantic: false,
-        lightnessShift: 0,
-        chromaShift: 0,
-        variation: 0,
-      };
-      const nextControls: GeneratorControlsByMode =
-        rollScope === 'both'
-          ? { light: rolledControls, dark: rolledControls }
-          : { ...generatorControlsRef.current, [rollScope]: rolledControls };
-      const nextAnchors = recipe.slotAnchors ?? null;
-      lastRollAnchorsRef.current = nextAnchors;
-      lastRollMoodIdRef.current = moodId;
-      setLastRollMoodId(moodId);
-      generatorControlsRef.current = nextControls;
-      setGeneratorControls(nextControls);
-      commitSnapshot({
-        theme: nextTheme,
-        syncs: clearedSyncs,
-        backgroundModes: nextBackgroundModes,
-        generatorControls: nextControls,
-        lastRollMoodId: moodId,
-        slotAnchors: nextAnchors,
-      });
-    },
-    [commitSnapshot],
-  );
-
-  const handleRollFullTheme = useCallback(() => {
-    const { rollScope, nextBackgroundModes, unlockedLocks, clearedSyncs } = buildRollInputs();
+    const unlockedLocks = createPresetLocks(false);
+    const clearedSyncs = createPresetSyncs(false);
     setLocks(unlockedLocks);
-    const result = rollFullThemeWithRecipe(
+    const { theme: nextTheme, recipe, moodId } = rollFullThemeWithRecipe(
       theme,
       unlockedLocks,
       nextBackgroundModes,
@@ -1123,8 +1065,40 @@ export default function App() {
       mode,
       rollScope,
     );
-    applyRollResult(result, rollScope, nextBackgroundModes, clearedSyncs);
-  }, [applyRollResult, buildRollInputs, mode, theme]);
+    const rolledControls: GeneratorControlsState = {
+      ...createDefaultGeneratorControls(),
+      seedSource: recipe.seedSource,
+      customSeed: recipe.seedHex,
+      surfaceStyle: recipe.surfaceStyle,
+      paletteStrategy: recipe.paletteStrategy,
+      intensity: recipe.intensity,
+      // accent 与红绿锁默认归属用户手动开关
+      syncAccent: false,
+      lockRedSemantic: false,
+      lockGreenSemantic: false,
+      lightnessShift: 0,
+      chromaShift: 0,
+      variation: 0,
+    };
+    const nextControls: GeneratorControlsByMode =
+      rollScope === 'both'
+        ? { light: rolledControls, dark: rolledControls }
+        : { ...generatorControlsRef.current, [rollScope]: rolledControls };
+    const nextAnchors = recipe.slotAnchors ?? null;
+    lastRollAnchorsRef.current = nextAnchors;
+    lastRollMoodIdRef.current = moodId;
+    setLastRollMoodId(moodId);
+    generatorControlsRef.current = nextControls;
+    setGeneratorControls(nextControls);
+    commitSnapshot({
+      theme: nextTheme,
+      syncs: clearedSyncs,
+      backgroundModes: nextBackgroundModes,
+      generatorControls: nextControls,
+      lastRollMoodId: moodId,
+      slotAnchors: nextAnchors,
+    });
+  }, [backgroundModes, commitSnapshot, mode, rollMode, theme]);
 
   const rollModeHintText =
     rollMode === 'single'
