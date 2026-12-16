@@ -15,7 +15,10 @@
     "preview": "vite preview",
     "audit:color": "node scripts/color-audit/run.mjs",
     "audit:snapshot": "node scripts/color-audit/snapshot.mjs",
-    "scenarios": "node scripts/color-audit/scenarios.mjs"
+    "scenarios": "node scripts/color-audit/scenarios.mjs",
+    "check:moods": "node scripts/color-audit/scenarios.mjs --scope moods",
+    "check:pool": "node scripts/color-audit/scenarios.mjs --scope pool",
+    "check:panel": "node scripts/color-audit/scenarios.mjs --scope panel"
   },
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",

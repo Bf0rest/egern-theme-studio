@@ -11,6 +11,8 @@ declare const process: { argv: string[]; exitCode?: number };
 
 export {};
 
+type ScenarioScope = 'all' | 'moods' | 'pool' | 'panel';
+
 const argv = process.argv.slice(2);
 const argOf = (name: string, fallback: number) => {
   const i = argv.indexOf(`--${name}`);
@@ -18,7 +20,20 @@ const argOf = (name: string, fallback: number) => {
   const eq = argv.find((a: string) => a.startsWith(`--${name}=`));
   return eq ? Number(eq.split('=')[1]) : fallback;
 };
+const strArgOf = (name: string, fallback: string) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1];
+  const eq = argv.find((a: string) => a.startsWith(`--${name}=`));
+  return eq ? eq.split('=')[1] : fallback;
+};
 const SEED = argOf('seed', 20261213);
+const rawScope = strArgOf('scope', 'all');
+if (rawScope !== 'all' && rawScope !== 'moods' && rawScope !== 'pool' && rawScope !== 'panel') {
+  throw new Error(`未知的 --scope 参数：${rawScope}（可选 all | moods | pool | panel）`);
+}
+const SCOPE: ScenarioScope = rawScope;
+const MOOD_FILTER = strArgOf('mood', '');
+const shouldRun = (scope: Exclude<ScenarioScope, 'all'>) => SCOPE === 'all' || SCOPE === scope;
 
 let rngState = SEED >>> 0;
 Math.random = () => {
@@ -27,11 +42,27 @@ Math.random = () => {
 };
 
 const gen = await import('../../src/theme/generator.ts');
+const strategies = await import('../../src/theme/generator/strategies.ts');
 const model = await import('../../src/theme/model.ts');
 const { hexToHsl } = await import('../../src/lib/color.ts');
 const solve = await import('../../src/theme/solverContext.ts');
 const mcu = await import('@material/material-color-utilities');
-const { generatePalette, pickDistinctPanelVariation, resetPanelRollHistory, rollFullThemeWithRecipe, rollThemeForMood, stripStructure, surfaceFingerprint } = gen as any;
+const {
+  createRollSession,
+  generatePalette,
+  PANEL_STRATEGY_OPTIONS,
+  PANEL_STRATEGY_REGISTRY,
+  pickDistinctPanelVariation,
+  resetPanelRollHistory,
+  rollFullThemeWithRecipe,
+  rollThemeForMood,
+  ROLL_STRATEGY_REGISTRY,
+  stripStructure,
+  SURFACE_STYLE_OPTIONS,
+  SURFACE_STYLE_REGISTRY,
+  surfaceFingerprint,
+} = gen as any;
+const { ROLL_SURFACE_MODE_TO_PANEL_STYLE } = strategies as any;
 const { ROLL_MOODS } = await import('../../src/theme/generator/moods/index.ts');
 const { createPresetLocks, createPresetTheme, createPresetSyncs, CATEGORY_KEYS } = model as any;
 
@@ -123,16 +154,24 @@ const redHueNorm = (hex: string) => {
 };
 
 const rows: any[] = [];
-const record = (id: string, title: string, expect: string, measured: Record<string, any>, verdict: string) => {
-  rows.push({ id, title, expect, measured, verdict });
+const record = (
+  id: string,
+  scope: Exclude<ScenarioScope, 'all'>,
+  title: string,
+  expect: string,
+  measured: Record<string, any>,
+  verdict: string,
+) => {
+  rows.push({ id, scope, title, expect, measured, verdict });
 };
 
 // ---------- S1 roll 完打开配色器 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const out = genFrom(r);
   record(
     'S1',
+    'panel',
     '一键配色 → 打开配色器（首帧）',
     '9 色与 roll 结果几乎一致（ΔE ≈ 0）',
     { deltaToRoll: +paletteDelta(r.theme.colors, out).toFixed(1), context: solve.resolveSolveContext({ colors: r.theme.colors, mode: 'dark', anchors: r.recipe.slotAnchors, recipeSeedHex: r.recipe.seedHex }).kind },
@@ -141,7 +180,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S2 手改背景/卡片后打开 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const edited = {
     ...r.theme,
@@ -155,6 +194,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const out = genFrom(r, { theme: edited });
   record(
     'S2',
+    'panel',
     '先手改背景/卡片，再打开配色器',
     '锚点作废（derived），按新表面重解，白图标仍达标',
     {
@@ -168,7 +208,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S3 手改表面后换一批 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const edited = {
     ...r.theme,
@@ -178,6 +218,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const b = genFrom(r, { theme: edited, variation: 424242 });
   record(
     'S3',
+    'panel',
     '手改表面 → 换一批',
     '分类色变、结构层与 accent 一个字节都不动',
     {
@@ -190,13 +231,14 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S4 只改配色法则 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const base = genFrom(r);
   const nextLaw = r.recipe.paletteStrategy === 'analogous' ? 'triadic' : 'analogous';
   const next = genFrom(r, { paletteStrategy: nextLaw });
   record(
     'S4',
+    'panel',
     '只改配色法则（跨法则切换）',
     '分类色变、结构层与 accent 不动',
     { categoryDelta: +paletteDelta(base, next).toFixed(1), structDelta: +structDelta(r.theme, next).toFixed(2) },
@@ -205,7 +247,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S5 配色器语义档：红是否相衬（roll 已不产语义红绿） ----------
-{
+if (shouldRun('panel')) {
   const hue: number[] = [];
   const ratio: number[] = [];
   for (let i = 0; i < 30; i += 1) {
@@ -223,6 +265,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const med = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   record(
     'S5',
+    'panel',
     '配色器「语义自然」档：红是否相衬',
     '红色相 p50 落在 2–14°；彩度 p90 ≤ 全盘中位 ×1.1',
     { redHueP50: +med(hue).toFixed(1), redChromaRatioP90: +[...ratio].sort((a, b) => a - b)[27].toFixed(2) },
@@ -231,7 +274,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S6 导入别人的主题（没有配方） ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const imported = { ...r.theme, name: 'Imported' };
   const ctx = solve.resolveSolveContext({ colors: imported.colors, mode: 'dark', anchors: null, recipeSeedHex: null });
@@ -255,6 +298,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const hueGap = Math.abs(((solve.hexHue(seedHex) ?? 0) - (solve.hexHue(String(imported.colors.accent.dark)) ?? 0) + 540) % 360 - 180);
   record(
     'S6',
+    'panel',
     '导入主题（无配方）→ 用自身 accent 推主色',
     'free 态；种子贴合 accent；9 色可读',
     { context: ctx.kind, hueGap: +hueGap.toFixed(1), worstWhiteIcon: +worstWhiteIcon(out).toFixed(2) },
@@ -263,7 +307,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S7 同色系连按 5 次换一批 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const pals = [0, 111, 222, 333, 444].map((v) => genFrom(r, { paletteStrategy: 'chromaticMono', variation: v }));
   const inPaletteMin: number[] = [];
@@ -277,6 +321,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   across.sort((a, b) => a - b);
   record(
     'S7',
+    'panel',
     '同色系法则连按 5 次换一批',
     '盘内 9 色最小 ΔE ≥ 6；批次之间确有差异',
     { inPaletteWorstMin: +Math.min(...inPaletteMin).toFixed(1), acrossMedian: +across[Math.floor(across.length / 2)].toFixed(1), acrossMin: +across[0].toFixed(1) },
@@ -285,7 +330,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S8 锁住红再换一批 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const locks = createPresetLocks(false);
   locks.red = true;
@@ -299,6 +344,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
     others.reduce((sum: number, k: string) => sum + dE(String(a[k].dark), String(b[k].dark)), 0) / others.length;
   record(
     'S8',
+    'panel',
     '锁住红 → 换一批',
     '红不被写入（保持主题原值），其余分类色变化',
     { redWritten: redWrittenA || redWrittenB, redInTheme: String(r.theme.colors.red.dark), otherDelta: +otherDelta.toFixed(1) },
@@ -307,12 +353,13 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S9 明度滑杆 +5 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const base = genFrom(r);
   const shifted = genFrom(r, { lightnessShift: 5 });
   record(
     'S9',
+    'panel',
     '明度滑杆 +5',
     '锚点失效、按推导重解；对比度仍达标',
     { deltaToBase: +paletteDelta(base, shifted).toFixed(1), worstWhiteIcon: +worstWhiteIcon(shifted).toFixed(2) },
@@ -321,12 +368,13 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S10 面板产出不写结构层 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const raw = genFrom(r, { paletteStrategy: 'triadic', preserveSurfaces: false, surfaceStyle: 'standard' });
   const scoped: any = stripStructure(raw);
   record(
     'S10',
+    'panel',
     '分类色动作的产出裁剪',
     '裁剪后只剩 9 色 + accent；重推表面时才写结构键',
     {
@@ -339,7 +387,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S11 改结构层只写结构键，不动分类色；accent 仅在联动开启时写入 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const off = genFrom(r, {
     surfaceStyle: 'softMist',
@@ -357,6 +405,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const onCats = CATEGORY_KEYS.some((k: string) => k in on);
   record(
     'S11',
+    'panel',
     '结构层控件只写表面（accent 随开关）',
     '9 分类色不入产出；syncAccent=false 不写 accent，true 才写',
     {
@@ -373,7 +422,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S12 非语义算法明度滑杆 ±15 仍守住白图标 ≥ 2.2 与 ΔE 去重 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   let worstIcon = Infinity;
   let worstPair = Infinity;
@@ -391,6 +440,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   }
   record(
     'S12',
+    'panel',
     '非语义算法明度滑杆 ±15 护栏不旁路',
     '深色白图标 ≥ 2.2，单色盘内最小 ΔE ≥ 6.5',
     { worstWhiteIcon: +worstIcon.toFixed(2), worstPairDeltaE: +worstPair.toFixed(1) },
@@ -399,24 +449,25 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S13 roll-v2 配方回显对齐（零退化到 semantic，覆盖新算法与深邃有色底） ----------
-{
+if (shouldRun('pool')) {
   const rolls = Array.from({ length: 30 }, () => roll());
-  const strategies = new Set(rolls.map((r) => String(r.recipe.paletteStrategy)));
+  const strategiesSet = new Set(rolls.map((r) => String(r.recipe.paletteStrategy)));
   const surfaces = new Set(rolls.map((r) => String(r.recipe.surfaceStyle)));
   const semanticFallbacks = rolls.filter((r) => r.recipe.paletteStrategy === 'semantic').length;
   record(
     'S13',
+    'pool',
     'roll-v2 30 轮配方回显对齐',
     '0 轮落回 semantic；覆盖 duoAccent/focalPop/multiCluster/deepTinted',
     {
       semanticFallbacks,
-      strategies: [...strategies],
+      strategies: [...strategiesSet],
       surfaces: [...surfaces],
     },
     semanticFallbacks === 0 &&
-      strategies.has('duoAccent') &&
-      strategies.has('focalPop') &&
-      strategies.has('multiCluster') &&
+      strategiesSet.has('duoAccent') &&
+      strategiesSet.has('focalPop') &&
+      strategiesSet.has('multiCluster') &&
       surfaces.has('deepTinted')
       ? 'PASS'
       : 'FAIL',
@@ -424,7 +475,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S14 工业算法跟随主色相 & 面板换一批最远点采样连点不重复 ----------
-{
+if (shouldRun('panel')) {
   const base = createPresetTheme();
   const indWarm = generatePalette({
     theme: base, mode: 'dark', seedSource: 'custom', seedHex: '#E06D3B',
@@ -456,6 +507,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const minStep = Math.min(...steps);
   record(
     'S14',
+    'panel',
     '工业算法随主色相 + 换一批最远点连点差异',
     '工业暖/冷种子 ΔE ≥ 6；duoAccent 连按 6 次换一批最小步长 ≥ 8',
     { indSeedDelta: +indSeedDelta.toFixed(1), minRollStep: +minStep.toFixed(1) },
@@ -464,7 +516,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S15 roll 后首次改主色相 / 开红语义锁不被旧锚点吞掉 ----------
-{
+if (shouldRun('panel')) {
   const r = roll();
   const ctxChanged = solve.resolveSolveContext({
     colors: r.theme.colors,
@@ -479,6 +531,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const lockedRedHue = redHueNorm(String(lockedRedOut.red.dark));
   record(
     'S15',
+    'panel',
     'roll 后改主色相 / 开语义锁不被旧锚点吞掉',
     '改种子退回 derived 且 ΔE ≥ 15；开红锁立刻进入朱红走廊',
     {
@@ -498,7 +551,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S16 黑字界面浅色：5 类表面建筑 + 4 套编排 + 无黑泥 + 同盘明度统一 ----------
-{
+if (shouldRun('pool')) {
   const lightRolls = Array.from({ length: 30 }, () =>
     rollFullThemeWithRecipe(
       createPresetTheme(),
@@ -542,6 +595,7 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   const spanMedian = +spans[Math.floor(spans.length / 2)].toFixed(1);
   record(
     'S16',
+    'pool',
     '浅色黑字界面：6 类表面建筑 + 4 套编排 + 无黑泥 + 页<轨<卡',
     '覆盖 6 类表面与 4 套编排；T<32 占比 ≤ 0.05；单盘明度跨度中位 ≤ 15；页 < 轨 < 卡 违例 = 0；卡 ≥ 96.0 且 HSL L ≥ 98%、非原白页卡差 ≥ 5.5',
     {
@@ -570,10 +624,16 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
 }
 
 // ---------- S17 全原型回归：指定原型生成不依赖随机抽中 ----------
-{
+if (shouldRun('moods')) {
+  const targetMoods = MOOD_FILTER
+    ? ROLL_MOODS.filter((m: any) => m.id === MOOD_FILTER)
+    : ROLL_MOODS;
+  if (targetMoods.length === 0) {
+    throw new Error(`未找到指定配色原型：${MOOD_FILTER}`);
+  }
   const presetTheme = createPresetTheme();
   const bg = { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' };
-  const forced = ROLL_MOODS.map((mood: any) =>
+  const forced = targetMoods.map((mood: any) =>
     rollThemeForMood(mood.id, presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both'),
   );
   const distinctMoods = new Set(forced.map((r: any) => r.moodId)).size;
@@ -591,21 +651,293 @@ const record = (id: string, title: string, expect: string, measured: Record<stri
   }
   record(
     'S17',
+    'moods',
     '全原型强制生成（指定原型入口）',
-    `指定 ${ROLL_MOODS.length} 套原型都能生成；浅色 页<轨<卡 0 违例；纸卡 HSL L ≥ 98`,
+    `指定 ${targetMoods.length} 套原型都能生成；浅色 页<轨<卡 0 违例；纸卡 HSL L ≥ 98`,
     {
-      requested: ROLL_MOODS.length,
+      requested: targetMoods.length,
       distinctMoods,
       minWhiteIcon: +minWhiteIcon.toFixed(2),
       lightLadderViolations,
       minCardHslL,
     },
-    distinctMoods === ROLL_MOODS.length && forced.every((r: any) => r.moodId) && minWhiteIcon >= 2.2 && lightLadderViolations === 0 && minCardHslL >= 98 ? 'PASS' : 'FAIL',
+    distinctMoods === targetMoods.length && forced.every((r: any) => r.moodId) && minWhiteIcon >= 2.2 && lightLadderViolations === 0 && minCardHslL >= 98 ? 'PASS' : 'FAIL',
+  );
+}
+
+// ---------- S18 配色原型注册表校验与 Roll→Panel 首帧闭环 ----------
+if (shouldRun('moods')) {
+  const targetMoods = MOOD_FILTER
+    ? ROLL_MOODS.filter((m: any) => m.id === MOOD_FILTER)
+    : ROLL_MOODS;
+  if (targetMoods.length === 0) {
+    throw new Error(`未找到指定配色原型：${MOOD_FILTER}`);
+  }
+  const uniqueIds = new Set(targetMoods.map((m: any) => m.id)).size;
+  const invalidRegistryRefs = targetMoods.filter(
+    (m: any) =>
+      !(m.categoryStrategy in ROLL_STRATEGY_REGISTRY) ||
+      !(m.surfaceMode in ROLL_SURFACE_MODE_TO_PANEL_STYLE) ||
+      !Array.isArray(m.atmosphereWords) ||
+      m.atmosphereWords.length === 0,
+  ).length;
+
+  const presetTheme = createPresetTheme();
+  const bg = { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' };
+  let minWhiteIcon = Infinity;
+  let darkTertiaryViolations = 0;
+  let lightLadderViolations = 0;
+  let minLightCardHslL = Infinity;
+  let traceContextViolations = 0;
+  let sumRoundTripDelta = 0;
+  let roundTripCount = 0;
+  let maxRoundTripDelta = 0;
+
+  for (const mood of targetMoods) {
+    const r = rollThemeForMood(mood.id, presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both');
+    minWhiteIcon = Math.min(minWhiteIcon, worstWhiteIcon(r.theme.colors));
+
+    const darkCardTone = hct(String(r.theme.colors.secondaryGroupedBackground.dark)).tone;
+    const darkTertTone = hct(String(r.theme.colors.tertiaryGroupedBackground.dark)).tone;
+    if (!(darkTertTone < darkCardTone && darkTertTone >= 5.0)) darkTertiaryViolations += 1;
+
+    const lightPageTone = hct(String(r.theme.colors.groupedBackground.light)).tone;
+    const lightTertTone = hct(String(r.theme.colors.tertiaryGroupedBackground.light)).tone;
+    const lightCardHex = String(r.theme.colors.secondaryGroupedBackground.light);
+    const lightCardTone = hct(lightCardHex).tone;
+    if (!(lightPageTone < lightTertTone && lightTertTone < lightCardTone)) lightLadderViolations += 1;
+    minLightCardHslL = Math.min(minLightCardHslL, hexToHsl(lightCardHex).l);
+
+    for (const mode of ['dark', 'light'] as const) {
+      const ctx = solve.resolveSolveContext({
+        colors: r.theme.colors,
+        mode,
+        anchors: r.recipe.slotAnchors,
+        recipeSeedHex: r.recipe.seedHex,
+      });
+      if (ctx.kind !== 'trace') traceContextViolations += 1;
+      const panelOut = generatePalette({
+        theme: r.theme,
+        mode,
+        seedSource: 'custom',
+        seedHex: r.recipe.seedHex,
+        surfaceStyle: r.recipe.surfaceStyle,
+        paletteStrategy: r.recipe.paletteStrategy,
+        intensity: r.recipe.intensity,
+        syncAccent: false,
+        preserveSurfaces: true,
+        semanticLockKeys: [],
+        lightnessShift: 0,
+        chromaShift: 0,
+        locks: createPresetLocks(false),
+        variation: 0,
+        slotAnchors: r.recipe.slotAnchors,
+      }) as any;
+      const rtDelta = paletteDelta(r.theme.colors, panelOut, mode);
+      sumRoundTripDelta += rtDelta;
+      roundTripCount += 1;
+      maxRoundTripDelta = Math.max(maxRoundTripDelta, rtDelta);
+    }
+  }
+  const meanRoundTripDelta = roundTripCount > 0 ? sumRoundTripDelta / roundTripCount : 0;
+
+  record(
+    'S18',
+    'moods',
+    '配色原型注册表校验与 Roll→Panel 首帧闭环',
+    'ID 唯一、元数据有效、双模红线 0 违例、回写命中 trace 且均值 ΔE ≤ 4 / 峰值 ≤ 8',
+    {
+      checked: targetMoods.length,
+      uniqueIds,
+      invalidRegistryRefs,
+      minWhiteIcon: +minWhiteIcon.toFixed(2),
+      darkTertiaryViolations,
+      lightLadderViolations,
+      minLightCardHslL,
+      traceContextViolations,
+      meanRoundTripDelta: +meanRoundTripDelta.toFixed(2),
+      maxRoundTripDelta: +maxRoundTripDelta.toFixed(2),
+    },
+    uniqueIds === targetMoods.length &&
+      invalidRegistryRefs === 0 &&
+      minWhiteIcon >= 2.2 &&
+      darkTertiaryViolations === 0 &&
+      lightLadderViolations === 0 &&
+      minLightCardHslL >= 98 &&
+      traceContextViolations === 0 &&
+      meanRoundTripDelta <= 4 &&
+      maxRoundTripDelta <= 8
+      ? 'PASS'
+      : 'FAIL',
+  );
+}
+
+// ---------- S19 随机池全员可达性与自定义子集隔离契约 ----------
+if (shouldRun('pool')) {
+  const presetTheme = createPresetTheme();
+  const bg = { light: 'secondaryGroupedBackground', dark: 'secondaryGroupedBackground' };
+  const fullSession = createRollSession(ROLL_MOODS);
+  const fullReached = new Set<string>();
+  for (let i = 0; i < ROLL_MOODS.length * 2; i += 1) {
+    const r = fullSession.roll(presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both');
+    fullReached.add(r.moodId);
+  }
+
+  const miniSubset = ROLL_MOODS.slice(0, 5);
+  const miniIds = new Set(miniSubset.map((m: any) => m.id));
+  const miniSession = createRollSession(miniSubset);
+  const miniReached = new Set<string>();
+  let foreignCount = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const r = miniSession.roll(presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both');
+    if (!miniIds.has(r.moodId)) foreignCount += 1;
+    miniReached.add(r.moodId);
+  }
+  const forcedMini = miniSession.rollForMood(miniSubset[0].id, presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both');
+  const postForced = miniSession.roll(presetTheme, createPresetLocks(false), bg, createPresetSyncs(false), 'dark', 'both');
+
+  record(
+    'S19',
+    'pool',
+    '随机池全员可达性与自定义子集隔离',
+    `全池 ${ROLL_MOODS.length} 套原型 2 轮抽全；5 套子集 10 抽零越界且抽全`,
+    {
+      fullPoolSize: ROLL_MOODS.length,
+      fullReached: fullReached.size,
+      miniSubsetSize: miniSubset.length,
+      miniReached: miniReached.size,
+      foreignCount,
+      forcedOk: forcedMini.moodId === miniSubset[0].id,
+      postForcedInMini: miniIds.has(postForced.moodId),
+    },
+    fullReached.size === ROLL_MOODS.length &&
+      miniReached.size === miniSubset.length &&
+      foreignCount === 0 &&
+      forcedMini.moodId === miniSubset[0].id &&
+      miniIds.has(postForced.moodId)
+      ? 'PASS'
+      : 'FAIL',
+  );
+}
+
+// ---------- S20 配色面板策略与结构注册表双向覆盖契约 ----------
+if (shouldRun('panel')) {
+  const strategyRegKeys = Object.keys(PANEL_STRATEGY_REGISTRY).sort();
+  const strategyOptKeys = PANEL_STRATEGY_OPTIONS.map((o: any) => o.value).sort();
+  const surfaceRegKeys = Object.keys(SURFACE_STYLE_REGISTRY).sort();
+  const surfaceOptKeys = SURFACE_STYLE_OPTIONS.map((o: any) => o.value).sort();
+  const registryAligned =
+    JSON.stringify(strategyRegKeys) === JSON.stringify(strategyOptKeys) &&
+    JSON.stringify(surfaceRegKeys) === JSON.stringify(surfaceOptKeys);
+
+  const base = createPresetTheme();
+  const hexRe = /^#[0-9A-F]{6}$/;
+  let invalidCategoryOutputs = 0;
+  let minStrategyWhiteIcon = Infinity;
+  for (const opt of PANEL_STRATEGY_OPTIONS) {
+    for (const mode of ['dark', 'light'] as const) {
+      const out = generatePalette({
+        theme: base,
+        mode,
+        seedSource: 'custom',
+        seedHex: '#5956EB',
+        surfaceStyle: 'keep',
+        paletteStrategy: opt.value,
+        intensity: 'balanced',
+        syncAccent: true,
+        preserveSurfaces: true,
+        semanticLockKeys: [],
+        lightnessShift: 0,
+        chromaShift: 0,
+        locks: createPresetLocks(false),
+        variation: 0,
+      }) as any;
+      for (const k of CATEGORY_KEYS) {
+        if (!hexRe.test(String(out[k]?.[mode] ?? ''))) invalidCategoryOutputs += 1;
+      }
+      if (mode === 'dark') {
+        minStrategyWhiteIcon = Math.min(minStrategyWhiteIcon, worstWhiteIcon(out));
+      }
+    }
+  }
+
+  let surfaceViolations = 0;
+  let minSurfaceLightCardHslL = Infinity;
+  for (const opt of SURFACE_STYLE_OPTIONS) {
+    if (opt.value === 'keep') continue;
+    const darkOut = generatePalette({
+      theme: base,
+      mode: 'dark',
+      seedSource: 'custom',
+      seedHex: '#5956EB',
+      surfaceStyle: opt.value,
+      paletteStrategy: 'semantic',
+      intensity: 'balanced',
+      syncAccent: false,
+      preserveSurfaces: false,
+      preserveCategories: true,
+      semanticLockKeys: [],
+      lightnessShift: 0,
+      chromaShift: 0,
+      locks: createPresetLocks(false),
+      variation: 0,
+    }) as any;
+    const darkCardTone = hct(String(darkOut.secondaryGroupedBackground.dark)).tone;
+    const darkTertTone = hct(String(darkOut.tertiaryGroupedBackground.dark)).tone;
+    if (!(darkTertTone < darkCardTone && darkTertTone >= 5.0)) surfaceViolations += 1;
+
+    const lightOut = generatePalette({
+      theme: base,
+      mode: 'light',
+      seedSource: 'custom',
+      seedHex: '#5956EB',
+      surfaceStyle: opt.value,
+      paletteStrategy: 'semantic',
+      intensity: 'balanced',
+      syncAccent: false,
+      preserveSurfaces: false,
+      preserveCategories: true,
+      semanticLockKeys: [],
+      lightnessShift: 0,
+      chromaShift: 0,
+      locks: createPresetLocks(false),
+      variation: 0,
+    }) as any;
+    const lp = hct(String(lightOut.groupedBackground.light)).tone;
+    const lt = hct(String(lightOut.tertiaryGroupedBackground.light)).tone;
+    const lcHex = String(lightOut.secondaryGroupedBackground.light);
+    const lc = hct(lcHex).tone;
+    if (!(lp < lt && lt < lc)) surfaceViolations += 1;
+    minSurfaceLightCardHslL = Math.min(minSurfaceLightCardHslL, hexToHsl(lcHex).l);
+  }
+
+  record(
+    'S20',
+    'panel',
+    '配色面板策略与结构注册表双向覆盖',
+    '算法与结构选项 1:1 对齐注册表；全算法白图标 ≥ 2.2；全结构档零违例',
+    {
+      registryAligned,
+      strategyCount: PANEL_STRATEGY_OPTIONS.length,
+      surfaceCount: SURFACE_STYLE_OPTIONS.length,
+      invalidCategoryOutputs,
+      minStrategyWhiteIcon: +minStrategyWhiteIcon.toFixed(2),
+      surfaceViolations,
+      minSurfaceLightCardHslL,
+    },
+    registryAligned &&
+      invalidCategoryOutputs === 0 &&
+      minStrategyWhiteIcon >= 2.2 &&
+      surfaceViolations === 0 &&
+      minSurfaceLightCardHslL >= 98
+      ? 'PASS'
+      : 'FAIL',
   );
 }
 
 const summary = {
   seed: SEED,
+  scope: SCOPE,
   generatedAt: new Date().toISOString(),
   pass: rows.filter((r) => r.verdict === 'PASS').length,
   total: rows.length,

@@ -17,8 +17,11 @@ import type {
 } from '../theme/generator';
 import {
   generatePalette,
+  isSemanticStrategy,
+  PANEL_STRATEGY_OPTIONS,
   pickDistinctPanelVariation,
   stripStructure,
+  SURFACE_STYLE_OPTIONS,
 } from '../theme/generator';
 import type { GenerateInput, SlotAnchors } from '../theme/generator';
 import { resolveSolveContext } from '../theme/solverContext';
@@ -97,110 +100,6 @@ const SEED_SOURCE_OPTIONS: ReadonlyArray<{
   { value: 'background', label: '跟随背景' },
 ];
 
-const SURFACE_STYLE_OPTIONS: ReadonlyArray<{
-  value: SurfaceStyle;
-  label: string;
-  hint: string;
-}> = [
-  {
-    value: 'keep',
-    label: '保持底色',
-    hint: '仅调整分类色与主色，不改动现有背景与卡片底色',
-  },
-  {
-    value: 'highContrast',
-    label: '极简反差',
-    hint: '深色极暗 OLED / 浅色莫兰迪石页与纯白卡片',
-  },
-  {
-    value: 'standard',
-    label: '标准微染',
-    hint: '基于主色相派生轻微色偏的深浅层级底面',
-  },
-  {
-    value: 'softMist',
-    label: '柔和雾纸',
-    hint: '低彩度雾灰与暖白纸面质感的舒缓底面',
-  },
-  {
-    value: 'deepTinted',
-    label: '深邃有色',
-    hint: '深色中暗有色底 / 浅色中浅莫兰迪彩底与柔白纸卡',
-  },
-  {
-    value: 'vividGlass',
-    label: '鲜艳玻璃',
-    hint: '深色彩色玻璃与浅色淡彩雾玻璃通透层次',
-  },
-];
-
-const PALETTE_STRATEGY_OPTIONS: ReadonlyArray<{
-  value: PaletteStrategy;
-  label: string;
-  hint: string;
-}> = [
-  {
-    value: 'semantic',
-    label: '语义自然',
-    hint: '保留 9 个分类各自色名语义并融入当前主色氛围',
-  },
-  {
-    value: 'chromaticMono',
-    label: '同色系',
-    hint: '围绕主色相展开单色明暗与彩度层次',
-  },
-  {
-    value: 'industrial',
-    label: '低彩工业',
-    hint: '围绕主色相展开克制低彩度的金属工业层次',
-  },
-  {
-    value: 'duoAccent',
-    label: '双极撞色',
-    hint: '主色与对冲副色构成双极撞色聚焦层次',
-  },
-  {
-    value: 'focalPop',
-    label: '焦点跳色',
-    hint: '6 格克制锚色托起 3 格高饱和焦点跳色',
-  },
-  {
-    value: 'analogous',
-    label: '邻近色',
-    hint: '基于 HCT 色温提纯展开鲜艳通透的邻近和谐色盘',
-  },
-  {
-    value: 'triadic',
-    label: '三色均衡',
-    hint: 'Itten 120° 等距三色轮均衡搭配',
-  },
-  {
-    value: 'splitComplementary',
-    label: '分裂互补',
-    hint: 'Itten ±150° 柔和对比撞色',
-  },
-  {
-    value: 'warmCool',
-    label: '冷暖对冲',
-    hint: '冷底暖前景或暖底冷前景的电影感撞色',
-  },
-  {
-    value: 'multiCluster',
-    label: '多簇分布',
-    hint: '240° 非均匀多簇分布并保留留白呼吸感',
-  },
-  {
-    value: 'poline',
-    label: '极坐标',
-    hint: 'Poline 极坐标锚点平滑曲线插值',
-  },
-  {
-    value: 'colorblind',
-    label: '色盲友好',
-    hint: 'Okabe-Ito 色觉无障碍高辨识语义色盘',
-  },
-];
-
 const INTENSITY_OPTIONS: ReadonlyArray<{
   value: PaletteIntensity;
   label: string;
@@ -253,8 +152,7 @@ export function GeneratorPanel({
   const indigoHex =
     displayTheme.colors.indigo[mode] ?? displayTheme.colors.accent[mode] ?? '#5956EB';
   const lockedCount = CATEGORY_KEYS.filter((key) => locks[key]).length;
-  const isSemanticStrategy =
-    paletteStrategy === 'semantic' || paletteStrategy === 'colorblind';
+  const semanticMode = isSemanticStrategy(paletteStrategy);
 
   type PaletteOverrides = {
     seedSource?: SeedSource;
@@ -285,10 +183,7 @@ export function GeneratorPanel({
     const resolvedLockGreen = overrides.lockGreenSemantic ?? lockGreenSemantic;
 
     const semanticLockKeys: CustomSemanticLockKey[] = [];
-    if (
-      resolvedPaletteStrategy !== 'semantic' &&
-      resolvedPaletteStrategy !== 'colorblind'
-    ) {
+    if (!isSemanticStrategy(resolvedPaletteStrategy)) {
       if (resolvedLockRed) semanticLockKeys.push('red');
       if (resolvedLockGreen) semanticLockKeys.push('green');
     }
@@ -544,7 +439,7 @@ export function GeneratorPanel({
                   }}
                   className="grid grid-cols-3 gap-2"
                 >
-                  {PALETTE_STRATEGY_OPTIONS.map((option) => {
+                  {PANEL_STRATEGY_OPTIONS.map((option) => {
                     const id = `palette-strategy-${option.value}`;
                     const checked = paletteStrategy === option.value;
                     return (
@@ -694,7 +589,7 @@ export function GeneratorPanel({
                 />
               </label>
 
-              {!isSemanticStrategy ? (
+              {!semanticMode ? (
                 <div className="gen-section">
                   <span className="gen-label">语义锁定</span>
                   <div className="grid grid-cols-2 gap-2">

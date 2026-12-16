@@ -14,30 +14,19 @@ import type {
   SurfaceContext,
 } from './types';
 import {
-  CHROMATIC_MONO_CHROMA_MULT,
-  CHROMATIC_MONO_HUE_SLOTS,
-  DUO_ACCENT_MASK,
-  DUO_ACCENT_SPREADS,
-  FOCAL_ANCHOR_OFFSETS,
-  FOCAL_POP_OFFSETS,
-  FOCAL_POP_SLOTS,
-  INDUSTRIAL_CHROMA_MULT,
   INTENSITY_PROFILES,
-  MONO_CONTRAST_STEPS,
-  MULTI_CLUSTER_OFFSETS,
   MULTI_HUE_CONTRAST_STEPS,
   OKABE_ITO_SPECS,
   SEMANTIC_BANDS,
   SEMANTIC_STYLE_CONFIG,
-  SLOT_CHROMA_SCALES,
-  SPLIT_COMP_LEG_ORDER,
-  SPLIT_COMP_SPREADS,
   TOOLS_WHITE_ICON_KEYS,
-  TRIADIC_LEG_ORDER,
-  TRIADIC_SPREADS,
-  WARM_COOL_MASK,
-  WARM_COOL_OFFSETS,
 } from './paletteSpecs';
+import {
+  isSemanticStrategy,
+  PANEL_GEOMETRY_HANDLERS,
+  PANEL_STRATEGY_REGISTRY,
+  type NonSemanticPanelStrategy,
+} from './strategies';
 import {
   cardMinRatio,
   chamferLab,
@@ -379,8 +368,9 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
     analogousBaseChroma = profile.baseChroma;
   }
 
+  const strategySpec = PANEL_STRATEGY_REGISTRY[paletteStrategy];
   seedHue = normalizeHue(seedHue);
-  if (surfaceStyle === 'vividGlass' || paletteStrategy === 'chromaticMono') {
+  if (surfaceStyle === 'vividGlass' || strategySpec.deflectMuddySeedHue) {
     seedHue = deflectHueBand(seedHue, 86, 122, 62, 144);
   }
 
@@ -442,7 +432,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
       }
     }
 
-    if (paletteStrategy === 'semantic' || paletteStrategy === 'colorblind') {
+    if (isSemanticStrategy(paletteStrategy)) {
       const semanticStyle: SemanticStyle =
         paletteStrategy === 'colorblind' ? 'colorblind' : intensity;
       const familyTilt =
@@ -519,6 +509,8 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         });
       }
     } else {
+      const nonSemanticStrategy = paletteStrategy as NonSemanticPanelStrategy;
+      const geometryHandler = PANEL_GEOMETRY_HANDLERS[nonSemanticStrategy];
       const analogousSet =
         paletteStrategy === 'analogous'
           ? new TemperatureCache(sourceHct).analogous(9, 12)
@@ -527,8 +519,7 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
         paletteStrategy === 'poline'
           ? samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation)
           : [];
-      const isMonoLike =
-        paletteStrategy === 'chromaticMono' || paletteStrategy === 'industrial';
+      const isMonoLike = strategySpec.isMonoLike;
       const panelEnv = PALETTE_POLICY.roll.panelChromaEnvelope;
       const panelChromaScale =
         variation === 0
@@ -598,148 +589,25 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
                 0.5) *
               22;
 
-        let hue = seedHue;
-        let chroma = profile.baseChroma;
-        let step: number = MULTI_HUE_CONTRAST_STEPS[effSlot];
-
-        if (paletteStrategy === 'analogous') {
-          const picked = analogousSet[effSlot % analogousSet.length] ?? sourceHct;
-          hue = normalizeHue(picked.hue + hueJitter * 0.75);
-          chroma = clamp(
-            (analogousBaseChroma * SLOT_CHROMA_SCALES[effSlot] * panelChromaScale + chromaJitter) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-        } else if (paletteStrategy === 'chromaticMono') {
-          hue = normalizeHue(seedHue + CHROMATIC_MONO_HUE_SLOTS[effSlot] + hueJitter * 0.35);
-          chroma = clamp(
-            (profile.baseChroma *
-              CHROMATIC_MONO_CHROMA_MULT[effSlot] *
-              panelChromaScale +
-              chromaJitter * 0.55) *
-              chromaMult,
-            Math.max(16, profile.minCatChroma - 4),
-            profile.maxCatChroma,
-          );
-          step = MONO_CONTRAST_STEPS[effSlot];
-        } else if (paletteStrategy === 'triadic') {
-          const leg = TRIADIC_LEG_ORDER[effSlot];
-          hue = normalizeHue(
-            seedHue + leg * 120 + TRIADIC_SPREADS[effSlot] + hueJitter * 0.75,
-          );
-          chroma = clamp(
-            (Math.max(profile.baseChroma, 44) *
-              SLOT_CHROMA_SCALES[effSlot] *
-              panelChromaScale +
-              chromaJitter) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-        } else if (paletteStrategy === 'splitComplementary') {
-          const leg = SPLIT_COMP_LEG_ORDER[effSlot];
-          const legAngle = leg === 0 ? 0 : leg === 1 ? 150 : 210;
-          hue = normalizeHue(
-            seedHue + legAngle + SPLIT_COMP_SPREADS[effSlot] + hueJitter * 0.75,
-          );
-          chroma = clamp(
-            (Math.max(profile.baseChroma, 46) *
-              SLOT_CHROMA_SCALES[effSlot] *
-              panelChromaScale +
-              chromaJitter) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-        } else if (paletteStrategy === 'warmCool') {
-          const anchorHue = WARM_COOL_MASK[effSlot] === 1 ? warmCoolSurfaceHue : seedHue;
-          hue = normalizeHue(anchorHue + WARM_COOL_OFFSETS[effSlot] + hueJitter * 0.75);
-          chroma = clamp(
-            (profile.baseChroma * SLOT_CHROMA_SCALES[effSlot] * panelChromaScale + chromaJitter) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-        } else if (paletteStrategy === 'duoAccent') {
-          const pole =
-            DUO_ACCENT_MASK[effSlot] === 1 ? normalizeHue(seedHue + duoPoleGap) : seedHue;
-          hue = normalizeHue(pole + DUO_ACCENT_SPREADS[effSlot] + hueJitter * 0.5);
-          chroma = clamp(
-            (Math.max(profile.baseChroma, 44) *
-              SLOT_CHROMA_SCALES[effSlot] *
-              panelChromaScale +
-              chromaJitter * 0.7) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-        } else if (paletteStrategy === 'focalPop') {
-          const isFocal = FOCAL_POP_SLOTS.has(effSlot);
-          if (isFocal) {
-            hue = normalizeHue(
-              focalPopHue + (FOCAL_POP_OFFSETS[effSlot] ?? 0) + hueJitter * 0.5,
-            );
-            chroma = clamp(
-              (Math.max(profile.baseChroma * 1.15, 62) *
-                SLOT_CHROMA_SCALES[effSlot] *
-                panelChromaScale +
-                chromaJitter * 0.5) *
-                chromaMult,
-              52,
-              92,
-            );
-          } else {
-            hue = normalizeHue(seedHue + FOCAL_ANCHOR_OFFSETS[effSlot] + hueJitter * 0.4);
-            chroma =
-              mode === 'light'
-                ? clamp(
-                    (clamp(profile.baseChroma * 0.3, 10, 22) * SLOT_CHROMA_SCALES[effSlot] +
-                      chromaJitter * 0.25) *
-                      chromaMult,
-                    8,
-                    24,
-                  )
-                : clamp(
-                    (clamp(profile.baseChroma * 0.44, 18, 34) * SLOT_CHROMA_SCALES[effSlot] +
-                      chromaJitter * 0.35) *
-                      chromaMult,
-                    14,
-                    42,
-                  );
-          }
-        } else if (paletteStrategy === 'multiCluster') {
-          hue = normalizeHue(
-            seedHue + clusterDir * MULTI_CLUSTER_OFFSETS[effSlot] + hueJitter * 0.6,
-          );
-          chroma = clamp(
-            (profile.baseChroma * SLOT_CHROMA_SCALES[effSlot] * panelChromaScale +
-              chromaJitter * 0.75) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-        } else if (paletteStrategy === 'poline') {
-          const pt = polinePoints[effSlot];
-          hue = normalizeHue(pt.hue + hueJitter * 0.6);
-          chroma = clamp(
-            (pt.chroma * (profile.baseChroma / 58) * panelChromaScale + chromaJitter * 0.65) *
-              chromaMult,
-            profile.minCatChroma,
-            profile.maxCatChroma,
-          );
-          step = clamp((pt.toneShift + 5) * 0.1, 0, 1.15);
-        } else {
-          // industrial
-          hue = normalizeHue(seedHue + (effSlot - 4) * 7 + hueJitter * 0.45);
-          const indBase = intensity === 'soft' ? 11 : intensity === 'vivid' ? 21 : 15;
-          chroma = clamp(
-            (indBase * INDUSTRIAL_CHROMA_MULT[effSlot] + chromaJitter * 0.35) * chromaMult,
-            4,
-            26,
-          );
-          step = MONO_CONTRAST_STEPS[effSlot];
-        }
+        const { hue, chroma, step } = geometryHandler.sampleSlot({
+          effSlot,
+          mode,
+          intensity,
+          profile,
+          seedHue,
+          sourceHct,
+          analogousSet,
+          analogousBaseChroma,
+          polinePoints,
+          warmCoolSurfaceHue,
+          duoPoleGap,
+          focalPopHue,
+          clusterDir,
+          panelChromaScale,
+          chromaMult,
+          hueJitter,
+          chromaJitter,
+        });
 
         // 明度阶梯改为窗口内的 tone 档位（对比度只作下限），不再是"4.5 + 档位"的比值阶梯
         const ladder = ladderToneForVariation(
@@ -773,7 +641,8 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
           ? PALETTE_POLICY.distinctness.panel.pair.mono
           : PALETTE_POLICY.distinctness.panel.pair.default,
         targetContrast: cardMinRatio(mode),
-        minChromaFloor: mode === 'light' && paletteStrategy === 'focalPop' ? 8 : undefined,
+        minChromaFloor:
+          mode === 'light' ? strategySpec.lightDistinctnessMinChromaFloor : undefined,
       });
     }
 
@@ -791,32 +660,27 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
 
   if (syncAccent) {
     const varStep = Math.abs(Math.trunc(variation));
-    let accentHue = seedHue;
-    if (paletteStrategy === 'splitComplementary') {
-      const scOffsets = [150, 210, 0];
-      accentHue = normalizeHue(seedHue + scOffsets[varStep % 3]);
-    } else if (paletteStrategy === 'triadic') {
-      accentHue = normalizeHue(seedHue + (varStep % 3) * 120);
-    } else if (paletteStrategy === 'duoAccent' && varStep % 2 === 1) {
-      accentHue = normalizeHue(seedHue + duoPoleGap);
-    } else if (paletteStrategy === 'focalPop') {
-      accentHue = focalPopHue;
-    } else if (paletteStrategy === 'multiCluster' && variation > 0) {
-      accentHue = normalizeHue(
-        seedHue + MULTI_CLUSTER_OFFSETS[varStep % MULTI_CLUSTER_OFFSETS.length],
-      );
-    } else if (paletteStrategy === 'warmCool' && varStep % 2 === 1) {
-      accentHue = warmCoolSurfaceHue;
-    } else if (paletteStrategy === 'analogous' && variation > 0) {
-      const aSet = new TemperatureCache(sourceHct).analogous(9, 12);
-      accentHue = aSet[varStep % aSet.length]?.hue ?? seedHue;
-    } else if (paletteStrategy === 'poline' && variation > 0) {
-      const pPts = samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation);
-      accentHue = pPts[varStep % pPts.length]?.hue ?? seedHue;
-    }
+    let accentHue = isSemanticStrategy(paletteStrategy)
+      ? seedHue
+      : PANEL_GEOMETRY_HANDLERS[paletteStrategy as NonSemanticPanelStrategy].resolveSyncAccentHue({
+          seedHue,
+          varStep,
+          variation,
+          duoPoleGap,
+          focalPopHue,
+          warmCoolSurfaceHue,
+          analogousSet:
+            paletteStrategy === 'analogous' && variation > 0
+              ? new TemperatureCache(sourceHct).analogous(9, 12)
+              : [],
+          polinePoints:
+            paletteStrategy === 'poline' && variation > 0
+              ? samplePolineAnchors(seedHue, Math.max(profile.baseChroma, 48), variation)
+              : [],
+        });
     accentHue = deflectHueBand(accentHue, 88, 114, 68, 134);
     const accentChroma =
-      paletteStrategy === 'industrial'
+      strategySpec.accentChromaMode === 'industrial'
         ? clamp(22 * chromaMult, 14, 34)
         : mode === 'light' && intensity === 'soft'
           ? clamp(
@@ -851,14 +715,78 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
   return output;
 }
 
-const recentPanelFingerprints: Record<Mode, Array<ReadonlyArray<[number, number, number]>>> = {
-  dark: [],
-  light: [],
-};
+export interface PanelSession {
+  pickDistinctVariation: (
+    input: Omit<GenerateInput, 'variation'>,
+    candidateCount?: number,
+  ) => { variation: number; updates: GeneratedPalette };
+  reset: () => void;
+}
+
+/**
+ * 创建隔离的面板「换一批」会话（维护最近 10 轮 Chamfer Lab 防撞脸历史）。
+ */
+export function createPanelSession(): PanelSession {
+  const recentPanelFingerprints: Record<Mode, Array<ReadonlyArray<[number, number, number]>>> = {
+    dark: [],
+    light: [],
+  };
+
+  const reset = (): void => {
+    recentPanelFingerprints.dark.length = 0;
+    recentPanelFingerprints.light.length = 0;
+  };
+
+  const pickDistinctVariation: PanelSession['pickDistinctVariation'] = (
+    input,
+    candidateCount = 8,
+  ) => {
+    const mode = input.mode;
+    const history = recentPanelFingerprints[mode];
+    const tries = history.length === 0 ? 1 : Math.max(1, candidateCount);
+
+    let bestVariation = Math.floor(Math.random() * 1_000_000) + 1;
+    let bestUpdates: GeneratedPalette = {};
+    let bestFingerprint: ReadonlyArray<[number, number, number]> = [];
+    let bestScore = -Infinity;
+
+    for (let i = 0; i < tries; i += 1) {
+      const variation = i === 0 ? bestVariation : Math.floor(Math.random() * 1_000_000) + 1;
+      const updates = generatePalette({ ...input, variation });
+      const fp = CATEGORY_KEYS.map((key) =>
+        hexToLab(
+          normalizeHex(updates[key]?.[mode] ?? input.theme.colors[key][mode] ?? '') ?? '#5956EB',
+        ),
+      );
+      let score = Infinity;
+      if (history.length > 0) {
+        for (let h = 0; h < history.length; h += 1) {
+          const recencyWeight = history.length - h <= 3 ? 0.85 : 1.0;
+          const d = chamferLab(fp, history[h]) * recencyWeight;
+          if (d < score) score = d;
+        }
+      }
+      if (i === 0 || score > bestScore) {
+        bestScore = score;
+        bestVariation = variation;
+        bestUpdates = updates;
+        bestFingerprint = fp;
+      }
+    }
+
+    history.push(bestFingerprint);
+    if (history.length > 10) history.shift();
+
+    return { variation: bestVariation, updates: bestUpdates };
+  };
+
+  return { pickDistinctVariation, reset };
+}
+
+const defaultPanelSession = createPanelSession();
 
 export function resetPanelRollHistory(): void {
-  recentPanelFingerprints.dark.length = 0;
-  recentPanelFingerprints.light.length = 0;
+  defaultPanelSession.reset();
 }
 
 /**
@@ -869,41 +797,5 @@ export function pickDistinctPanelVariation(
   input: Omit<GenerateInput, 'variation'>,
   candidateCount = 8,
 ): { variation: number; updates: GeneratedPalette } {
-  const mode = input.mode;
-  const history = recentPanelFingerprints[mode];
-  const tries = history.length === 0 ? 1 : Math.max(1, candidateCount);
-
-  let bestVariation = Math.floor(Math.random() * 1_000_000) + 1;
-  let bestUpdates: GeneratedPalette = {};
-  let bestFingerprint: ReadonlyArray<[number, number, number]> = [];
-  let bestScore = -Infinity;
-
-  for (let i = 0; i < tries; i += 1) {
-    const variation = i === 0 ? bestVariation : Math.floor(Math.random() * 1_000_000) + 1;
-    const updates = generatePalette({ ...input, variation });
-    const fp = CATEGORY_KEYS.map((key) =>
-      hexToLab(
-        normalizeHex(updates[key]?.[mode] ?? input.theme.colors[key][mode] ?? '') ?? '#5956EB',
-      ),
-    );
-    let score = Infinity;
-    if (history.length > 0) {
-      for (let h = 0; h < history.length; h += 1) {
-        const recencyWeight = history.length - h <= 3 ? 0.85 : 1.0;
-        const d = chamferLab(fp, history[h]) * recencyWeight;
-        if (d < score) score = d;
-      }
-    }
-    if (i === 0 || score > bestScore) {
-      bestScore = score;
-      bestVariation = variation;
-      bestUpdates = updates;
-      bestFingerprint = fp;
-    }
-  }
-
-  history.push(bestFingerprint);
-  if (history.length > 10) history.shift();
-
-  return { variation: bestVariation, updates: bestUpdates };
+  return defaultPanelSession.pickDistinctVariation(input, candidateCount);
 }

@@ -26,13 +26,29 @@ export {
   type RollVisualFingerprint,
 } from './generator/colorMath';
 export {
+  createPanelSession,
   generatePalette,
   pickDistinctPanelVariation,
   resetPanelRollHistory,
+  type PanelSession,
 } from './generator/panelEngine';
 export {
+  createRollSession,
   resetRollHistory,
   resolveExportThemeName,
   rollFullThemeWithRecipe,
   rollThemeForMood,
+  type RollSession,
 } from './generator/rollEngine';
+export {
+  isSemanticStrategy,
+  PANEL_STRATEGY_OPTIONS,
+  PANEL_STRATEGY_REGISTRY,
+  ROLL_STRATEGY_REGISTRY,
+  SURFACE_STYLE_OPTIONS,
+  SURFACE_STYLE_REGISTRY,
+  type PanelStrategyOption,
+  type PanelStrategySpec,
+  type RollStrategySpec,
+  type SurfaceStyleOption,
+} from './generator/strategies';

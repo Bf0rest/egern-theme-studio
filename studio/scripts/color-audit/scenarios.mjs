@@ -3,6 +3,7 @@
  * 使用场景回归运行器：把 scenarios.ts 打包成 ESM 后跑，结果写 scenarios.json。
  *
  *   node scripts/color-audit/scenarios.mjs
+ *   node scripts/color-audit/scenarios.mjs --scope moods|pool|panel|all [--mood <id>]
  *   node scripts/color-audit/scenarios.mjs --seed 42 --report out/scenarios.json
  */
 import { createRequire } from 'node:module';
@@ -29,10 +30,11 @@ function resolveEsbuild() {
 
 const args = process.argv.slice(2);
 const reportIdx = args.indexOf('--report');
-const reportPath = reportIdx >= 0
+const hasExplicitReport = reportIdx >= 0;
+const reportPath = hasExplicitReport
   ? path.resolve(process.cwd(), args[reportIdx + 1])
   : path.join(here, 'scenarios.json');
-const passthrough = reportIdx >= 0 ? args.filter((_, i) => i !== reportIdx && i !== reportIdx + 1) : args;
+const passthrough = hasExplicitReport ? args.filter((_, i) => i !== reportIdx && i !== reportIdx + 1) : args;
 
 const esbuild = require(resolveEsbuild());
 const buildDir = path.join(here, '.build');
@@ -60,10 +62,16 @@ if (res.status !== 0 && !res.stdout) {
   process.exit(res.status ?? 1);
 }
 
-fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-fs.writeFileSync(reportPath, res.stdout);
 const parsed = JSON.parse(res.stdout);
-console.log(`[scenarios] ${parsed.pass}/${parsed.total} 通过 · 已写入 ${path.relative(studio, reportPath)}`);
+const shouldWriteReport = hasExplicitReport || parsed.scope === 'all';
+if (shouldWriteReport) {
+  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+  fs.writeFileSync(reportPath, res.stdout);
+}
+console.log(
+  `[scenarios:${parsed.scope ?? 'all'}] ${parsed.pass}/${parsed.total} 通过` +
+    (shouldWriteReport ? ` · 已写入 ${path.relative(studio, reportPath)}` : ' · 仅子集体检，未覆盖 scenarios.json'),
+);
 for (const row of parsed.rows) {
   console.log(`${row.verdict === 'PASS' ? 'PASS' : 'FAIL'}  ${row.id}  ${row.title}`);
   console.log(`      ${JSON.stringify(row.measured)}`);

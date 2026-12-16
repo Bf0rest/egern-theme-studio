@@ -10,6 +10,13 @@
 pnpm audit:color                       # 等价 node scripts/color-audit/run.mjs
 node scripts/color-audit/run.mjs --seed 42 --moods 30 --variations 200
 node scripts/color-audit/run.mjs --report out/color-report.json
+
+# 分层针对性体检（改哪块检哪块）
+pnpm check:moods                       # 配色原型元数据 + 双模红线 + Roll→Panel 首帧闭环（S17–S18）
+node scripts/color-audit/scenarios.mjs --scope moods --mood oledDuo  # 单个配色原型体检
+pnpm check:pool                        # 随机池全员可达性与子集隔离（S13 / S16 / S19）
+pnpm check:panel                       # 配色面板注册表双向覆盖 + 面板场景回归（S1–S12 / S14–S15 / S20）
+node scripts/color-audit/scenarios.mjs # 全量场景回归（20 条）
 ```
 
 - 依赖项目 devDependencies 里的 esbuild（vite 带入），运行时把 `audit.ts` 现场打包成 ESM 再执行，不新增依赖、不影响 `pnpm build`。
@@ -69,9 +76,9 @@ node scripts/color-audit/run.mjs --report out/color-report.json
 ## 回归用法
 
 改 `policy.ts` 或生成器任意一条后重跑同一 seed，看 stderr 的验收表与 `report.json` 的 diff。
-当前 `acceptance` 共 **80 项**内置门槛（同时配合 `scenarios.mjs` 的 **17 条**场景回归），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、深色统一暗轨阶梯与防黑洞保底（`darkTertiaryLadderViolations = 0`、`darkTertiaryToneMin ≥ 5.0`）、浅色卡片亮度底线（`lightCardHslLMin ≥ 98`）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径，以及 `P28` 成品闭环与 `P1.distinctMoods` 全原型覆盖。
+当前 `acceptance` 共 **80 项**内置门槛（同时配合 `scenarios.mjs` 的 **20 条**场景与契约回归：`S1–S17` 行为回归 + `S18` 配色原型注册表与首帧闭环 + `S19` 随机池可达性与子集隔离 + `S20` 配色面板注册表双向覆盖与求解），涵盖对比度底线、表面页卡明度差（深 ≥ 3.5 / 浅总计 ≥ 4.2、非原白 ≥ 5.5）、深色统一暗轨阶梯与防黑洞保底（`darkTertiaryLadderViolations = 0`、`darkTertiaryToneMin ≥ 5.0`）、浅色卡片亮度底线（`lightCardHslLMin ≥ 98`）、`页 < 轨 < 卡`（`lightLadderViolations = 0`）、防整体发灰（`lightGreyOvercastCount = 0`）、浅色黑字界面构图与 6 类表面多样性（`P27`）、面板作用域、锚点失效与 `roll-v2` 人眼防撞脸口径，以及 `P28` 成品闭环与 `P1.distinctMoods` 全原型覆盖。
 
-`--moods` 的默认值已改为 `ROLL_MOODS.length`（当前 30），P14/P21–P28 的长序列按 `10 × 原型数` 取样；`P22` 与 FPS 共用 `rollFingerprintModeDistance`，不再保留旧的 `0.65/0.35` 口径。
+`--moods` 的默认值已改为 `ROLL_MOODS.length`（当前为全量原型数），P14/P21–P28 的长序列按 `10 × 原型数` 取样；`P22` 与 FPS 共用 `rollFingerprintModeDistance`，不再保留旧的 `0.65/0.35` 口径。
 
 ## 口径陷阱：簇数 ≠ 离散度
 
