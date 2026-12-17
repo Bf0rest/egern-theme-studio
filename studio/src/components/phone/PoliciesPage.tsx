@@ -3,16 +3,18 @@ import { IosIcon } from '../IosIcon';
 interface NodeDatum {
   name: string;
   mode: string;
+  latency: string;
+  status: 'ok' | 'timeout';
   selected?: boolean;
 }
 
 const NODES: readonly NodeDatum[] = [
-  { name: 'Auto-01', mode: 'Smart', selected: true },
-  { name: 'Auto-02', mode: 'Smart' },
-  { name: 'Node-A', mode: 'Smart' },
-  { name: 'Node-B', mode: 'Smart' },
-  { name: 'Node-C', mode: 'Smart' },
-  { name: 'Fallback', mode: 'Select' },
+  { name: 'Auto-01', mode: 'Smart', latency: '81 ms', status: 'ok', selected: true },
+  { name: 'Auto-02', mode: 'Smart', latency: '77 ms', status: 'ok' },
+  { name: 'Node-A', mode: 'Smart', latency: '124 ms', status: 'ok' },
+  { name: 'Node-B', mode: 'VLESS', latency: '222 ms', status: 'ok' },
+  { name: 'Node-C', mode: 'Snell', latency: 'Timeout', status: 'timeout' },
+  { name: 'Fallback', mode: 'Select', latency: '79 ms', status: 'ok' },
 ];
 
 interface PolicyCardDatum {
@@ -60,7 +62,15 @@ export function PoliciesPage() {
               data-token={node.selected ? 'indigo' : 'tertiaryGroupedBackground'}
             >
               <span className="node-name">{node.name}</span>
-              <span className="node-latency">{node.mode}</span>
+              <div className="node-meta">
+                <span className="node-mode">{node.mode}</span>
+                <span
+                  className={`node-latency node-latency--${node.status}`}
+                  data-token={node.status === 'ok' ? 'green' : 'red'}
+                >
+                  {node.latency}
+                </span>
+              </div>
             </div>
           ))}
         </div>

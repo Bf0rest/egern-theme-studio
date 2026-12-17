@@ -95,8 +95,8 @@ TabBar [tabBarBackground（默认 null）]
 │   └── 策略组卡片 [secondaryGroupedBackground] ◀── 落固定文字（组名、当前节点）
 │       ├── 测速图标 [accent]
 │       └── 节点网格（并列相邻）:
-│           ├── 选中节点 [indigo] ◀── 落固定文字（节点名、模式）
-│           └── 未选中节点 [tertiaryGroupedBackground] ◀── 落固定文字（节点名、模式）
+│           ├── 选中节点 [indigo] ◀── 落固定文字（节点名、模式）+ 右下角测速（正常 ms [green] / Timeout [red]）
+│           └── 未选中节点 [tertiaryGroupedBackground] ◀── 落固定文字（节点名、模式）+ 右下角测速（正常 ms [green] / Timeout [red]）
 ├── Tools
 │   └── 8 张功能行卡片 [secondaryGroupedBackground] ◀── 落固定文字（工具名）
 │       └─ 左侧图标底色 [blue → teal 1:1 固定] ◀── 落固定 #FFF 图标
