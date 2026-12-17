@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Bf0rest/egern-theme-studio/skills/egern-theme-design/references/theme-schema.json",
   "title": "Egern 15-Key Theme",
-  "description": "A complete Egern custom theme with exactly 15 color tokens and both light/dark modes.",
+  "description": "Strict 15-key Egern custom theme contract with both light and dark modes (engineering spec for Studio/Skill output; while Egern accepts omitting dark or background keys on import, this schema enforces complete pairs to prevent unreadable dark-mode fallbacks).",
   "type": "object",
   "additionalProperties": false,
   "required": ["name", "colors"],

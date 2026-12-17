@@ -50,6 +50,8 @@ accent,
 blue, green, orange, purple, red, cyan, indigo, teal, yellow
 ```
 
+> **契约口径说明**：上述 15 键成对必填为本 Skill 与工作台的工程规范（用于防止缺键回退翻车），严于 Egern 导入时的最低要求。实测 Egern 导入仅要求 `accent` 与 9 个分类色的 `light` 值必填，其余 `dark` 值及 5 个结构层背景键均可省略或设为 `null`；但省略 `dark` 在深色模式下会直接沿用同键 `light` 值（浅色背景叠深色系统白字会导致不可读），因此本 Skill 与 Schema 仍强制输出完整的 `light` / `dark` 成对配置（仅 `tabBarBackground` 允许且建议为 `null`）。
+
 完整 JSON Schema 见 [references/theme-schema.json](references/theme-schema.json)，可运行示例见 [examples/untitled.json](examples/untitled.json)。
 
 ## 5 + 1 + 9 三层模型
@@ -74,7 +76,7 @@ TabBar [tabBarBackground（默认 null）]
 
 4 个主 Tab 页底 [groupedBackground] ◀── 落固定文字：大标题、分组小标题、Uptime
 ├── Analytics
-│   ├── 悬浮控件: Stop/Start 胶囊、右下角 + [accent] ◀── 落固定 #FFF 前景
+│   ├── 悬浮控件: Stop/Start 胶囊（iOS 26+ 实底白字 / iOS 18 灰底 [accent] 字）、右下角 + [accent] ◀── 落固定 #FFF 前景
 │   ├── All / Active 统计卡 [secondaryGroupedBackground] ◀── 落固定文字 ──▶ Connections 二级页 [background] ◀── 落固定文字
 │   ├── Network 卡片 [secondaryGroupedBackground] ◀── 落固定文字
 │   │   └─ 上传 [green] / 下载 [blue]（圆标内落固定 #FFF 箭头）
@@ -161,7 +163,7 @@ TabBar [tabBarBackground（默认 null）]
 - 一级文本：浅色固定 `#000000`，深色固定 `#FFFFFF`。
 - 分组小标题 / 次要值：系统 `secondaryLabel` 半透明叠加（浅色约 60% `rgb(60,60,67)`，深色约 60% `rgb(235,235,245)`）。
 - 分组列表分割线：系统半透明 `separator`（浅色约 `rgba(60,60,67,0.12)`，叠 `#FFFFFF` 约 `#E7E7E8`；深色约 `rgba(84,84,88,0.50)`，叠 `#1C1C1D` 约 `#38383A`、叠 `#000000` 约 `#2A2A2B`）；Egern 15 键无 `separator` 键，不可单独改色。
-- `tabBarBackground`：在 iOS 27 液态玻璃悬浮标签栏下填入色值无可见变化（该键主要兼容旧版 iOS 标签栏，iOS 27 建议保持 `null`）。
+- `tabBarBackground`：iOS 26+ 液态玻璃悬浮标签栏下填入色值无可见变化；iOS 18 及以下仅当 `light` 非空时生效（仅填 `dark`、`light` 为 `null` 时不会生效），且生效后会替换系统磨砂为不透明实色底。全版本 iOS 均建议保持 `light` 与 `dark` 均为 `null`。
 
 结构层可读性约束（色相与饱和度可按主题风格自由发挥，但须守住明度对比）：
 
@@ -211,7 +213,6 @@ node skills/egern-theme-design/scripts/validate-theme.mjs \
 
 ## 已知未确认项
 
-- `yellow` 是否为分类循环第 9 位：逻辑推断，尚缺 ≥9 个分类同屏的实机证据。
 - `background` 在 Connections/连接页之外的其它非分组页或弹窗中是否复用，仍待补证。
 
 ## 知识源
