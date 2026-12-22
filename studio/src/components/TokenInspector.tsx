@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import type {
   BackgroundMode,
@@ -118,6 +118,13 @@ const BACKGROUND_MODE_OPTIONS: ReadonlyArray<{
   { value: 'custom', label: '自定义' },
 ];
 
+function supportsFineHover(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  );
+}
+
 export function TokenInspector({
   colors,
   mode,
@@ -138,6 +145,12 @@ export function TokenInspector({
   const allCategorySynced = CATEGORY_KEYS.every((key) => syncs[key]);
   const fallback = colors.secondaryGroupedBackground[mode] ?? '#000000';
   const tabBarIsNull = colors.tabBarBackground[mode] === null;
+
+  useEffect(() => {
+    return () => {
+      onHoverToken(null);
+    };
+  }, [onHoverToken]);
 
   const enterRow = (key: TokenKey) => {
     onHoverToken(key);
@@ -163,10 +176,24 @@ export function TokenInspector({
         className={`token-row${synced ? ' is-synced' : ''}${reserveActionSlot ? ' token-row--reserve-slot' : ''}`}
         key={key}
         data-token={key}
-        onMouseEnter={() => enterRow(key)}
-        onMouseLeave={() => onHoverToken(null)}
-        onFocusCapture={() => enterRow(key)}
-        onBlurCapture={() => onHoverToken(null)}
+        onMouseEnter={() => {
+          if (!compact && supportsFineHover()) enterRow(key);
+        }}
+        onMouseLeave={() => {
+          if (!compact) onHoverToken(null);
+        }}
+        onFocusCapture={(event) => {
+          if (
+            !compact &&
+            event.target instanceof HTMLElement &&
+            event.target.matches(':focus-visible')
+          ) {
+            enterRow(key);
+          }
+        }}
+        onBlurCapture={() => {
+          if (!compact) onHoverToken(null);
+        }}
       >
         <ColorPickerPopover
           value={value}

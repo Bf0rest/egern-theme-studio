@@ -1,4 +1,6 @@
 export type {
+  AdjustCategoryColorsInput,
+  CategoryColorSnapshot,
   CategoryPalette,
   CustomSemanticLockKey,
   GeneratedPalette,
@@ -26,6 +28,7 @@ export {
   type RollVisualFingerprint,
 } from './generator/colorMath';
 export {
+  adjustCategoryColors,
   createPanelSession,
   generatePalette,
   pickDistinctPanelVariation,

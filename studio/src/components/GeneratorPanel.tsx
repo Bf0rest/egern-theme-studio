@@ -9,6 +9,8 @@ import type {
 } from '../theme/model';
 import { CATEGORY_KEYS } from '../theme/model';
 import type {
+  CategoryColorSnapshot,
+  CategoryPalette,
   CustomSemanticLockKey,
   PaletteIntensity,
   PaletteStrategy,
@@ -16,6 +18,7 @@ import type {
   SurfaceStyle,
 } from '../theme/generator';
 import {
+  adjustCategoryColors,
   generatePalette,
   isSemanticStrategy,
   PANEL_STRATEGY_OPTIONS,
@@ -77,6 +80,7 @@ interface GeneratorPanelProps {
   mode: Mode;
   locks: ThemeLocks;
   controls: GeneratorControlsState;
+  adjustBase?: CategoryColorSnapshot | null;
   canUndo: boolean;
   canRedo: boolean;
   hideHeader?: boolean;
@@ -85,11 +89,30 @@ interface GeneratorPanelProps {
   onChangeControls: (patch: Partial<GeneratorControlsState>) => void;
   onPreview?: (updates: ReturnType<typeof generatePalette> | null) => void;
   onApply: (updates: ReturnType<typeof generatePalette>) => void;
+  onApplyAdjustment: (
+    updates: CategoryPalette,
+    nextBase: CategoryColorSnapshot | null,
+    nextShift: { lightnessShift: number; chromaShift: number },
+  ) => void;
   onToggleLock: (key: CategoryKey) => void;
   onUnlockAll: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onToast: (message: string) => void;
+}
+
+function captureCategorySnapshot(
+  theme: ThemeState,
+  mode: Mode,
+): CategoryColorSnapshot {
+  const snapshot: CategoryColorSnapshot = {};
+  for (const key of CATEGORY_KEYS) {
+    const value = theme.colors[key][mode];
+    if (typeof value === 'string') {
+      snapshot[key] = value;
+    }
+  }
+  return snapshot;
 }
 
 const SEED_SOURCE_OPTIONS: ReadonlyArray<{
@@ -117,6 +140,7 @@ export function GeneratorPanel({
   mode,
   locks,
   controls,
+  adjustBase,
   canUndo,
   canRedo,
   hideHeader = false,
@@ -124,6 +148,7 @@ export function GeneratorPanel({
   onChangeControls,
   onPreview,
   onApply,
+  onApplyAdjustment,
   onToggleLock,
   onUnlockAll,
   onUndo,
@@ -152,6 +177,8 @@ export function GeneratorPanel({
   const indigoHex =
     displayTheme.colors.indigo[mode] ?? displayTheme.colors.accent[mode] ?? '#5956EB';
   const lockedCount = CATEGORY_KEYS.filter((key) => locks[key]).length;
+  const allLocked = lockedCount === CATEGORY_KEYS.length;
+  const hasAdjustShift = lightnessShift !== 0 || chromaShift !== 0;
   const semanticMode = isSemanticStrategy(paletteStrategy);
 
   type PaletteOverrides = {
@@ -165,8 +192,6 @@ export function GeneratorPanel({
     preserveCategories?: boolean;
     lockRedSemantic?: boolean;
     lockGreenSemantic?: boolean;
-    lightnessShift?: number;
-    chromaShift?: number;
     variation?: number;
   };
 
@@ -208,8 +233,8 @@ export function GeneratorPanel({
       preserveSurfaces: overrides.preserveSurfaces ?? false,
       preserveCategories: overrides.preserveCategories ?? false,
       semanticLockKeys,
-      lightnessShift: overrides.lightnessShift ?? lightnessShift,
-      chromaShift: overrides.chromaShift ?? chromaShift,
+      lightnessShift: 0,
+      chromaShift: 0,
       locks,
       slotAnchors: solve.anchors ?? undefined,
     };
@@ -245,7 +270,7 @@ export function GeneratorPanel({
       ...baseInput,
       slotAnchors: undefined,
     });
-    onChangeControls({ variation: nextVariation });
+    onChangeControls({ variation: nextVariation, lightnessShift: 0, chromaShift: 0 });
     const scoped = stripStructure(updates);
     onPreview?.(null);
 
@@ -255,6 +280,53 @@ export function GeneratorPanel({
     }
 
     onApply(scoped);
+  };
+
+  const resolveAdjustBase = (): CategoryColorSnapshot =>
+    adjustBase ?? captureCategorySnapshot(theme, mode);
+
+  const handleAdjustPreview = (nextL: number, nextC: number) => {
+    if (allLocked) return;
+    const base = resolveAdjustBase();
+    onChangeControls({ lightnessShift: nextL, chromaShift: nextC });
+    const preview = adjustCategoryColors({
+      baseColors: base,
+      mode,
+      locks,
+      lightnessShift: nextL,
+      chromaShift: nextC,
+    });
+    onPreview?.(Object.keys(preview).length > 0 ? preview : null);
+  };
+
+  const handleAdjustCommit = (nextL: number, nextC: number) => {
+    const base = resolveAdjustBase();
+    const updates = adjustCategoryColors({
+      baseColors: base,
+      mode,
+      locks,
+      lightnessShift: nextL,
+      chromaShift: nextC,
+    });
+    onPreview?.(null);
+
+    if (Object.keys(updates).length === 0) {
+      if (lightnessShift !== 0 || chromaShift !== 0) {
+        onChangeControls({ lightnessShift: 0, chromaShift: 0 });
+      }
+      onToast('没有可更新的配色，请先解锁');
+      return;
+    }
+
+    const nextBase = nextL === 0 && nextC === 0 ? null : base;
+    onApplyAdjustment(updates, nextBase, {
+      lightnessShift: nextL,
+      chromaShift: nextC,
+    });
+  };
+
+  const handleResetAdjustment = () => {
+    handleAdjustCommit(0, 0);
   };
 
   const rollHint = '按当前配置换一批分类色';
@@ -277,6 +349,7 @@ export function GeneratorPanel({
               <span className="text-sm font-semibold text-foreground">
                 主色相
               </span>
+              <span className="gen-sub-hint">底面与算法基准色</span>
             </div>
             <Tabs
               value={seedSourceValue}
@@ -285,7 +358,12 @@ export function GeneratorPanel({
                 if (next === 'background') {
                   // 种子来源只决定"主色相从哪来"，不该顺手改结构层；
                   // variation 归零，保证来回切同一个来源得到同一套色
-                  onChangeControls({ seedSource: next, variation: 0 });
+                  onChangeControls({
+                    seedSource: next,
+                    variation: 0,
+                    lightnessShift: 0,
+                    chromaShift: 0,
+                  });
                   applyPalette({
                     seedSource: next,
                     preserveSurfaces: true,
@@ -295,8 +373,19 @@ export function GeneratorPanel({
                 }
                 onChangeControls(
                   customSeed === null
-                    ? { seedSource: 'custom', customSeed: resolvedSeed, variation: 0 }
-                    : { seedSource: 'custom', variation: 0 },
+                    ? {
+                        seedSource: 'custom',
+                        customSeed: resolvedSeed,
+                        variation: 0,
+                        lightnessShift: 0,
+                        chromaShift: 0,
+                      }
+                    : {
+                        seedSource: 'custom',
+                        variation: 0,
+                        lightnessShift: 0,
+                        chromaShift: 0,
+                      },
                 );
                 applyPalette({
                   seedSource: 'custom',
@@ -324,11 +413,32 @@ export function GeneratorPanel({
               <div className="seed-block">
                 <ColorPickerPopover
                   variant="seed"
+                  side="left"
                   value={resolvedSeed}
                   fallback={accentFallback}
                   label="主色相"
+                  onPreview={(nextSeed) => {
+                    if (!nextSeed) {
+                      onPreview?.(null);
+                      return;
+                    }
+                    const preview = computePalette({
+                      seedSource: 'custom',
+                      seedHex: nextSeed,
+                      preserveSurfaces: true,
+                      variation: 0,
+                    });
+                    onPreview?.(
+                      Object.keys(preview).length > 0 ? preview : null,
+                    );
+                  }}
                   onChange={(nextSeed) => {
-                    onChangeControls({ customSeed: nextSeed, variation: 0 });
+                    onChangeControls({
+                      customSeed: nextSeed,
+                      variation: 0,
+                      lightnessShift: 0,
+                      chromaShift: 0,
+                    });
                     applyPalette({
                       seedSource: 'custom',
                       seedHex: nextSeed,
@@ -430,7 +540,12 @@ export function GeneratorPanel({
                   value={paletteStrategy}
                   onValueChange={(value) => {
                     const next = value as PaletteStrategy;
-                    onChangeControls({ paletteStrategy: next, variation: 0 });
+                    onChangeControls({
+                      paletteStrategy: next,
+                      variation: 0,
+                      lightnessShift: 0,
+                      chromaShift: 0,
+                    });
                     applyPalette({
                       paletteStrategy: next,
                       preserveSurfaces: true,
@@ -473,7 +588,12 @@ export function GeneratorPanel({
                   value={intensity}
                   onValueChange={(value) => {
                     const next = value as PaletteIntensity;
-                    onChangeControls({ intensity: next, variation: 0 });
+                    onChangeControls({
+                      intensity: next,
+                      variation: 0,
+                      lightnessShift: 0,
+                      chromaShift: 0,
+                    });
                     applyPalette({
                       intensity: next,
                       preserveSurfaces: true,
@@ -492,82 +612,6 @@ export function GeneratorPanel({
                 </Tabs>
               </div>
 
-              <div className="gen-sliders">
-                <div className="gen-slider-row">
-                  <span className="gen-slider-meta">
-                    <span className="gen-label">明度（深浅）</span>
-                    <span className="gen-slider-val tabular">
-                      {lightnessShift > 0 ? `+${lightnessShift}` : lightnessShift}
-                    </span>
-                  </span>
-                  <Slider
-                    thumbOnly
-                    min={-15}
-                    max={15}
-                    step={1}
-                    value={[lightnessShift]}
-                    aria-label="明度微调"
-                    onValueChange={(next) => {
-                      if (typeof next[0] === 'number') {
-                        onChangeControls({ lightnessShift: next[0] });
-                        const preview = computePalette({
-                          lightnessShift: next[0],
-                          preserveSurfaces: true,
-                        });
-                        onPreview?.(
-                          Object.keys(preview).length > 0 ? preview : null,
-                        );
-                      }
-                    }}
-                    onValueCommit={(next) => {
-                      if (typeof next[0] === 'number') {
-                        applyPalette({
-                          lightnessShift: next[0],
-                          preserveSurfaces: true,
-                        });
-                      }
-                    }}
-                  />
-                </div>
-
-                <div className="gen-slider-row">
-                  <span className="gen-slider-meta">
-                    <span className="gen-label">饱和度</span>
-                    <span className="gen-slider-val tabular">
-                      {chromaShift > 0 ? `+${chromaShift}%` : `${chromaShift}%`}
-                    </span>
-                  </span>
-                  <Slider
-                    thumbOnly
-                    min={-40}
-                    max={40}
-                    step={5}
-                    value={[chromaShift]}
-                    aria-label="饱和度微调"
-                    onValueChange={(next) => {
-                      if (typeof next[0] === 'number') {
-                        onChangeControls({ chromaShift: next[0] });
-                        const preview = computePalette({
-                          chromaShift: next[0],
-                          preserveSurfaces: true,
-                        });
-                        onPreview?.(
-                          Object.keys(preview).length > 0 ? preview : null,
-                        );
-                      }
-                    }}
-                    onValueCommit={(next) => {
-                      if (typeof next[0] === 'number') {
-                        applyPalette({
-                          chromaShift: next[0],
-                          preserveSurfaces: true,
-                        });
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-
               <label
                 htmlFor="generator-sync-accent"
                 className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-md border border-border bg-muted/35 px-3 py-1.5 transition-colors hover:bg-muted/60"
@@ -581,7 +625,11 @@ export function GeneratorPanel({
                   checked={syncAccent}
                   onCheckedChange={(checked) => {
                     const next = checked === true;
-                    onChangeControls({ syncAccent: next });
+                    onChangeControls(
+                      next
+                        ? { syncAccent: next, lightnessShift: 0, chromaShift: 0 }
+                        : { syncAccent: next },
+                    );
                     if (next) {
                       applyPalette({ syncAccent: true, preserveSurfaces: true });
                     }
@@ -601,7 +649,11 @@ export function GeneratorPanel({
                           active: lockRedSemantic,
                           onToggle: () => {
                             const next = !lockRedSemantic;
-                            onChangeControls({ lockRedSemantic: next });
+                            onChangeControls({
+                              lockRedSemantic: next,
+                              lightnessShift: 0,
+                              chromaShift: 0,
+                            });
                             applyPalette({
                               lockRedSemantic: next,
                               preserveSurfaces: true,
@@ -614,7 +666,11 @@ export function GeneratorPanel({
                           active: lockGreenSemantic,
                           onToggle: () => {
                             const next = !lockGreenSemantic;
-                            onChangeControls({ lockGreenSemantic: next });
+                            onChangeControls({
+                              lockGreenSemantic: next,
+                              lightnessShift: 0,
+                              chromaShift: 0,
+                            });
                             applyPalette({
                               lockGreenSemantic: next,
                               preserveSurfaces: true,
@@ -653,6 +709,87 @@ export function GeneratorPanel({
                   </div>
                 </div>
               ) : null}
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="gen-section" aria-label="分类色微调">
+            <div className="gen-row-between">
+              <span className="text-sm font-semibold text-foreground">
+                分类色微调
+              </span>
+              {hasAdjustShift ? (
+                <button
+                  type="button"
+                  onClick={handleResetAdjustment}
+                  className="cursor-pointer text-xs font-medium text-primary transition-colors hover:text-primary/80 active:opacity-75"
+                >
+                  归零
+                </button>
+              ) : (
+                <span className="gen-sub-hint">仅改下方 9 色</span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <div className="gen-sliders">
+                <div className="gen-slider-row">
+                  <span className="gen-slider-meta">
+                    <span className="gen-label">明度（深浅）</span>
+                    <span className="gen-slider-val tabular">
+                      {lightnessShift > 0 ? `+${lightnessShift}` : lightnessShift}
+                    </span>
+                  </span>
+                  <Slider
+                    thumbOnly
+                    min={-15}
+                    max={15}
+                    step={1}
+                    disabled={allLocked}
+                    value={[lightnessShift]}
+                    aria-label="明度微调"
+                    onValueChange={(next) => {
+                      if (typeof next[0] === 'number') {
+                        handleAdjustPreview(next[0], chromaShift);
+                      }
+                    }}
+                    onValueCommit={(next) => {
+                      if (typeof next[0] === 'number') {
+                        handleAdjustCommit(next[0], chromaShift);
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="gen-slider-row">
+                  <span className="gen-slider-meta">
+                    <span className="gen-label">饱和度</span>
+                    <span className="gen-slider-val tabular">
+                      {chromaShift > 0 ? `+${chromaShift}%` : `${chromaShift}%`}
+                    </span>
+                  </span>
+                  <Slider
+                    thumbOnly
+                    min={-40}
+                    max={40}
+                    step={5}
+                    disabled={allLocked}
+                    value={[chromaShift]}
+                    aria-label="饱和度微调"
+                    onValueChange={(next) => {
+                      if (typeof next[0] === 'number') {
+                        handleAdjustPreview(lightnessShift, next[0]);
+                      }
+                    }}
+                    onValueCommit={(next) => {
+                      if (typeof next[0] === 'number') {
+                        handleAdjustCommit(lightnessShift, next[0]);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
 
               <div className="gen-section">
                 <div className="gen-row-between">

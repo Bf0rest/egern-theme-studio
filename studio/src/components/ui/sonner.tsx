@@ -5,7 +5,8 @@ function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme="dark"
-      className="toaster group"
+      duration={1600}
+      className="toaster group pointer-events-none"
       style={
         {
           '--normal-bg': 'var(--popover)',
@@ -16,7 +17,7 @@ function Toaster({ ...props }: ToasterProps) {
       toastOptions={{
         classNames: {
           toast:
-            'group toast !justify-center !rounded-lg !border-border !bg-popover !text-center !text-popover-foreground !shadow-2xl',
+            'group toast !pointer-events-none !justify-center !rounded-lg !border-border !bg-popover !text-center !text-popover-foreground !shadow-2xl',
           content: 'w-full !items-center text-center',
           title: 'w-full text-center',
           description: 'w-full text-center !text-muted-foreground',

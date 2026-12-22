@@ -1,12 +1,15 @@
 import {
   Blend,
   Hct,
+  hexFromArgb,
   TemperatureCache,
 } from '@material/material-color-utilities';
 import type { CategoryKey, Mode } from '../model';
 import { CATEGORY_KEYS, normalizeHex } from '../model';
 import { PALETTE_POLICY } from '../policy';
 import type {
+  AdjustCategoryColorsInput,
+  CategoryPalette,
   CustomSemanticLockKey,
   GeneratedPalette,
   GenerateInput,
@@ -710,6 +713,38 @@ export function generatePalette(input: GenerateInput): GeneratedPalette {
             surfaces.cardHex,
           );
     output.accent = { [mode]: solvedAccent };
+  }
+
+  return output;
+}
+
+/**
+ * 仅基于当前 9 个分类色基准做纯 HCT 明度 / 饱和度相对微调（不触发上游生成算法、不套对比度硬护栏）。
+ * 跳过已锁定色卡，绝不输出结构层或 accent；归零时直接返回基准原 hex，避免往返舍入失真。
+ */
+export function adjustCategoryColors(
+  input: AdjustCategoryColorsInput,
+): CategoryPalette {
+  const { baseColors, mode, locks, lightnessShift, chromaShift } = input;
+  const output: CategoryPalette = {};
+  const chromaMult = 1 + chromaShift / 100;
+
+  for (const key of CATEGORY_KEYS) {
+    if (locks[key]) continue;
+    const baseHex = normalizeHex(baseColors[key] ?? '');
+    if (!baseHex) continue;
+    if (lightnessShift === 0 && chromaShift === 0) {
+      output[key] = { [mode]: baseHex };
+      continue;
+    }
+    const hct = Hct.fromInt(safeArgb(baseHex));
+    const nextTone = clamp(hct.tone + lightnessShift, 10, 92);
+    const nextChroma = clamp(hct.chroma * chromaMult, 0, 120);
+    // 绕过 DislikeAnalyzer，保证橄榄/黄绿色系在压暗或提亮时单调连续不跳变
+    const nextHex = hexFromArgb(
+      Hct.from(hct.hue, nextChroma, nextTone).toInt(),
+    ).toUpperCase();
+    output[key] = { [mode]: nextHex };
   }
 
   return output;

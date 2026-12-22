@@ -48,6 +48,7 @@ const { hexToHsl } = await import('../../src/lib/color.ts');
 const solve = await import('../../src/theme/solverContext.ts');
 const mcu = await import('@material/material-color-utilities');
 const {
+  adjustCategoryColors,
   createRollSession,
   generatePalette,
   PANEL_STRATEGY_OPTIONS,
@@ -930,6 +931,120 @@ if (shouldRun('panel')) {
       minStrategyWhiteIcon >= 2.2 &&
       surfaceViolations === 0 &&
       minSurfaceLightCardHslL >= 98
+      ? 'PASS'
+      : 'FAIL',
+  );
+}
+
+// ---------- S21 导入自定义配色后独立微调明度 / 饱和度 ----------
+if (shouldRun('panel')) {
+  const importedColors: Record<string, string> = {
+    blue: '#90A0D4',
+    green: '#C0A35D',
+    orange: '#869EBB',
+    purple: '#99AB69',
+    red: '#9197E7',
+    cyan: '#D59D26',
+    indigo: '#759EF8',
+    teal: '#A6AD3E',
+    yellow: '#979B4D',
+  };
+  const locks = createPresetLocks(false);
+  locks.red = true;
+  const unlockedKeys = CATEGORY_KEYS.filter((k: string) => k !== 'red');
+
+  const brighter = adjustCategoryColors({
+    baseColors: importedColors,
+    mode: 'dark',
+    locks,
+    lightnessShift: 10,
+    chromaShift: 0,
+  }) as any;
+  const darker = adjustCategoryColors({
+    baseColors: importedColors,
+    mode: 'dark',
+    locks,
+    lightnessShift: -10,
+    chromaShift: 0,
+  }) as any;
+  const vivid = adjustCategoryColors({
+    baseColors: importedColors,
+    mode: 'dark',
+    locks,
+    lightnessShift: 0,
+    chromaShift: 30,
+  }) as any;
+  const muted = adjustCategoryColors({
+    baseColors: importedColors,
+    mode: 'dark',
+    locks,
+    lightnessShift: 0,
+    chromaShift: -30,
+  }) as any;
+  const restored = adjustCategoryColors({
+    baseColors: importedColors,
+    mode: 'dark',
+    locks,
+    lightnessShift: 0,
+    chromaShift: 0,
+  }) as any;
+
+  const allOuts = [brighter, darker, vivid, muted, restored];
+  const redUntouched = allOuts.every((o) => !('red' in o));
+  const noStructOrAccent = allOuts.every(
+    (o) => !('accent' in o) && !STRUCT_KEYS.some((k) => k in o),
+  );
+  const exactRestore = unlockedKeys.every(
+    (k: string) => restored[k]?.dark === importedColors[k],
+  );
+
+  const hueGapDeg = (a: number, b: number) => {
+    const d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  };
+  let minBrighterGain = Infinity;
+  let minDarkerDrop = Infinity;
+  let maxHueDrift = 0;
+  let chromaDecreased = true;
+  for (const k of unlockedKeys) {
+    const baseHct = hct(importedColors[k]);
+    const bHct = hct(String(brighter[k].dark));
+    const dHct = hct(String(darker[k].dark));
+    const vHct = hct(String(vivid[k].dark));
+    const mHct = hct(String(muted[k].dark));
+    minBrighterGain = Math.min(minBrighterGain, bHct.tone - baseHct.tone);
+    minDarkerDrop = Math.min(minDarkerDrop, baseHct.tone - dHct.tone);
+    maxHueDrift = Math.max(
+      maxHueDrift,
+      hueGapDeg(baseHct.hue, bHct.hue),
+      hueGapDeg(baseHct.hue, dHct.hue),
+      hueGapDeg(baseHct.hue, vHct.hue),
+      hueGapDeg(baseHct.hue, mHct.hue),
+    );
+    if (!(mHct.chroma < baseHct.chroma)) chromaDecreased = false;
+  }
+
+  record(
+    'S21',
+    'panel',
+    '导入配色后独立微调明度/饱和度（含橄榄/黄绿无跳变）',
+    '锁色不动、无结构/accent 键、±10 单调变化、色相漂移 ≤ 6°、归零逐字节还原',
+    {
+      redUntouched,
+      noStructOrAccent,
+      exactRestore,
+      minBrighterGain: +minBrighterGain.toFixed(1),
+      minDarkerDrop: +minDarkerDrop.toFixed(1),
+      maxHueDrift: +maxHueDrift.toFixed(1),
+      chromaDecreased,
+    },
+    redUntouched &&
+      noStructOrAccent &&
+      exactRestore &&
+      minBrighterGain > 5 &&
+      minDarkerDrop > 5 &&
+      maxHueDrift <= 6 &&
+      chromaDecreased
       ? 'PASS'
       : 'FAIL',
   );

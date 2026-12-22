@@ -8,6 +8,13 @@ import { Input } from './ui/input';
 import { Slider } from './ui/slider';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -20,12 +27,42 @@ import {
 
 type PickerInputMode = 'hex' | 'hsl';
 
+const COMPACT_MEDIA = '(max-width: 1023.98px)';
+
+function useIsCompactViewport(): boolean {
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia(COMPACT_MEDIA).matches
+      : false,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia(COMPACT_MEDIA);
+    const handleChange = () => setCompact(query.matches);
+    query.addEventListener('change', handleChange);
+    return () => {
+      query.removeEventListener('change', handleChange);
+    };
+  }, []);
+
+  return compact;
+}
+
+function restoreBodyPointerEvents() {
+  window.requestAnimationFrame(() => {
+    if (document.body.style.pointerEvents === 'none') {
+      document.body.style.pointerEvents = 'auto';
+    }
+  });
+}
+
 interface ColorPickerPopoverProps {
   value: string | null;
   fallback: string;
   label: string;
   disabled?: boolean;
   variant?: 'swatch' | 'seed';
+  side?: 'left' | 'right' | 'top' | 'bottom';
   onOpen?: () => void;
   onClose?: () => void;
   onPreview?: (hex: string | null) => void;
@@ -49,11 +86,13 @@ export function ColorPickerPopover({
   label,
   disabled = false,
   variant = 'swatch',
+  side = 'right',
   onOpen,
   onClose,
   onPreview,
   onChange,
 }: ColorPickerPopoverProps) {
+  const isCompact = useIsCompactViewport();
   const [open, setOpen] = useState(false);
   const resolved =
     normalizeHex(value ?? '') ?? normalizeHex(fallback) ?? '#000000';
@@ -128,6 +167,7 @@ export function ColorPickerPopover({
       onPreview?.(null);
       onClose?.();
       setOpen(false);
+      if (isCompact) restoreBodyPointerEvents();
     }
   };
 
@@ -137,6 +177,7 @@ export function ColorPickerPopover({
     onChange(finalHex);
     onClose?.();
     setOpen(false);
+    if (isCompact) restoreBodyPointerEvents();
   };
 
   const handleCancel = () => {
@@ -152,6 +193,7 @@ export function ColorPickerPopover({
     });
     onClose?.();
     setOpen(false);
+    if (isCompact) restoreBodyPointerEvents();
   };
 
   const trigger =
@@ -217,25 +259,8 @@ export function ColorPickerPopover({
     );
   }
 
-  return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>
-          {label} {value ?? 'null'}
-        </TooltipContent>
-      </Tooltip>
-
-      <PopoverContent
-        side="right"
-        align="start"
-        sideOffset={10}
-        collisionPadding={12}
-        className="max-h-[min(460px,72dvh)] w-[280px] overflow-y-auto"
-        aria-label={`${label} 取色器`}
-      >
+  const pickerBody = (
+    <>
         <div className="mb-2 flex items-center justify-between gap-2">
           <span
             className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
@@ -420,6 +445,52 @@ export function ColorPickerPopover({
             </Button>
           </div>
         </div>
+    </>
+  );
+
+  if (isCompact) {
+    return (
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogTrigger asChild>{trigger}</DialogTrigger>
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName="bg-black/35 backdrop-blur-none"
+          data-vaul-no-drag=""
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          className="max-h-[min(460px,calc(100dvh-2rem))] w-[min(312px,calc(100vw-2rem))] max-w-none gap-0 overflow-y-auto rounded-xl p-3"
+          aria-label={`${label} 取色器`}
+        >
+          <DialogTitle className="sr-only">{label} 取色器</DialogTitle>
+          <DialogDescription className="sr-only">
+            选择或输入颜色值，实时预览效果。
+          </DialogDescription>
+          {pickerBody}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          {label} {value ?? 'null'}
+        </TooltipContent>
+      </Tooltip>
+
+      <PopoverContent
+        side={side}
+        align="start"
+        sideOffset={10}
+        collisionPadding={12}
+        className="max-h-[min(460px,72dvh)] w-[280px] overflow-y-auto"
+        aria-label={`${label} 取色器`}
+      >
+        {pickerBody}
       </PopoverContent>
     </Popover>
   );

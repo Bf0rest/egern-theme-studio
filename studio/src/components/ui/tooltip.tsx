@@ -4,12 +4,14 @@ import { cn } from '../../lib/utils';
 
 function TooltipProvider({
   delayDuration = 300,
+  disableHoverableContent = true,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
     <TooltipPrimitive.Provider
       data-slot="tooltip-provider"
       delayDuration={delayDuration}
+      disableHoverableContent={disableHoverableContent}
       {...props}
     />
   );
@@ -37,7 +39,7 @@ function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          'z-[120] max-w-[260px] origin-[var(--radix-tooltip-content-transform-origin)] rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs leading-relaxed text-popover-foreground shadow-xl data-[state=closed]:animate-[surface-out_90ms_ease-in] data-[state=delayed-open]:animate-[surface-in_120ms_cubic-bezier(0.16,1,0.3,1)] data-[state=instant-open]:animate-[surface-in_100ms_cubic-bezier(0.16,1,0.3,1)]',
+          'pointer-events-none z-[120] max-w-[260px] origin-[var(--radix-tooltip-content-transform-origin)] rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs leading-relaxed text-popover-foreground shadow-xl data-[state=closed]:animate-[surface-out_90ms_ease-in] data-[state=delayed-open]:animate-[surface-in_120ms_cubic-bezier(0.16,1,0.3,1)] data-[state=instant-open]:animate-[surface-in_100ms_cubic-bezier(0.16,1,0.3,1)]',
           className,
         )}
         {...props}

@@ -93,6 +93,16 @@ export type CategoryPalette = Partial<Record<CategoryKey, Partial<ModeColor>>> &
   accent?: Partial<ModeColor>;
 };
 
+export type CategoryColorSnapshot = Partial<Record<CategoryKey, string>>;
+
+export interface AdjustCategoryColorsInput {
+  baseColors: CategoryColorSnapshot;
+  mode: Mode;
+  locks: ThemeLocks;
+  lightnessShift: number;
+  chromaShift: number;
+}
+
 /**
  * 把生成结果裁回分类色 + accent。
  * 结构层（背景/卡片/轨道）只有「结构层」控件能改——其余动作即便内部重推了表面，

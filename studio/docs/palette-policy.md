@@ -101,6 +101,7 @@
 | 改配色算法 / 浓淡 | 不动 | 不动（除非开「联动主色」） | 换 |
 | 改结构层 | 换（这是它的职责） | 不动（除非开「联动主色」） | 不动 |
 | 改主色相 | 不动 | 不动（除非开联动） | 换色相族 |
+| 微调明度 / 饱和度 | 不动 | 不动 | 仅基于当前 9 色基准做 HCT 相对微调（跳过已锁色，不触发上游重算） |
 
 - `syncAccent` / `lockRedSemantic` / `lockGreenSemantic` 默认均为 **false**：归属用户显式手动开关，面板不会擅自改写用户手调的 `accent` 或在非语义算法里强塞红绿。
 - 面板结构层（6 档：`keep` / `highContrast` / `standard` / `softMist` / `deepTinted` / `vividGlass`）与配色算法（12 档：补入 `duoAccent` / `focalPop` / `multiCluster`）已与 `roll-v2` 配方对齐，「换一批」通过 `pickDistinctPanelVariation`（8 候选 Chamfer Lab 最远点采样 + 近 10 轮历史记忆）配合子窗口明度偏移与 `panelChromaEnvelope` 避免连续撞脸。

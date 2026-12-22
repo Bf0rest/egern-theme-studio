@@ -102,7 +102,13 @@ import {
   withSyncedColor,
   applyCategoryUpdates,
 } from './theme/model';
-import type { GeneratedPalette, RollScope, SlotAnchors } from './theme/generator';
+import type {
+  CategoryColorSnapshot,
+  CategoryPalette,
+  GeneratedPalette,
+  RollScope,
+  SlotAnchors,
+} from './theme/generator';
 import { inferSeedHex } from './theme/solverContext';
 import {
   resolveExportThemeName,
@@ -111,6 +117,7 @@ import {
 
 type RollMode = 'dual' | 'single';
 type GeneratorControlsByMode = Record<Mode, GeneratorControlsState>;
+type CategoryAdjustBaseByMode = Record<Mode, CategoryColorSnapshot | null>;
 
 function createDefaultGeneratorControlsByMode(): GeneratorControlsByMode {
   return {
@@ -119,12 +126,24 @@ function createDefaultGeneratorControlsByMode(): GeneratorControlsByMode {
   };
 }
 
+function createEmptyCategoryAdjustBaseByMode(): CategoryAdjustBaseByMode {
+  return {
+    light: null,
+    dark: null,
+  };
+}
+
+function isCategoryKey(key: TokenKey): key is CategoryKey {
+  return (CATEGORY_KEYS as readonly string[]).includes(key);
+}
+
 interface HistorySnapshot {
   theme: ThemeState;
   syncs: ThemeSyncs;
   backgroundModes: BackgroundModes;
   baselineTheme: ThemeState;
   generatorControls: GeneratorControlsByMode;
+  categoryAdjustBase: CategoryAdjustBaseByMode;
   lastRollMoodId: string | null;
   slotAnchors: SlotAnchors | null;
 }
@@ -193,6 +212,7 @@ function createInitialHistory(): HistoryState {
       backgroundModes: loadStoredBackgroundModes(theme),
       baselineTheme: theme,
       generatorControls: createDefaultGeneratorControlsByMode(),
+      categoryAdjustBase: createEmptyCategoryAdjustBaseByMode(),
       lastRollMoodId: null,
       slotAnchors: null,
     },
@@ -281,11 +301,16 @@ export default function App() {
   const [mobileCustom, setMobileCustom] = useState(false);
   const [generatorControls, setGeneratorControls] =
     useState<GeneratorControlsByMode>(() => history.present.generatorControls);
+  const [categoryAdjustBase, setCategoryAdjustBase] =
+    useState<CategoryAdjustBaseByMode>(() => history.present.categoryAdjustBase);
   const [lastRollMoodId, setLastRollMoodId] = useState<string | null>(
     () => history.present.lastRollMoodId,
   );
   const generatorControlsRef = useRef<GeneratorControlsByMode>(
     history.present.generatorControls,
+  );
+  const categoryAdjustBaseRef = useRef<CategoryAdjustBaseByMode>(
+    history.present.categoryAdjustBase,
   );
   const lastRollAnchorsRef = useRef<SlotAnchors | null>(
     history.present.slotAnchors,
@@ -458,6 +483,7 @@ export default function App() {
 
   useEffect(() => {
     setMobileSheetOpen(false);
+    setHoverToken(null);
     setEditingToken(null);
   }, [tier]);
 
@@ -480,7 +506,7 @@ export default function App() {
   const { theme, syncs, backgroundModes, baselineTheme } = history.present;
 
   const showToast = useCallback((message: string) => {
-    toast(message);
+    toast(message, { id: 'studio-toast', duration: 1600 });
   }, []);
 
   useEffect(() => {
@@ -511,6 +537,10 @@ export default function App() {
           baselineTheme: patch.baselineTheme ?? baselineTheme,
           generatorControls:
             patch.generatorControls ?? generatorControlsRef.current,
+          categoryAdjustBase:
+            patch.categoryAdjustBase !== undefined
+              ? patch.categoryAdjustBase
+              : categoryAdjustBaseRef.current,
           lastRollMoodId:
             patch.lastRollMoodId !== undefined
               ? patch.lastRollMoodId
@@ -532,6 +562,42 @@ export default function App() {
     [commitSnapshot],
   );
 
+  const resetAdjustmentForModes = useCallback((modes: readonly Mode[]) => {
+    const prevControls = generatorControlsRef.current;
+    const prevBases = categoryAdjustBaseRef.current;
+    const nextControls: GeneratorControlsByMode = { ...prevControls };
+    const nextBases: CategoryAdjustBaseByMode = { ...prevBases };
+    let controlsChanged = false;
+    let basesChanged = false;
+    for (const targetMode of modes) {
+      const current = prevControls[targetMode];
+      if (current.lightnessShift !== 0 || current.chromaShift !== 0) {
+        nextControls[targetMode] = {
+          ...current,
+          lightnessShift: 0,
+          chromaShift: 0,
+        };
+        controlsChanged = true;
+      }
+      if (prevBases[targetMode] !== null) {
+        nextBases[targetMode] = null;
+        basesChanged = true;
+      }
+    }
+    if (controlsChanged) {
+      generatorControlsRef.current = nextControls;
+      setGeneratorControls(nextControls);
+    }
+    if (basesChanged) {
+      categoryAdjustBaseRef.current = nextBases;
+      setCategoryAdjustBase(nextBases);
+    }
+    return {
+      generatorControls: controlsChanged ? nextControls : prevControls,
+      categoryAdjustBase: basesChanged ? nextBases : prevBases,
+    };
+  }, []);
+
   const handleUndo = useCallback(() => {
     setPreviewOverride(null);
     setPalettePreviewOverride(null);
@@ -539,6 +605,8 @@ export default function App() {
     if (previous) {
       generatorControlsRef.current = previous.generatorControls;
       setGeneratorControls(previous.generatorControls);
+      categoryAdjustBaseRef.current = previous.categoryAdjustBase;
+      setCategoryAdjustBase(previous.categoryAdjustBase);
       lastRollMoodIdRef.current = previous.lastRollMoodId;
       setLastRollMoodId(previous.lastRollMoodId);
       lastRollAnchorsRef.current = previous.slotAnchors;
@@ -553,6 +621,8 @@ export default function App() {
     if (next) {
       generatorControlsRef.current = next.generatorControls;
       setGeneratorControls(next.generatorControls);
+      categoryAdjustBaseRef.current = next.categoryAdjustBase;
+      setCategoryAdjustBase(next.categoryAdjustBase);
       lastRollMoodIdRef.current = next.lastRollMoodId;
       setLastRollMoodId(next.lastRollMoodId);
       lastRollAnchorsRef.current = next.slotAnchors;
@@ -590,13 +660,22 @@ export default function App() {
         );
         return;
       }
+      if (isCategoryKey(key)) {
+        const nextTheme = syncs[key]
+          ? withSyncedColor(theme, key, value)
+          : withModeColor(theme, key, mode, value);
+        const affectedModes: Mode[] = syncs[key] ? ['light', 'dark'] : [mode];
+        const resetPatch = resetAdjustmentForModes(affectedModes);
+        commitSnapshot({ theme: nextTheme, ...resetPatch });
+        return;
+      }
       if (isNonStructureKey(key) && syncs[key]) {
         commit(withSyncedColor(theme, key, value));
         return;
       }
       commit(withModeColor(theme, key, mode, value));
     },
-    [backgroundModes, commit, mode, syncs, theme],
+    [backgroundModes, commit, commitSnapshot, mode, resetAdjustmentForModes, syncs, theme],
   );
 
   const handleModeChange = useCallback((nextMode: Mode) => {
@@ -672,15 +751,19 @@ export default function App() {
       const nextSyncs: ThemeSyncs = { ...syncs, [key]: nextSynced };
       if (nextSynced) {
         const currentVal = theme.colors[key][mode];
+        const resetPatch = isCategoryKey(key)
+          ? resetAdjustmentForModes([mode === 'dark' ? 'light' : 'dark'])
+          : undefined;
         commitSnapshot({
           theme: withSyncedColor(theme, key, currentVal),
           syncs: nextSyncs,
+          ...(resetPatch ?? {}),
         });
       } else {
         commitSnapshot({ syncs: nextSyncs });
       }
     },
-    [commitSnapshot, mode, syncs, theme],
+    [commitSnapshot, mode, resetAdjustmentForModes, syncs, theme],
   );
 
   const handleChangeBackgroundMode = useCallback(
@@ -733,20 +816,32 @@ export default function App() {
     const nextSyncs: ThemeSyncs = { ...syncs };
     for (const key of CATEGORY_KEYS) nextSyncs[key] = next;
     if (next) {
+      const resetPatch = resetAdjustmentForModes([
+        mode === 'dark' ? 'light' : 'dark',
+      ]);
       commitSnapshot({
         theme: withKeysSyncedToMode(theme, CATEGORY_KEYS, mode),
         syncs: nextSyncs,
+        ...resetPatch,
       });
     } else {
       commitSnapshot({ syncs: nextSyncs });
     }
-  }, [commitSnapshot, mode, syncs, theme]);
+  }, [commitSnapshot, mode, resetAdjustmentForModes, syncs, theme]);
 
   const handleApplyGenerated = useCallback(
     (updates: GeneratedPalette) => {
       // 面板一旦真的改了色，roll 的锚点就失效，避免以后再用旧锚点覆盖
       lastRollAnchorsRef.current = null;
       const nextTheme = applyCategoryUpdates(theme, updates, { syncs, mode });
+      const hasCategoryUpdate = CATEGORY_KEYS.some((key) => key in updates);
+      const resetPatch = hasCategoryUpdate
+        ? resetAdjustmentForModes(
+            CATEGORY_KEYS.some((key) => key in updates && syncs[key])
+              ? ['light', 'dark']
+              : [mode],
+          )
+        : undefined;
       if (updates.background?.[mode]) {
         commitSnapshot({
           theme: nextTheme,
@@ -755,12 +850,67 @@ export default function App() {
             [mode]: 'secondaryGroupedBackground',
           },
           slotAnchors: null,
+          ...(resetPatch ?? {}),
         });
         return;
       }
-      commitSnapshot({ theme: nextTheme, slotAnchors: null });
+      commitSnapshot({
+        theme: nextTheme,
+        slotAnchors: null,
+        ...(resetPatch ?? {}),
+      });
     },
-    [backgroundModes, commitSnapshot, mode, syncs, theme],
+    [backgroundModes, commitSnapshot, mode, resetAdjustmentForModes, syncs, theme],
+  );
+
+  const handleApplyCategoryAdjustment = useCallback(
+    (
+      updates: CategoryPalette,
+      nextBase: CategoryColorSnapshot | null,
+      nextShift: { lightnessShift: number; chromaShift: number },
+    ) => {
+      lastRollAnchorsRef.current = null;
+      const nextTheme = applyCategoryUpdates(theme, updates, { syncs, mode });
+      const touchedSynced = CATEGORY_KEYS.some(
+        (key) => key in updates && syncs[key],
+      );
+      const otherMode: Mode = mode === 'dark' ? 'light' : 'dark';
+      const prevControls = generatorControlsRef.current;
+      const prevBases = categoryAdjustBaseRef.current;
+      const nextControls: GeneratorControlsByMode = {
+        ...prevControls,
+        [mode]: {
+          ...prevControls[mode],
+          lightnessShift: nextShift.lightnessShift,
+          chromaShift: nextShift.chromaShift,
+        },
+        ...(touchedSynced
+          ? {
+              [otherMode]: {
+                ...prevControls[otherMode],
+                lightnessShift: 0,
+                chromaShift: 0,
+              },
+            }
+          : {}),
+      };
+      const nextBases: CategoryAdjustBaseByMode = {
+        ...prevBases,
+        [mode]: nextBase,
+        ...(touchedSynced ? { [otherMode]: null } : {}),
+      };
+      generatorControlsRef.current = nextControls;
+      setGeneratorControls(nextControls);
+      categoryAdjustBaseRef.current = nextBases;
+      setCategoryAdjustBase(nextBases);
+      commitSnapshot({
+        theme: nextTheme,
+        generatorControls: nextControls,
+        categoryAdjustBase: nextBases,
+        slotAnchors: null,
+      });
+    },
+    [commitSnapshot, mode, syncs, theme],
   );
 
   const handleUnlockAll = useCallback(() => {
@@ -787,18 +937,22 @@ export default function App() {
 
       if (scope === 'all') {
         const defaultControls = createDefaultGeneratorControlsByMode();
+        const emptyBases = createEmptyCategoryAdjustBaseByMode();
         setLocks(createPresetLocks(false));
         lastRollMoodIdRef.current = null;
         setLastRollMoodId(null);
         lastRollAnchorsRef.current = null;
         generatorControlsRef.current = defaultControls;
         setGeneratorControls(defaultControls);
+        categoryAdjustBaseRef.current = emptyBases;
+        setCategoryAdjustBase(emptyBases);
         commitSnapshot({
           theme: preset,
           syncs: createPresetSyncs(false),
           backgroundModes: presetBgModes,
           baselineTheme: preset,
           generatorControls: defaultControls,
+          categoryAdjustBase: emptyBases,
           lastRollMoodId: null,
           slotAnchors: null,
         });
@@ -836,9 +990,17 @@ export default function App() {
         lastRollMoodIdRef.current = null;
         setLastRollMoodId(null);
       }
+      const nextBases: CategoryAdjustBaseByMode = isNowDefaultPreset
+        ? createEmptyCategoryAdjustBaseByMode()
+        : {
+            ...categoryAdjustBaseRef.current,
+            [mode]: null,
+          };
       lastRollAnchorsRef.current = null;
       generatorControlsRef.current = nextControls;
       setGeneratorControls(nextControls);
+      categoryAdjustBaseRef.current = nextBases;
+      setCategoryAdjustBase(nextBases);
 
       commitSnapshot({
         theme: {
@@ -857,6 +1019,7 @@ export default function App() {
           colors: nextBaselineColors,
         },
         generatorControls: nextControls,
+        categoryAdjustBase: nextBases,
         lastRollMoodId: nextMoodId,
         slotAnchors: null,
       });
@@ -878,12 +1041,15 @@ export default function App() {
           customSeed: inferSeedHex(imported.colors, 'dark'),
         },
       };
+      const emptyBases = createEmptyCategoryAdjustBaseByMode();
       setLocks(createPresetLocks(false));
       lastRollMoodIdRef.current = null;
       setLastRollMoodId(null);
       lastRollAnchorsRef.current = null;
       generatorControlsRef.current = defaultControls;
       setGeneratorControls(defaultControls);
+      categoryAdjustBaseRef.current = emptyBases;
+      setCategoryAdjustBase(emptyBases);
       if (tier === 'mobile') {
         setMobileCustom(true);
       }
@@ -893,6 +1059,7 @@ export default function App() {
         backgroundModes: inferBackgroundModes(imported),
         baselineTheme: imported,
         generatorControls: defaultControls,
+        categoryAdjustBase: emptyBases,
         lastRollMoodId: null,
         slotAnchors: null,
       });
@@ -1023,6 +1190,7 @@ export default function App() {
       mode={mode}
       locks={locks}
       controls={generatorControls[mode]}
+      adjustBase={categoryAdjustBase[mode]}
       canUndo={history.past.length > 0}
       canRedo={history.future.length > 0}
       slotAnchors={lastRollAnchorsRef.current}
@@ -1030,6 +1198,7 @@ export default function App() {
       onChangeControls={handleChangeGeneratorControls}
       onPreview={setPalettePreviewOverride}
       onApply={handleApplyGenerated}
+      onApplyAdjustment={handleApplyCategoryAdjustment}
       onToggleLock={handleToggleLock}
       onUnlockAll={handleUnlockAll}
       onUndo={handleUndo}
@@ -1084,17 +1253,24 @@ export default function App() {
       rollScope === 'both'
         ? { light: rolledControls, dark: rolledControls }
         : { ...generatorControlsRef.current, [rollScope]: rolledControls };
+    const nextBases: CategoryAdjustBaseByMode =
+      rollScope === 'both'
+        ? createEmptyCategoryAdjustBaseByMode()
+        : { ...categoryAdjustBaseRef.current, [rollScope]: null };
     const nextAnchors = recipe.slotAnchors ?? null;
     lastRollAnchorsRef.current = nextAnchors;
     lastRollMoodIdRef.current = moodId;
     setLastRollMoodId(moodId);
     generatorControlsRef.current = nextControls;
     setGeneratorControls(nextControls);
+    categoryAdjustBaseRef.current = nextBases;
+    setCategoryAdjustBase(nextBases);
     commitSnapshot({
       theme: nextTheme,
       syncs: clearedSyncs,
       backgroundModes: nextBackgroundModes,
       generatorControls: nextControls,
+      categoryAdjustBase: nextBases,
       lastRollMoodId: moodId,
       slotAnchors: nextAnchors,
     });
@@ -1143,6 +1319,7 @@ export default function App() {
                 setRollMode(value);
                 setMobileCustom(false);
                 setMobileSheetOpen(false);
+                setHoverToken(null);
                 setEditingToken(null);
               } else if (value === 'custom') {
                 setMobileCustom(true);
@@ -1360,10 +1537,14 @@ export default function App() {
                 open={mobileSheetOpen}
                 onOpenChange={(open) => {
                   setMobileSheetOpen(open);
-                  if (!open) setEditingToken(null);
+                  if (!open) {
+                    setHoverToken(null);
+                    setEditingToken(null);
+                  }
                 }}
                 onDrag={handleMobileDrawerDrag}
                 onRelease={handleMobileDrawerRelease}
+                repositionInputs={false}
                 modal={false}
               >
                 <DrawerPortal>
@@ -1379,9 +1560,14 @@ export default function App() {
                       <div className="flex items-stretch gap-2">
                         <Tabs
                           value={mobileTab}
-                          onValueChange={(value) =>
-                            setMobileTab(value as 'colors' | 'generator')
-                          }
+                          onValueChange={(value) => {
+                            const nextTab = value as 'colors' | 'generator';
+                            setMobileTab(nextTab);
+                            if (nextTab !== 'colors') {
+                              setHoverToken(null);
+                              setEditingToken(null);
+                            }
+                          }}
                           className="min-w-0 flex-1 gap-0"
                           aria-label="工具页面切换"
                         >
@@ -1591,6 +1777,8 @@ export default function App() {
         <Toaster
           theme="system"
           position="top-center"
+          duration={1600}
+          visibleToasts={1}
           offset={{ top: 64 }}
           mobileOffset={{ top: 62 }}
         />
