@@ -79,7 +79,7 @@
 |---|---|---|---|
 | `groupedBackground` | `#F2F2F7` / `#000000` | **所有主标签页的整页底色**（Analytics、Policies、Tools、Settings） | 探针确认主标签页整页吃本键；iOS 26+ 浅色实测 `#F2F2F6`、深色 `#000000` |
 | `background` | `#FFFFFF` / `#000000` | **Connections/连接页背景**；入口为 All / Active / Rule 卡片；以及大饼/饼图分割线颜色 | 实测确认连接页；配色建议首选与卡片底色同步，次选与页面底色同步，或保留默认黑/白 |
-| `secondaryGroupedBackground` | `#FFFFFF` / `#1C1C1E` | 所有主卡片 | 深色 `#1C1C1D`/`#1C1C1E`、浅色 `#FFFFFF` 精确命中 |
+| `secondaryGroupedBackground` | `#FFFFFF` / `#1C1C1E` | 所有主卡片；以及适配透明模式（根节点不设背景色/渐变/背景图）的 Widget 背景/底色 | 深色 `#1C1C1D`/`#1C1C1E`、浅色 `#FFFFFF` 精确命中；真机实测确认透明模式 Widget（如 `IPPure-emoji` `STYLE=透明`）在 Egern App 画廊内直接应用本键作为背景/底色 |
 | `tertiaryGroupedBackground` | `#F2F2F7` / `#2C2C2E` | 卡片内层、Hostname 进度条底轨、Policies 未选中节点格子 | 深色 `#2C2C2D`/`#2C2C2E`、浅色 `#F2F2F6`（与浅色页底同色，靠白色卡片区分） |
 | `tabBarBackground` | `null` / `null` | 标签栏。全版本 iOS 均建议 `light` / `dark` 保持 `null`：iOS 26+ 为悬浮 Liquid Glass 液态玻璃胶囊；iOS 18 及以下为系统磨砂 | iOS 18 / 26+ 双端实测确认：iOS 26+ 液态玻璃标签栏下填入色值无可见变化；iOS 18 及以下仅当 `light` 非空时生效（`light` 为 `null`、仅填 `dark` 时仍保持系统磨砂），且生效后会变为纯实色底并取消系统磨砂，视觉收益低，故全版本推荐保持 `null` |
 
@@ -108,6 +108,12 @@ Connections 是 Analytics 的二级页，入口为 All / Active / Rule 卡片，
 | STUN | `green` |
 
 Tag 与状态圆点分别按对应分类色渲染，不引入额外主题键；Search、未选中筛选胶囊和行分割线保持系统灰，不参与主题映射。
+
+### 3.2 透明模式 Widget 背景/底色（`secondaryGroupedBackground`）
+
+- **Widget 透明模式实现方式**（参考 `IPPure-emoji` 的 `STYLE=透明`）：`widget` 根节点**不设置** `backgroundColor`、`backgroundGradient` 与 `backgroundImage`（即 `bg = {}`），将容器底色交给宿主与系统接管。
+- **主题键落点（Egern 2.23.0 Build 807 真机实测）**：当 Widget 适配透明模式时，Egern 会将当前主题的 **卡片底色（`secondaryGroupedBackground`）** 应用于该 Widget 的背景/底色（实测于 Egern App 小组件画廊，且不做主屏透明风格的全局单色压白；在 iOS 主屏透明/液态玻璃风格下，则由系统接管透明玻璃底并将前景统一压成单色白）。
+- **配色影响**：`secondaryGroupedBackground` 不仅决定 App 内 4 个主 Tab 的卡片底色，也直接作为透明模式 Widget 的底色；因此其浅色高亮 / 深色低亮的物理可读性边界同样保护透明模式小组件的文字与图标对比度。
 
 ## 四、控件层 `accent` 与 `indigo` 归属
 

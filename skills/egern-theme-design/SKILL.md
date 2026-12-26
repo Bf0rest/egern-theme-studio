@@ -60,7 +60,7 @@ blue, green, orange, purple, red, cyan, indigo, teal, yellow
 
 | 层 | 键 | 职责 |
 |---|---|---|
-| 结构层（5） | `groupedBackground` `background` `secondaryGroupedBackground` `tertiaryGroupedBackground` `tabBarBackground` | 页面底、连接页底、卡片、内层/轨道、标签栏 |
+| 结构层（5） | `groupedBackground` `background` `secondaryGroupedBackground` `tertiaryGroupedBackground` `tabBarBackground` | 页面底、连接页底、卡片（含透明模式 Widget 底色）、内层/轨道、标签栏 |
 | 控件层（1） | `accent` | 按钮与标签栏图标（主按钮、浮动 `+`、标签栏选中、测速图标、开关与设置页选中态） |
 | 分类层（9） | `blue` `green` `orange` `purple` `red` `cyan` `indigo` `teal` `yellow` | 图表顺位循环 + 工具图标固定映射 |
 
@@ -105,6 +105,9 @@ TabBar [tabBarBackground（默认 null）]
 └── Settings → Appearance
     └── 分组列表卡片 [secondaryGroupedBackground] ◀── 落固定文字 + 固定系统分割线
         └─ 选中对勾 ✓、Add Custom Theme 文字 [accent]
+
+Widget（适配透明模式：根节点省略 backgroundColor / backgroundGradient / backgroundImage）
+└── App 内小组件画廊 / 预览卡片 [secondaryGroupedBackground] ◀── 落组件自适应前景色（不做主屏单色压白）
 ```
 
 默认结构阶梯参考（见 `examples/untitled.json`）：浅色下传统 `Untitled` 的 `groupedBackground` 与 `tertiaryGroupedBackground` 同色（靠中间 `#FFFFFF` 卡片隔开），而在工作台/一键生成浅色中统一采用 **`页底 < 轨道 < 卡片`**（卡片始终浅于页底、轨道位于二者中间，避免进入同步卡片底色的 Connections 二级页时出现视觉反差）；深色下页底与卡片支持两套同色相阶梯方向——抬升式（`页底 < 卡片`）与黑玻璃 / 下沉式（`页底 > 卡片`，叠纯黑遮罩压暗卡片至 `T 9–13`），而轨道/策略组内格（`tertiaryGroupedBackground`）在全深色档统一以卡片为底叠纯黑遮罩微压暗 `3.2–4.5` Tone（保底 `T ≥ 5.2` 防死黑窟窿）。
@@ -206,7 +209,7 @@ node skills/egern-theme-design/scripts/validate-theme.mjs \
 - [ ] 浅色结构层对纯黑主字清晰可读。
 - [ ] 深色结构层对纯白主字清晰可读。
 - [ ] `accent` 对白色前景（按钮）及卡片底（设置页文字）均清晰可读。
-- [ ] 卡片底与页底、卡片底与系统分割线之间有清晰层次。
+- [ ] 卡片底与页底、卡片底与系统分割线之间有清晰层次（且 `secondaryGroupedBackground` 兼作透明模式 Widget 底色，深浅均需保证文字可读）。
 - [ ] 9 个分类色均与卡片底（`secondaryGroupedBackground`）及底轨（`tertiaryGroupedBackground`）明显区分、不撞色。
 - [ ] 同屏相邻的分类色可区分（如 Network 的 `green`/`blue`、图表前几位），且 Tools 8 色上白色图标清晰可读。
 - [ ] 已运行 `validate-theme.mjs` 且无 FAIL。
